@@ -57,7 +57,17 @@ ReorderedHandle ReorderMS(
   aocommon::OptionalNumber<float> constant_interval_value;
   {  // close ms asap
     casacore::MeasurementSet ms(ms_path);
-    selected_data_desc_ids = aocommon::MultiBandData(ms).GetDataDescIdSet();
+    const aocommon::MultiBandData bands(ms);
+    selected_data_desc_ids = bands.GetDataDescIdSet();
+    if (!settings.spectralWindows.empty()) {
+      const aocommon::VectorMap<size_t> data_desc_id_to_spw = bands.GetDataDescIdToSpwMap();
+      std::set<size_t> selection_applied;
+      for (size_t data_desc_id : selected_data_desc_ids) {
+        if (settings.spectralWindows.contains(data_desc_id_to_spw[data_desc_id]))
+          selection_applied.insert(data_desc_id);
+      }
+      selected_data_desc_ids = aocommon::VectorSet<size_t>(selection_applied);
+    }
     has_frequency_bda = wsclean::HasFrequencyBda(ms);
     has_time_bda = wsclean::HasTimeBda(ms);
     casacore::ScalarColumn<double> interval_column(
