@@ -33,6 +33,7 @@ add_executable(
   scheduling/tjobscheduler.cpp
   scheduling/tlocaljob.cpp
   structures/tfacetutil.cpp
+  structures/timageweights.cpp
   structures/timagingtable.cpp
   structures/tmsselection.cpp
   structures/toutputchannelinfo.cpp

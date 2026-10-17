@@ -13,6 +13,7 @@
 #include <aocommon/io/serialistream.h>
 #include <aocommon/multibanddata.h>
 #include <aocommon/units/angle.h>
+#include <aocommon/uvector.h>
 
 #include <schaapcommon/threading/staticfor.h>
 
@@ -71,40 +72,93 @@ void ImageWeights::Unserialize(aocommon::SerialIStream& stream) {
       .Bool(_weightsAsTaper);
 }
 
+template <size_t NumPolarizations>
+void ImageWeights::GridRows(MSReader& reader, const aocommon::MultiBandData& bands,
+                            size_t num_polarizations) {
+  if constexpr (NumPolarizations != 0) num_polarizations = NumPolarizations;
+  // Dividing by these gives the same uv coordinates as dividing by ChannelWavelength().
+  std::vector<aocommon::UVector<double>> wavelengths(bands.HighestDataDescId() + 1);
+  for (size_t data_desc_id : bands.DataDescIds()) {
+    const aocommon::BandData& band = bands[data_desc_id];
+    wavelengths[data_desc_id].resize(band.ChannelCount());
+    for (size_t channel = 0; channel != band.ChannelCount(); ++channel) {
+      wavelengths[data_desc_id][channel] = band.ChannelWavelength(channel);
+    }
+  }
+  aocommon::UVector<float> weight_buffer(bands.MaxBandChannels() * num_polarizations);
+  aocommon::UVector<int64_t> cell_buffer(bands.MaxBandChannels());
+  const double width = _imageWidth;
+  const double height = _imageHeight;
+  const double half_width = _imageWidth / 2;
+  const int64_t int_width = _imageWidth;
+  const int64_t half_height = _imageHeight / 2;
+
+  while (reader.CurrentRowAvailable()) {
+    MSProvider::MetaData meta_data;
+    reader.ReadMeta(meta_data);
+    reader.ReadWeights(weight_buffer.data());
+    if (_weightsAsTaper) {
+      for (float& w : weight_buffer) {
+        if (w != 0.0) w = 1.0;
+      }
+    }
+    if (meta_data.v_in_m < 0.0) {
+      meta_data.u_in_m = -meta_data.u_in_m;
+      meta_data.v_in_m = -meta_data.v_in_m;
+    }
+
+    // The cells are calculated first and written separately, so that this loop vectorizes. It
+    // calculates the same as uvToXY() and isWithinLimits(); cells outside the grid are -1.
+    const aocommon::UVector<double>& row_wavelengths = wavelengths[meta_data.data_desc_id];
+    const size_t num_channels = row_wavelengths.size();
+    const double u_in_m = meta_data.u_in_m;
+    const double v_in_m = meta_data.v_in_m;
+    const double* wavelength = row_wavelengths.data();
+    int64_t* cell = cell_buffer.data();
+    for (size_t channel = 0; channel != num_channels; ++channel) {
+      const double u = u_in_m / wavelength[channel];
+      const double v = v_in_m / wavelength[channel];
+      const int64_t x = int(std::floor(u * width * _pixelScaleX + half_width));
+      const int64_t y = int(std::floor(v * height * _pixelScaleY));
+      const bool is_inside = x >= 0 && x < int_width && y < half_height;
+      cell[channel] = is_inside ? x + y * int_width : -1;
+    }
+
+    const float* weight = weight_buffer.data();
+    for (size_t channel = 0; channel != num_channels; ++channel) {
+      if (cell[channel] >= 0) {
+        double& value = _grid[cell[channel]];
+        for (size_t p = 0; p != num_polarizations; ++p) {
+          value += weight[p];
+          _totalSum += weight[p];
+        }
+      }
+      weight += num_polarizations;
+    }
+
+    reader.NextInputRow();
+  }
+}
+
 void ImageWeights::Grid(MSProvider& msProvider) {
   assert(!_isGriddingFinished);
-  const size_t polarizationCount = msProvider.NPolarizations();
-  const aocommon::MultiBandData& selected_bands = msProvider.SelectedBands();
   if (_weightMode.RequiresGridding()) {
-    aocommon::UVector<float> weightBuffer(selected_bands.MaxBandChannels() * polarizationCount);
-
-    std::unique_ptr<MSReader> msReader = msProvider.MakeReader();
-    while (msReader->CurrentRowAvailable()) {
-      MSProvider::MetaData meta_data;
-      msReader->ReadMeta(meta_data);
-      msReader->ReadWeights(weightBuffer.data());
-      if (_weightsAsTaper) {
-        for (float& w : weightBuffer) {
-          if (w != 0.0) w = 1.0;
-        }
-      }
-      if (meta_data.v_in_m < 0.0) {
-        meta_data.u_in_m = -meta_data.u_in_m;
-        meta_data.v_in_m = -meta_data.v_in_m;
-      }
-
-      const float* weightIter = weightBuffer.data();
-      const aocommon::BandData& band = selected_bands[meta_data.data_desc_id];
-      for (size_t ch = 0; ch != band.ChannelCount(); ++ch) {
-        const double u = meta_data.u_in_m / band.ChannelWavelength(ch);
-        const double v = meta_data.v_in_m / band.ChannelWavelength(ch);
-        for (size_t p = 0; p != polarizationCount; ++p) {
-          Grid(u, v, *weightIter);
-          ++weightIter;
-        }
-      }
-
-      msReader->NextInputRow();
+    const size_t num_polarizations = msProvider.NPolarizations();
+    const aocommon::MultiBandData& bands = msProvider.SelectedBands();
+    std::unique_ptr<MSReader> reader = msProvider.MakeReader();
+    switch (num_polarizations) {
+      case 1:
+        GridRows<1>(*reader, bands, num_polarizations);
+        break;
+      case 2:
+        GridRows<2>(*reader, bands, num_polarizations);
+        break;
+      case 4:
+        GridRows<4>(*reader, bands, num_polarizations);
+        break;
+      default:
+        GridRows<0>(*reader, bands, num_polarizations);
+        break;
     }
   }
 }

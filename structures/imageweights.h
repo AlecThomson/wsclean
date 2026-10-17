@@ -18,6 +18,7 @@ class MultiBandData;
 namespace wsclean {
 
 class MSProvider;
+class MSReader;
 
 class ImageWeights {
  public:
@@ -69,6 +70,11 @@ class ImageWeights {
   void Unserialize(aocommon::SerialIStream& stream);
 
  private:
+  // Grids the weights of all rows of the reader. NumPolarizations is the number of polarizations
+  // as a compile-time constant, or zero to use num_polarizations.
+  template <size_t NumPolarizations>
+  void GridRows(MSReader& reader, const aocommon::MultiBandData& bands, size_t num_polarizations);
+
   void uvToXY(double u, double v, int& x, int& y) const {
     if (v < 0.0) {
       u = -u;

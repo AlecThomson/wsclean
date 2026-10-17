@@ -390,6 +390,12 @@ set_source_files_properties(
   wgridder/wgridder_float.cpp wgridder/wgridder_double.cpp
   gridding/msgriddermanager.cpp PROPERTIES COMPILE_FLAGS "-ffast-math")
 
+# GCC only vectorizes the conversion of uv coordinates to weight grid cells if
+# floating point operations may not trap. Unlike -ffast-math, this does not
+# change the results, also not for NaN weights.
+set_source_files_properties(structures/imageweights.cpp
+                            PROPERTIES COMPILE_FLAGS "-fno-trapping-math")
+
 set_property(TARGET wsclean-object PROPERTY POSITION_INDEPENDENT_CODE 1)
 
 target_link_libraries(
