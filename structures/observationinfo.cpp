@@ -51,7 +51,7 @@ ObservationInfo ReadObservationInfo(casacore::MeasurementSet& ms, size_t fieldId
   casacore::MeasFrame frame(ant1Pos, curtime);
   casacore::MDirection::Ref j2000Ref(casacore::MDirection::J2000, frame);
   casacore::MDirection j2000 = casacore::MDirection::Convert(phaseDir, j2000Ref)();
-  casacore::Vector<casacore::Double> j2000Val = j2000.getValue().get();
+  casacore::Vector<double> j2000Val = j2000.getValue().get();
 
   obsInfo.phaseCentreRA = j2000Val[0];
   obsInfo.phaseCentreDec = j2000Val[1];
