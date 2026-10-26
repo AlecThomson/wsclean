@@ -3,7 +3,11 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <vector>
+
+#include <aocommon/io/serialistream.h>
+#include <aocommon/io/serialostream.h>
 
 #include "../gridding/averagecorrection.h"
 
@@ -36,6 +40,70 @@ struct OutputChannelInfo {
   std::vector<AverageCorrection> averageBeamFacetCorrection;
   // Same as averageFacetCorrection, but then for the DD PSF facets
   std::vector<AverageCorrection> averageDdPsfCorrection;
+
+  void Serialize(aocommon::SerialOStream& stream) const { SerializeImpl(*this, stream); }
+  void Unserialize(aocommon::SerialIStream& stream) { SerializeImpl(*this, stream); }
+
+  /**
+   * Merges the channel info that results from one gridding call into this
+   * channel info. Gridding results are produced for a subset of the facets of
+   * a channel, from a copy of the channel info taken when the task was created.
+   * Simply assigning such a result would discard the updates of results for
+   * other facets, so only the values that the result is responsible for are
+   * copied.
+   *
+   * @param facet_indices The facets that the result covers. For direction
+   * dependent PSFs these index the direction dependent PSF corrections.
+   * @param overrides_beam_info True if the result holds the beam fitting result
+   * (or beam estimate): only one result of a task does so.
+   */
+  void Merge(const OutputChannelInfo& source, const std::vector<size_t>& facet_indices,
+             bool is_dd_psf, bool overrides_beam_info) {
+    weight = source.weight;
+    normalizationFactor = source.normalizationFactor;
+    wGridSize = source.wGridSize;
+    visibilityCount = source.visibilityCount;
+    effectiveVisibilityCount = source.effectiveVisibilityCount;
+    visibilityWeightSum = source.visibilityWeightSum;
+    beamSizeEstimate = source.beamSizeEstimate;
+    if (overrides_beam_info) {
+      beamMaj = source.beamMaj;
+      beamMin = source.beamMin;
+      beamPA = source.beamPA;
+      theoreticBeamSize = source.theoreticBeamSize;
+      psfNormalizationFactor = source.psfNormalizationFactor;
+      centralPsfIndex = source.centralPsfIndex;
+    }
+    for (const size_t index : facet_indices) {
+      if (is_dd_psf) {
+        averageDdPsfCorrection[index] = source.averageDdPsfCorrection[index];
+      } else {
+        averageFacetCorrection[index] = source.averageFacetCorrection[index];
+        averageBeamFacetCorrection[index] = source.averageBeamFacetCorrection[index];
+      }
+    }
+  }
+
+ private:
+  template <typename Self, typename Stream>
+  static void SerializeImpl(Self&& self, Stream& stream) {
+    stream.Double(self.weight)
+        .Double(self.normalizationFactor)
+        .UInt64(self.wGridSize)
+        .UInt64(self.visibilityCount)
+        .Double(self.effectiveVisibilityCount)
+        .Double(self.visibilityWeightSum)
+        .Double(self.beamMaj)
+        .Double(self.beamMin)
+        .Double(self.beamPA)
+        .Double(self.beamSizeEstimate)
+        .Double(self.theoreticBeamSize)
+        .Double(self.psfNormalizationFactor)
+        .UInt64(self.centralPsfIndex)
+        .ObjectVector(self.averageFacetCorrection)
+        .ObjectVector(self.averageBeamFacetCorrection)
+        .ObjectVector(self.averageDdPsfCorrection);
+  }
 };
 
 /**

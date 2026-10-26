@@ -25,6 +25,8 @@
 #include "../idg/averagebeam.h"
 #include "../idg/idgmsgridder.h"
 #include "../idg/facetidgmsgridder.h"
+#include "../io/imagecaches.h"
+#include "../io/inversionoutputprocessor.h"
 #include "../main/settings.h"
 #include "../structures/numberlist.h"
 #include "../structures/resources.h"
@@ -36,6 +38,14 @@ using aocommon::Logger;
 namespace wsclean {
 
 namespace {
+
+// The polarization of the writer of an image cache that a task creates. A task that grids all
+// polarizations at once (IDG) has polarization FullStokes, which can not be written to a FITS file.
+aocommon::PolarizationEnum CacheWriterPolarization(const GriddingTask& task,
+                                                   const Settings& settings) {
+  return task.polarization == aocommon::Polarization::FullStokes ? *settings.polarizations.begin()
+                                                                 : task.polarization;
+}
 
 // Prevent false sharing between threads by isolating mutexes and atomics on their own cache lines.
 //
@@ -1325,41 +1335,92 @@ void MSGridderManager::BatchPredict(std::function<void()> signal_last_predict_wo
   ExecuteForAllGridders([](MsGridder* gridder) { gridder->FinishPredict(); });
 }
 
-void MSGridderManager::ProcessResults(std::mutex& result_mutex, GriddingResult& result,
-                                      bool store_common_info) {
+void MSGridderManager::ProcessResults(GriddingTask& task, std::mutex& result_mutex,
+                                      GriddingResult& result, bool store_common_info) {
   for (auto& [gridder, facet_task, facet_result] : facet_tasks_) {
-    // Add facet-specific result values to the result.
-    facet_result->images = gridder->ResultImages();
-    facet_result->actualWGridSize = gridder->ActualWGridSize();
-    facet_result->averageCorrection = gridder->GetAverageCorrection();
-    facet_result->averageBeamCorrection = gridder->GetAverageBeamCorrection();
     facet_result->cache = gridder->AcquireMetaDataCache();
-
-    // The gridder resets visibility counters in each gridding invocation,
-    // so they only contain the statistics of that invocation.
+    // The gridder resets these in each gridding invocation, so they only
+    // describe this invocation.
     facet_result->imageWeight = gridder->ImageWeight();
     facet_result->normalizationFactor = gridder->NormalizationFactor();
-    facet_result->effectiveGriddedVisibilityCount = gridder->EffectiveGriddedVisibilityCount();
-    {
-      std::lock_guard<std::mutex> result_lock(result_mutex);
-      result.griddedVisibilityCount = gridder->GriddedVisibilityCount();
-      result.visibilityWeightSum = gridder->VisibilityWeightSum();
-    }
 
     // If the average beam already exists on input, IDG will not recompute it,
     // so in that case there is no need to return the unchanged average beam.
     const bool has_input_average_beam(facet_task->averageBeam);
-    IdgMsGridder* idgGridder = dynamic_cast<IdgMsGridder*>(gridder.get());
-    if (idgGridder && !has_input_average_beam) {
-      facet_result->averageBeam = idgGridder->ReleaseAverageBeam();
-    }
-
-    if (store_common_info) {
-      // Store result values that are equal for all facets.
-      result.startTime = ms_provider_collection_.StartTime();
-      result.beamSize = gridder->BeamSize();
+    IdgMsGridder* idg_gridder = dynamic_cast<IdgMsGridder*>(gridder.get());
+    if (idg_gridder && !has_input_average_beam) {
+      facet_result->averageBeam = idg_gridder->ReleaseAverageBeam();
     }
   }
+
+  if (store_common_info) {
+    std::lock_guard<std::mutex> lock(result_mutex);
+    result.startTime = ms_provider_collection_.StartTime();
+  }
+
+  if (task.operation != GriddingTask::Invert) return;
+
+  const ImageCacheRegistry::Kind kind =
+      task.image_psf ? ImageCacheRegistry::Kind::kPsf : ImageCacheRegistry::Kind::kResidual;
+  // The images of a task are stored per facet IFF the task has facets.
+  const bool has_facets = task.facets.front().facet != nullptr;
+  CachedImageSet& image_cache = *image_cache_registry_.GetOrCreate(
+      kind, task.output_interval_index, settings_, has_facets, [&]() {
+        return CreateTaskFitsWriter(task, settings_, task.output_channel_info,
+                                    CacheWriterPolarization(task, settings_), false, false,
+                                    ms_provider_collection_.StartTime());
+      });
+
+  InversionOutput output = CollectInversionOutput();
+
+  // Work on a local copy: RunDirect() may be called concurrently for different
+  // facets of the same task, which all share 'result'. The copy is merged into
+  // the result below.
+  OutputChannelInfo channel_info = task.output_channel_info;
+  InversionOutputProcessor processor(settings_, task, image_cache,
+                                     ms_provider_collection_.StartTime());
+  const bool overrides_beam_info = processor.Process(output, channel_info);
+
+  std::vector<size_t> facet_indices;
+  facet_indices.reserve(output.facets.size());
+  for (const FacetInversionOutput& facet_output : output.facets) {
+    facet_indices.push_back(facet_output.facet_index);
+  }
+
+  std::lock_guard<std::mutex> lock(result_mutex);
+  result.overrides_beam_info = result.overrides_beam_info || overrides_beam_info;
+  if (!result.has_channel_info) {
+    result.channel_info = std::move(channel_info);
+    result.has_channel_info = true;
+  } else {
+    result.channel_info.Merge(channel_info, facet_indices, output.is_dd_psf, overrides_beam_info);
+  }
+}
+
+InversionOutput MSGridderManager::CollectInversionOutput() {
+  InversionOutput output;
+  const MsGridder& first_gridder = *facet_tasks_.front().facet_gridder;
+  output.beam_size = first_gridder.BeamSize();
+  output.gridded_visibility_count = first_gridder.GriddedVisibilityCount();
+  output.visibility_weight_sum = first_gridder.VisibilityWeightSum();
+  output.is_dd_psf = first_gridder.GetPsfMode() == PsfMode::kDirectionDependent;
+
+  output.facets.reserve(facet_tasks_.size());
+  for (auto& [gridder, facet_task, facet_result] : facet_tasks_) {
+    FacetInversionOutput& facet_output = output.facets.emplace_back();
+    facet_output.facet_index = facet_task->index;
+    facet_output.facet = facet_task->facet.get();
+    facet_output.images = gridder->ResultImages();
+    // The gridder resets these in each gridding invocation, so they only
+    // describe this invocation.
+    facet_output.image_weight = gridder->ImageWeight();
+    facet_output.normalization_factor = gridder->NormalizationFactor();
+    facet_output.w_grid_size = gridder->ActualWGridSize();
+    facet_output.effective_visibility_count = gridder->EffectiveGriddedVisibilityCount();
+    facet_output.average_correction = gridder->GetAverageCorrection();
+    facet_output.average_beam_correction = gridder->GetAverageBeamCorrection();
+  }
+  return output;
 }
 
 std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& resources) {
@@ -1420,7 +1481,7 @@ void MSGridderManager::InitializeGridderForTask(MsGridder& gridder, const Griddi
   gridder.SetIsFirstTask(task.isFirstTask);
   gridder.SetImageWeights(task.imageWeights.get());
   if (task.operation == GriddingTask::Invert) {
-    if (task.imagePSF) {
+    if (task.image_psf) {
       if (settings_.ddPsfGridWidth > 1 || settings_.ddPsfGridHeight > 1) {
         gridder.SetPsfMode(PsfMode::kDirectionDependent);
       } else {

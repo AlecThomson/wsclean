@@ -1,6 +1,10 @@
 #ifndef GRIDDING_TASK_MANAGER_H_
 #define GRIDDING_TASK_MANAGER_H_
 
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -8,6 +12,7 @@
 #include "griddingresult.h"
 
 #include "../gridding/h5solutiondata.h"
+#include "../io/imagecaches.h"
 #include "../main/settings.h"
 #include "../structures/resources.h"
 
@@ -30,6 +35,29 @@ class GriddingTaskManager {
   const Settings& GetSettings() const { return settings_; }
 
   void SetWriterLockManager(GriddingTaskManager& manager) { writer_lock_manager_ = &manager; }
+
+  /**
+   * Returns the image cache (PSF or residual) of the given interval, creating
+   * it if it does not exist yet; see ImageCacheRegistry::GetOrCreate(). The
+   * cache is shared with the gridding code that runs through this manager and
+   * lives as long as this manager does.
+   */
+  CachedImageSet* GetImageCache(ImageCacheRegistry::Kind kind, size_t interval_index,
+                                bool has_facets,
+                                const std::function<WSCFitsWriter()>& create_writer) {
+    return image_cache_registry_->GetOrCreate(kind, interval_index, settings_, has_facets,
+                                              create_writer);
+  }
+
+  /**
+   * Makes this manager use the image caches of owner instead of its own.
+   * Used by the MPIScheduler, which runs the tasks of the main node through a
+   * local scheduler: the gridding code of that scheduler and WSClean must
+   * share the caches. The owner must outlive this manager.
+   */
+  void ShareImageCacheRegistry(GriddingTaskManager& owner) {
+    image_cache_registry_ = owner.image_cache_registry_;
+  }
 
   /**
    * Initialize writer groups. Call this function before scheduling Predict
@@ -107,6 +135,15 @@ class GriddingTaskManager {
    * it may point to the MPIScheduler.
    */
   GriddingTaskManager* writer_lock_manager_;
+
+  /**
+   * Image caches of this node, created on demand per (kind, interval)
+   * by WSClean and by the MSGridderManagers that RunDirect creates.
+   * image_cache_registry_ points to own_image_cache_registry_, unless
+   * ShareImageCacheRegistry() was called.
+   */
+  ImageCacheRegistry own_image_cache_registry_;
+  ImageCacheRegistry* image_cache_registry_ = &own_image_cache_registry_;
 
   /**
    * Instead of deleting schedulers after use keep a reusable cache. That way we

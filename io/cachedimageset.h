@@ -99,7 +99,7 @@ class CachedImageSet {
 
   template <typename NumT>
   void LoadFacet(NumT* image, aocommon::PolarizationEnum polarization, size_t freqIndex,
-                 size_t facetIndex, const std::shared_ptr<const schaapcommon::facets::Facet>& facet,
+                 size_t facetIndex, const schaapcommon::facets::Facet* facet,
                  bool isImaginary) const {
     if (!facet) {
       Load<NumT>(image, polarization, freqIndex, isImaginary);
@@ -189,8 +189,7 @@ class CachedImageSet {
    * otherwise facet parameter is used to shift the coordinate system
    */
   void StoreFacet(const aocommon::Image& image, aocommon::PolarizationEnum polarization,
-                  size_t freqIndex, size_t facetIndex,
-                  const std::shared_ptr<const schaapcommon::facets::Facet>& facet,
+                  size_t freqIndex, size_t facetIndex, const schaapcommon::facets::Facet* facet,
                   bool isImaginary) {
     WSCFitsWriter writer = GetWriterCopy();
     StoreFacet(image, writer, polarization, freqIndex, facetIndex, facet, isImaginary);
@@ -198,8 +197,7 @@ class CachedImageSet {
 
   void StoreFacet(const aocommon::Image& image, WSCFitsWriter& writer,
                   aocommon::PolarizationEnum polarization, size_t freqIndex, size_t facetIndex,
-                  const std::shared_ptr<const schaapcommon::facets::Facet>& facet,
-                  bool isImaginary) {
+                  const schaapcommon::facets::Facet* facet, bool isImaginary) {
     if (!facet) {
       // If _facetCount 0, use the main "Store" as is
       Store(image, writer, polarization, freqIndex, isImaginary);

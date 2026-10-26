@@ -52,8 +52,9 @@ class WSClean {
 
   Settings& GetSettings() { return _settings; }
   const Settings& GetSettings() const { return _settings; }
+
+  // Only for unit tests, this is not used in normal WSClean operation.
   void ResetSettings() { _settings = Settings(); }
-  void SetCommandLine(const std::string& cmdLine) { _commandLine = cmdLine; }
 
   void RunClean();
 
@@ -127,10 +128,6 @@ class WSClean {
 
   void ResetModelColumnsIfUsingFacets(const ImagingTable::Groups& facet_groups);
   void resetModelColumns(const ImagingTableEntry& entry);
-  void storeAndCombineXYandYX(CachedImageSet& dest, size_t joinedChannelIndex,
-                              const ImagingTableEntry& entry,
-                              aocommon::PolarizationEnum polarization, bool isImaginary,
-                              const aocommon::Image& image);
   MSSelection selectInterval(MSSelection& fullSelection, size_t intervalIndex);
 
   void makeImagingTable(size_t outputIntervalIndex);
@@ -169,18 +166,19 @@ class WSClean {
 
   void ImageMain(ImagingTable::Group& facet_group, bool is_first_inversion, bool update_beam_info);
   void ImageMainCallback(ImagingTable::Group facet_group, GriddingResult& result,
-                         bool update_beam_info, bool is_first_inversion);
+                         bool is_first_inversion);
 
   void Predict(const ImagingTable::Group& facet_group);
 
   void saveUVImage(const aocommon::Image& image, const ImagingTableEntry& entry, bool isImaginary,
                    const std::string& prefix) const;
 
-  void saveUVImage(const aocommon::Image& image, const ImagingTableEntry& entry,
-                   const OutputChannelInfo& channel_info, bool isImaginary,
-                   const std::string& prefix) const;
-
+  // Normalizes and fits a full size PSF and writes it, see ProcessFullPsf().
   void processFullPSF(aocommon::Image& image, const ImagingTableEntry& entry);
+
+  // Merges the channel info in a gridding result into the central channel info
+  // (_infoPerChannel).
+  void MergeChannelInfo(const ImagingTable::Group& facet_group, const GriddingResult& result);
 
   /**
    * @brief Stitch facets for all FacetGroups
@@ -239,7 +237,6 @@ class WSClean {
   }
 
   MSSelection _globalSelection;
-  std::string _commandLine;
   std::vector<std::unique_ptr<InMemoryMs>> in_memory_data_;
 
   Settings _settings;
@@ -255,9 +252,11 @@ class WSClean {
   Stopwatch _inversionWatch, _predictingWatch, _deconvolutionWatch;
   bool _isFirstInversionTask;  // Becomes false after the first inversion task.
   size_t _majorIterationNr;
-  CachedImageSet _psfImages;
+  // The PSF and residual caches are owned by the task manager (see
+  // GriddingTaskManager::GetImageCache) and valid while task_manager_ exists.
+  CachedImageSet* psf_images_ = nullptr;
   CachedImageSet _modelImages;
-  CachedImageSet _residualImages;
+  CachedImageSet* residual_images_ = nullptr;
   CachedImageSet _scalarBeamImages;
   CachedImageSet _matrixBeamImages;
   std::vector<aocommon::MultiBandData> _msBands;
@@ -274,6 +273,8 @@ class WSClean {
   double _m_shift;
   /// @}
 
+  // Start time reported by the last gridding result. It is the date in the
+  // fits headers of the images that WSClean writes itself.
   double _lastStartTime;
 };
 

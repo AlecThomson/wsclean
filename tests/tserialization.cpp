@@ -1,7 +1,8 @@
 #include <boost/test/unit_test.hpp>
 
-#include "../scheduling/griddingtask.h"
 #include "../idg/averagebeam.h"
+#include "../scheduling/griddingresult.h"
+#include "../scheduling/griddingtask.h"
 
 #include <aocommon/image.h>
 #include <aocommon/io/serialostream.h>
@@ -30,6 +31,118 @@ BOOST_AUTO_TEST_CASE(empty_gridding_task) {
   SerialIStream istr(std::move(ostr));
   b.Unserialize(istr);
   BOOST_CHECK_EQUAL(a.subtractModel, b.subtractModel);
+}
+
+BOOST_AUTO_TEST_CASE(gridding_task) {
+  GriddingTask a;
+  a.operation = GriddingTask::Invert;
+  a.polarization = aocommon::Polarization::XY;
+  a.unique_id = 42;
+  a.major_iteration = 3;
+  a.user_l_shift = 0.25;
+  a.user_m_shift = -0.5;
+  a.spectral_index_correction = 1.5;
+  a.band_start_frequency = 120.0e6;
+  a.band_end_frequency = 140.0e6;
+  a.image_psf = true;
+  a.subtractModel = false;
+  a.isFirstTask = true;
+  a.storeImagingWeights = false;
+  a.update_beam_info = true;
+  a.is_first_inversion = true;
+  a.image_count = 2;
+  a.facetGroupIndex = 7;
+  a.output_interval_index = 5;
+  a.output_channel_index = 6;
+  a.output_channel_info = OutputChannelInfo(2, 3);
+  a.output_channel_info.weight = 8.0;
+  a.output_channel_info.beamMaj = 9.0;
+  a.output_channel_info.centralPsfIndex = 2;
+  a.facets.emplace_back();
+
+  SerialOStream ostr;
+  a.Serialize(ostr);
+  GriddingTask b;
+  SerialIStream istr(std::move(ostr));
+  b.Unserialize(istr);
+
+  BOOST_CHECK(b.operation == a.operation);
+  BOOST_CHECK(b.polarization == a.polarization);
+  BOOST_CHECK_EQUAL(b.unique_id, a.unique_id);
+  BOOST_CHECK_EQUAL(b.major_iteration, a.major_iteration);
+  BOOST_CHECK_EQUAL(b.user_l_shift, a.user_l_shift);
+  BOOST_CHECK_EQUAL(b.user_m_shift, a.user_m_shift);
+  BOOST_CHECK_EQUAL(b.spectral_index_correction, a.spectral_index_correction);
+  BOOST_CHECK_EQUAL(b.band_start_frequency, a.band_start_frequency);
+  BOOST_CHECK_EQUAL(b.band_end_frequency, a.band_end_frequency);
+  BOOST_CHECK_EQUAL(b.image_psf, a.image_psf);
+  BOOST_CHECK_EQUAL(b.subtractModel, a.subtractModel);
+  BOOST_CHECK_EQUAL(b.isFirstTask, a.isFirstTask);
+  BOOST_CHECK_EQUAL(b.storeImagingWeights, a.storeImagingWeights);
+  BOOST_CHECK_EQUAL(b.update_beam_info, a.update_beam_info);
+  BOOST_CHECK_EQUAL(b.is_first_inversion, a.is_first_inversion);
+  BOOST_CHECK_EQUAL(b.image_count, a.image_count);
+  BOOST_CHECK_EQUAL(b.facetGroupIndex, a.facetGroupIndex);
+  BOOST_CHECK_EQUAL(b.output_interval_index, a.output_interval_index);
+  BOOST_CHECK_EQUAL(b.output_channel_index, a.output_channel_index);
+  BOOST_CHECK_EQUAL(b.facets.size(), a.facets.size());
+  BOOST_CHECK_EQUAL(b.output_channel_info.weight, 8.0);
+  BOOST_CHECK_EQUAL(b.output_channel_info.beamMaj, 9.0);
+  BOOST_CHECK_EQUAL(b.output_channel_info.centralPsfIndex, 2u);
+  BOOST_CHECK_EQUAL(b.output_channel_info.averageFacetCorrection.size(), 2u);
+  BOOST_CHECK_EQUAL(b.output_channel_info.averageDdPsfCorrection.size(), 3u);
+}
+
+BOOST_AUTO_TEST_CASE(gridding_result) {
+  GriddingResult a;
+  a.unique_id = 42;
+  a.startTime = 1234.5;
+  a.facets.resize(2);
+  a.facets[1].cache = std::make_unique<MetaDataCache>();
+  a.facets[1].cache->msDataVector.push_back({1.0, 17.0, 18.0, 19.0, 20.0, 21.0});
+  a.facets[0].imageWeight = 22.0;
+  a.facets[1].imageWeight = 23.0;
+  a.facets[0].normalizationFactor = 24.0;
+  a.facets[1].normalizationFactor = 25.0;
+  a.channel_info = OutputChannelInfo(2, 1);
+  a.channel_info.normalizationFactor = 3.0;
+  a.channel_info.psfNormalizationFactor = 4.0;
+  a.channel_info.visibilityCount = 5;
+  a.overrides_beam_info = true;
+  a.has_channel_info = true;
+
+  SerialOStream ostr;
+  a.Serialize(ostr);
+  GriddingResult b;
+  SerialIStream istr(std::move(ostr));
+  b.Unserialize(istr);
+
+  BOOST_CHECK_EQUAL(b.unique_id, a.unique_id);
+  BOOST_CHECK_EQUAL(b.startTime, a.startTime);
+  BOOST_REQUIRE_EQUAL(b.facets.size(), 2u);
+  BOOST_CHECK(!b.facets[0].cache);
+  BOOST_REQUIRE(b.facets[1].cache);
+  BOOST_REQUIRE_EQUAL(b.facets[1].cache->msDataVector.size(), 1u);
+  BOOST_CHECK_EQUAL(b.facets[1].cache->msDataVector[0].max_w, 17.0);
+  BOOST_CHECK_EQUAL(b.facets[0].imageWeight, 22.0);
+  BOOST_CHECK_EQUAL(b.facets[1].imageWeight, 23.0);
+  BOOST_CHECK_EQUAL(b.facets[0].normalizationFactor, 24.0);
+  BOOST_CHECK_EQUAL(b.facets[1].normalizationFactor, 25.0);
+  BOOST_CHECK_EQUAL(b.channel_info.normalizationFactor, 3.0);
+  BOOST_CHECK_EQUAL(b.channel_info.psfNormalizationFactor, 4.0);
+  BOOST_CHECK_EQUAL(b.channel_info.visibilityCount, 5u);
+  BOOST_CHECK_EQUAL(b.channel_info.averageFacetCorrection.size(), 2u);
+  BOOST_CHECK(b.overrides_beam_info);
+  // has_channel_info is only used locally while merging, and is not sent.
+  BOOST_CHECK(!b.has_channel_info);
+
+  // overrides_beam_info is also transferred when false.
+  a.overrides_beam_info = false;
+  SerialOStream ostr2;
+  a.Serialize(ostr2);
+  SerialIStream istr2(std::move(ostr2));
+  b.Unserialize(istr2);
+  BOOST_CHECK(!b.overrides_beam_info);
 }
 
 BOOST_AUTO_TEST_CASE(image_weights) {

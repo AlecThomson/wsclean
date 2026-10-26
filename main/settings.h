@@ -293,11 +293,22 @@ class Settings {
    */
   bool UseFacetCorrections() const { return applyFacetBeam || !facetSolutionFiles.empty(); }
 
+  /**
+   * Stores a copy of the command line used to launch WSClean.
+   *
+   * This is intended purely for informational purposes, such as writing
+   * metadata to output FITS files.
+   */
+  void SetCommandLine(const std::string& command_line) { command_line_ = command_line; }
+  const std::string& CommandLine() const { return command_line_; }
+
  private:
   void checkPolarizations() const;
   bool determineReorder() const;
   std::string determineDataColumn(bool verbose) const;
   void logImportantSettings() const;
+
+  std::string command_line_;
 };
 
 }  // namespace wsclean

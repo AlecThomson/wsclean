@@ -67,8 +67,8 @@ std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
     const schaapcommon::facets::BoundingBox& box = facet_entry.facet->GetTrimmedBoundingBox();
     Image& facet_image = facet_images.emplace_back(box.Width(), box.Height());
     image_cache.LoadFacet(facet_image.Data(), facet_entry.polarization,
-                          facet_entry.outputChannelIndex, facet_entry.facetIndex, facet_entry.facet,
-                          false);
+                          facet_entry.outputChannelIndex, facet_entry.facetIndex,
+                          facet_entry.facet.get(), false);
   }
 
   const size_t channel_index = polarized_facet_entries.begin()->outputChannelIndex;
@@ -171,7 +171,7 @@ void StitchSingleGroup(const ImagingTable::Group& facetGroup, size_t imageIndex,
     } else {
       imageCache.LoadFacet(facetImage.Data(0), facetEntry->polarization,
                            facetEntry->outputChannelIndex, facetEntry->facetIndex,
-                           facetEntry->facet, isImaginary);
+                           facetEntry->facet.get(), isImaginary);
     }
 
     if (apply_scalar) {

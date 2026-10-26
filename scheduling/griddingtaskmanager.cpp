@@ -69,7 +69,8 @@ void GriddingTaskManager::RunDirect(
       selected_scheduler = std::make_unique<MSGridderManagerScheduler>(n_threads);
     }
   }
-  MSGridderManager manager(settings_, solution_data_, selected_scheduler.get());
+  MSGridderManager manager(settings_, solution_data_, *image_cache_registry_,
+                           selected_scheduler.get());
   manager.InitializeMS(task);
   manager.InitializeGridders(task, facet_indices, resources, result.facets, writer_lock_manager_);
   if (task.operation == GriddingTask::Invert) {
@@ -101,7 +102,7 @@ void GriddingTaskManager::RunDirect(
   if (store_common_info) {
     result.unique_id = task.unique_id;
   }
-  manager.ProcessResults(result_mutex, result, store_common_info);
+  manager.ProcessResults(task, result_mutex, result, store_common_info);
 
   // We are done with this scheduler.
   // Place it in the cache for later re-use.

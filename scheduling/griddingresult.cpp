@@ -14,43 +14,25 @@ GriddingResult& GriddingResult::operator=(GriddingResult&& rhs) noexcept = defau
 void GriddingResult::Serialize(aocommon::SerialOStream& stream) const {
   stream.UInt32(unique_id)
       .Double(startTime)
-      .Double(beamSize)
-      .UInt64(griddedVisibilityCount)
-      .Double(visibilityWeightSum)
-      .ObjectVector(facets);
+      .ObjectVector(facets)
+      .Object(channel_info)
+      .Bool(overrides_beam_info);
 }
 
 void GriddingResult::Unserialize(aocommon::SerialIStream& stream) {
   stream.UInt32(unique_id)
       .Double(startTime)
-      .Double(beamSize)
-      .UInt64(griddedVisibilityCount)
-      .Double(visibilityWeightSum)
-      .ObjectVector(facets);
+      .ObjectVector(facets)
+      .Object(channel_info)
+      .Bool(overrides_beam_info);
 }
 
 void GriddingResult::FacetData::Serialize(aocommon::SerialOStream& stream) const {
-  stream.ObjectVector(images)
-      .Double(imageWeight)
-      .Double(normalizationFactor)
-      .UInt64(actualWGridSize)
-      .Double(effectiveGriddedVisibilityCount)
-      .Object(averageCorrection)
-      .Object(averageBeamCorrection)
-      .Ptr(cache)
-      .Ptr(averageBeam);
+  stream.Ptr(cache).Ptr(averageBeam).Double(imageWeight).Double(normalizationFactor);
 }
 
 void GriddingResult::FacetData::Unserialize(aocommon::SerialIStream& stream) {
-  stream.ObjectVector(images)
-      .Double(imageWeight)
-      .Double(normalizationFactor)
-      .UInt64(actualWGridSize)
-      .Double(effectiveGriddedVisibilityCount)
-      .Object(averageCorrection)
-      .Object(averageBeamCorrection)
-      .Ptr(cache)
-      .Ptr(averageBeam);
+  stream.Ptr(cache).Ptr(averageBeam).Double(imageWeight).Double(normalizationFactor);
 }
 
 }  // namespace wsclean

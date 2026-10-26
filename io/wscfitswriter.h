@@ -15,6 +15,7 @@
 
 #include "imagefilename.h"
 #include "../main/settings.h"
+#include "../scheduling/griddingtask.h"
 #include "../structures/observationinfo.h"
 #include "../structures/outputchannelinfo.h"
 #include "../structures/imagingtable.h"
@@ -39,18 +40,33 @@ namespace wsclean {
  */
 class WSCFitsWriter {
  public:
-  WSCFitsWriter(const ImagingTableEntry& entry, bool isImaginary, const Settings& settings,
+  WSCFitsWriter(const ImagingTableEntry& entry, bool is_imaginary, const Settings& settings,
                 const std::optional<radler::Radler>& deconvolution,
-                const ObservationInfo& observationInfo, double l_shift, double m_shift,
-                size_t majorIterationNr, const std::string& commandLine,
-                const OutputChannelInfo& channelInfo, bool isModel, double startTime);
+                const ObservationInfo& observation_info, double l_shift, double m_shift,
+                size_t major_iteration, const std::string& command_line,
+                const OutputChannelInfo& channel_info, bool is_model, double start_time)
+      : WSCFitsWriter(entry, entry.polarization, is_imaginary, settings, deconvolution,
+                      observation_info, l_shift, m_shift, major_iteration, command_line,
+                      channel_info, is_model, start_time) {}
 
   WSCFitsWriter(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
-                bool isImaginary, const Settings& settings,
+                bool is_imaginary, const Settings& settings,
                 const std::optional<radler::Radler>& deconvolution,
-                const ObservationInfo& observationInfo, double l_shift, double m_shift,
-                size_t majorIterationNr, const std::string& commandLine,
-                const OutputChannelInfo& channelInfo, bool isModel, double startTime);
+                const ObservationInfo& observation_info, double l_shift, double m_shift,
+                size_t major_iteration, const std::string& command_line,
+                const OutputChannelInfo& channel_info, bool is_model, double start_time)
+      : WSCFitsWriter(entry.bandStartFrequency, entry.bandEndFrequency, entry.outputChannelIndex,
+                      entry.outputIntervalIndex, polarization, is_imaginary, settings,
+                      deconvolution, observation_info, l_shift, m_shift, major_iteration,
+                      command_line, channel_info, is_model, start_time) {}
+
+  WSCFitsWriter(double band_start_frequency, double band_end_frequency, size_t output_channel_index,
+                size_t output_interval_index, aocommon::PolarizationEnum polarization,
+                bool is_imaginary, const Settings& settings,
+                const std::optional<radler::Radler>& deconvolution,
+                const ObservationInfo& observation_info, double l_shift, double m_shift,
+                size_t major_iteration, const std::string& command_line,
+                const OutputChannelInfo& channel_info, bool is_model, double start_time);
 
   explicit WSCFitsWriter(aocommon::FitsReader& templateReader);
 
@@ -94,7 +110,8 @@ class WSCFitsWriter {
 
   void setDeconvolutionResultKeywords(size_t minorIterationNr, size_t majorIterationNr);
 
-  void setChannelKeywords(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
+  void setChannelKeywords(double band_start, double band_end,
+                          aocommon::PolarizationEnum polarization,
                           const OutputChannelInfo& channelInfo);
 
   void copyWSCleanKeywords(aocommon::FitsReader& reader);
@@ -103,6 +120,15 @@ class WSCFitsWriter {
   aocommon::FitsWriter _writer;
   std::string _filenamePrefix;
 };
+
+/**
+ * Creates a fits writer for the images of a gridding task.
+ * @param start_time Start time of the gridded data, for the fits header.
+ */
+WSCFitsWriter CreateTaskFitsWriter(const GriddingTask& task, const Settings& settings,
+                                   const OutputChannelInfo& channel_info,
+                                   aocommon::PolarizationEnum polarization, bool is_imaginary,
+                                   bool is_model, double start_time);
 
 }  // namespace wsclean
 

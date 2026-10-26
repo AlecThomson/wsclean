@@ -11,6 +11,7 @@ add_executable(
   idg/taveragebeam.cpp
   interface/twsclean.cpp
   io/tcachedimageset.cpp
+  io/tinversionoutputprocessor.cpp
   io/tparsetreader.cpp
   main/tcommandline.cpp
   main/tfacetstitching.cpp

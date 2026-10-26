@@ -22,13 +22,15 @@ class GriddingTaskFactory {
  public:
   explicit GriddingTaskFactory(MsHelper& ms_helper, const Settings& settings,
                                const ObservationInfo& observation_info, double l_shift,
-                               double m_shift, size_t imaging_table_size)
+                               double m_shift, size_t imaging_table_size,
+                               const std::vector<OutputChannelInfo>* info_per_channel)
       : ms_helper_(ms_helper),
         settings_{settings},
         observation_info_{observation_info},
         l_shift_{l_shift},
         m_shift_{m_shift},
-        metadata_cache_{imaging_table_size} {}
+        metadata_cache_{imaging_table_size},
+        info_per_channel_(info_per_channel) {}
 
   /**
    * Creates gridding / inversion tasks for PSF images.
@@ -40,7 +42,8 @@ class GriddingTaskFactory {
    */
   std::vector<GriddingTask> CreatePsfTasks(const ImagingTable::Group& facet_group,
                                            ImageWeightCache& image_weight_cache,
-                                           bool combine_facets, bool is_first_task);
+                                           bool combine_facets, bool is_first_task,
+                                           size_t major_iteration);
 
   /**
    * Creates gridding / inversion tasks.
@@ -57,7 +60,8 @@ class GriddingTaskFactory {
   std::vector<GriddingTask> CreateInvertTasks(
       const ImagingTable::Group& facet_group, ImageWeightCache& image_weight_cache,
       bool combine_facets, bool is_first_task, bool is_first_inversion,
-      std::vector<std::unique_ptr<AverageBeam>>&& average_beams);
+      std::vector<std::unique_ptr<AverageBeam>>&& average_beams, size_t major_iteration,
+      bool update_beam_info);
 
   /**
    * Creates a degridding / predict task.
@@ -65,7 +69,7 @@ class GriddingTaskFactory {
   std::vector<GriddingTask> CreatePredictTasks(
       const ImagingTable::Group& facet_group, ImageWeightCache& image_weight_cache,
       bool combine_facets, std::vector<std::vector<aocommon::Image>>&& model_images,
-      std::vector<std::unique_ptr<AverageBeam>>&& average_beams);
+      std::vector<std::unique_ptr<AverageBeam>>&& average_beams, size_t major_iteration);
 
   const std::vector<std::unique_ptr<MetaDataCache>>& GetMetaDataCache() const {
     return metadata_cache_;
@@ -92,7 +96,7 @@ class GriddingTaskFactory {
   /// Common code for initializing a task.
   /// After this function, the remaining task fields should be initialized.
   GriddingTask CreateBase(const ImagingTableEntry& entry, ImageWeightCache& image_weight_cache,
-                          bool is_first_task);
+                          bool is_first_task, size_t major_iteration);
 
  private:
   MsHelper& ms_helper_;
@@ -100,6 +104,7 @@ class GriddingTaskFactory {
   const ObservationInfo& observation_info_;
   const double l_shift_, m_shift_;
   std::vector<std::unique_ptr<MetaDataCache>> metadata_cache_;
+  const std::vector<OutputChannelInfo>* info_per_channel_;
 };
 
 }  // namespace wsclean

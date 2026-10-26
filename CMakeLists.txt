@@ -314,6 +314,8 @@ add_library(
   interface/wsclean.cpp
   io/componentlistwriter.cpp
   io/facetreader.cpp
+  io/inversionoutputprocessor.cpp
+  io/psfprocessing.cpp
   io/parsetreader.cpp
   io/readinmemory.cpp
   io/wscfitswriter.cpp

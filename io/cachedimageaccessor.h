@@ -65,7 +65,8 @@ class CachedImageAccessor : public aocommon::ImageAccessor {
 
   void Load(float* data) const override {
     if (facet_) {
-      image_set_.LoadFacet(data, polarization_, frequency_index_, facet_id_, facet_, is_imaginary_);
+      image_set_.LoadFacet(data, polarization_, frequency_index_, facet_id_, facet_.get(),
+                           is_imaginary_);
     } else {
       image_set_.Load(data, polarization_, frequency_index_, is_imaginary_);
     }
@@ -74,7 +75,7 @@ class CachedImageAccessor : public aocommon::ImageAccessor {
   void Store(const float* data) override {
     if (facet_) {
       const aocommon::Image image(const_cast<float*>(data), Width(), Height());
-      image_set_.StoreFacet(image, polarization_, frequency_index_, facet_id_, facet_,
+      image_set_.StoreFacet(image, polarization_, frequency_index_, facet_id_, facet_.get(),
                             is_imaginary_);
     } else {
       image_set_.Store(data, polarization_, frequency_index_, is_imaginary_);

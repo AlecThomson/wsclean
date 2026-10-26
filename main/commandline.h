@@ -39,6 +39,12 @@ class CommandLine {
    */
   static void Validate(WSClean& wsclean);
 
+  /**
+   * Initializes the libraries that a process uses: cfitsio, the thread pool and FFTW. Called by
+   * Run(), and by the worker processes of wsclean-mp, which don't call Run().
+   */
+  static void InitializeLibraries(const class Settings& settings);
+
   static void Run(WSClean& wsclean);
 };
 

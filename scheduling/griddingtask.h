@@ -1,6 +1,9 @@
 #ifndef GRIDDING_TASK_H
 #define GRIDDING_TASK_H
 
+#include <memory>
+#include <vector>
+
 #include <aocommon/io/serialstreamfwd.h>
 #include <aocommon/image.h>
 #include <aocommon/polarization.h>
@@ -8,6 +11,7 @@
 #include "../structures/imageweights.h"
 #include "../structures/mslistitem.h"
 #include "../structures/observationinfo.h"
+#include "../structures/outputchannelinfo.h"
 #include "../system/completionsignal.h"
 
 #include "metadatacache.h"
@@ -31,18 +35,47 @@ class GriddingTask {
   GriddingTask& operator=(const GriddingTask& source) = delete;
   GriddingTask& operator=(GriddingTask&& source) noexcept = default;
 
-  uint32_t unique_id;
   enum Operation { Invert, Predict } operation;
-  bool imagePSF;       // Only for invert tasks.
-  bool subtractModel;  // Only for invert tasks.
+
   aocommon::PolarizationEnum polarization;
+
+  uint32_t unique_id;
+
+  /// Only used for the FITS headers of the images.
+  /// @{
+  uint32_t major_iteration = 0;
+  double user_l_shift = 0.0;
+  double user_m_shift = 0.0;
+  double band_start_frequency = 0.0;
+  double band_end_frequency = 0.0;
+  /// @}
+
+  /// Factor by which the produced images are multiplied, see
+  /// ImagingTableEntry::siCorrection.
+  double spectral_index_correction = 1.0;
+
+  bool image_psf;      // Only for invert tasks.
+  bool subtractModel;  // Only for invert tasks.
+
   bool isFirstTask;
-  bool storeImagingWeights;  // Only for invert tasks.
+  bool storeImagingWeights;         // Only for invert tasks.
+  bool update_beam_info = false;    // Only for invert tasks.
+  bool is_first_inversion = false;  // Only for invert tasks.
 
   std::shared_ptr<ImageWeights> imageWeights;
   std::vector<MsListItem> msList;
 
   ObservationInfo observationInfo;
+  /// Number of images that the task produces: normally one, for XY two (real
+  /// and imaginary), and for YX zero, because its images are combined with
+  /// those of XY.
+  size_t image_count = 0;
+  /// Interval and channel index of the task in the imaging table.
+  size_t output_interval_index = 0;
+  size_t output_channel_index = 0;
+  /// Copy of the channel info as it was when the task was created. The result
+  /// of a task is returned through GriddingResult::channel_info.
+  OutputChannelInfo output_channel_info;
 
   struct FacetData {
     /// The default constructor is required since deserializing an ObjectVector
@@ -66,8 +99,10 @@ class GriddingTask {
     /// The facet itself. If null, faceting is disabled.
     std::shared_ptr<schaapcommon::facets::Facet> facet;
 
-    /// Images for prediction. The documentation of
-    /// @ref GriddingResult::FacetData::images explains why it is a vector.
+    /// Images for prediction. For complex polarizations (XY/YX) this holds the
+    /// real and the imaginary image. With IDG and full polarization imaging
+    /// (Polarization::FullStokes) it holds all four images, ordered IQUV. In
+    /// all other cases it holds a single image.
     std::vector<aocommon::Image> modelImages;
   };
 
@@ -76,11 +111,6 @@ class GriddingTask {
   /// a null 'facet' pointer. That 'facet' covers the entire image.
   std::vector<FacetData> facets;
   size_t facetGroupIndex;
-
-  /// This variable should not be serialized. Only the main MPI
-  /// node uses it to select a target node according to the
-  /// channel-to-node option in the command line settings.
-  size_t outputChannelIndex;
 
   void Serialize(aocommon::SerialOStream& stream) const;
   void Unserialize(aocommon::SerialIStream& stream);

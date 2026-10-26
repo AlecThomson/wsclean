@@ -230,7 +230,7 @@ BOOST_AUTO_TEST_CASE(store_and_load_facet) {
 
   for (const auto& polarization : polarizations) {
     for (size_t facet_idx = 0; facet_idx < facets.size(); ++facet_idx) {
-      cSet.StoreFacet(facet_images[facet_idx], polarization, 1, facet_idx, facets[facet_idx],
+      cSet.StoreFacet(facet_images[facet_idx], polarization, 1, facet_idx, facets[facet_idx].get(),
                       false);
     }
   }
@@ -253,8 +253,8 @@ BOOST_AUTO_TEST_CASE(store_and_load_facet) {
 
       size_t num_facet_pixels = facets[facet_idx]->GetTrimmedBoundingBox().Width() *
                                 facets[facet_idx]->GetTrimmedBoundingBox().Height();
-      cSet.LoadFacet(imageStorage.Data(0), polarizations[pol_idx], 1, facet_idx, facets[facet_idx],
-                     false);
+      cSet.LoadFacet(imageStorage.Data(0), polarizations[pol_idx], 1, facet_idx,
+                     facets[facet_idx].get(), false);
       imageStorage.AddToImage({imageMain.Data()});
       BOOST_CHECK_EQUAL_COLLECTIONS(imageStorage.Data(0), imageStorage.Data(0) + num_facet_pixels,
                                     facet_images[facet_idx].begin(), facet_images[facet_idx].end());
@@ -330,7 +330,7 @@ BOOST_AUTO_TEST_CASE(parallel_load_facet_reads_consistent_data) {
 
   CachedImageSet cSet;
   cSet.Initialize(writer, 1, 1, 1, kPrefix);
-  cSet.StoreFacet(stored, aocommon::Polarization::StokesI, 0, 0, facet, false);
+  cSet.StoreFacet(stored, aocommon::Polarization::StokesI, 0, 0, facet.get(), false);
 
   std::atomic<bool> mismatch{false};
   std::vector<std::thread> threads;
@@ -338,7 +338,7 @@ BOOST_AUTO_TEST_CASE(parallel_load_facet_reads_consistent_data) {
     threads.emplace_back([&]() {
       Image loaded(stored.Width(), stored.Height(), 0.0f);
       for (size_t iter = 0; iter != 16; ++iter) {
-        cSet.LoadFacet(loaded.Data(), aocommon::Polarization::StokesI, 0, 0, facet, false);
+        cSet.LoadFacet(loaded.Data(), aocommon::Polarization::StokesI, 0, 0, facet.get(), false);
         if (!std::equal(loaded.begin(), loaded.end(), stored.begin(), stored.end())) {
           mismatch = true;
         }

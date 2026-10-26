@@ -17,41 +17,25 @@
 
 namespace wsclean {
 
-WSCFitsWriter::WSCFitsWriter(const ImagingTableEntry& entry, bool isImaginary,
+WSCFitsWriter::WSCFitsWriter(double band_start_frequency, double band_end_frequency,
+                             size_t output_channel_index, size_t output_interval_index,
+                             aocommon::PolarizationEnum polarization, bool is_imaginary,
                              const Settings& settings,
                              const std::optional<radler::Radler>& deconvolution,
-                             const ObservationInfo& observationInfo, double l_shift, double m_shift,
-                             size_t majorIterationNr, const std::string& commandLine,
-                             const OutputChannelInfo& channelInfo, bool isModel, double startTime) {
-  _filenamePrefix = ImageFilename::GetPrefix(settings, entry.polarization, entry.outputChannelIndex,
-                                             entry.outputIntervalIndex, isImaginary);
-  setGridderConfiguration(settings, observationInfo, l_shift, m_shift, startTime);
-  setSettingsKeywords(settings, commandLine);
-  setChannelKeywords(entry, entry.polarization, channelInfo);
+                             const ObservationInfo& observation_info, double l_shift,
+                             double m_shift, size_t major_iteration,
+                             const std::string& command_line, const OutputChannelInfo& channel_info,
+                             bool is_model, double start_time) {
+  _filenamePrefix = ImageFilename::GetPrefix(settings, polarization, output_channel_index,
+                                             output_interval_index, is_imaginary);
+  setGridderConfiguration(settings, observation_info, l_shift, m_shift, start_time);
+  setSettingsKeywords(settings, command_line);
+  setChannelKeywords(band_start_frequency, band_end_frequency, polarization, channel_info);
   setDeconvolutionKeywords(settings);
   if (deconvolution.has_value() && deconvolution->IsInitialized()) {
-    setDeconvolutionResultKeywords(deconvolution->IterationNumber(), majorIterationNr);
+    setDeconvolutionResultKeywords(deconvolution->IterationNumber(), major_iteration);
   }
-  if (isModel) _writer.SetUnit(aocommon::FitsWriter::JanskyPerPixel);
-}
-
-WSCFitsWriter::WSCFitsWriter(const ImagingTableEntry& entry,
-                             aocommon::PolarizationEnum polarization, bool isImaginary,
-                             const Settings& settings,
-                             const std::optional<radler::Radler>& deconvolution,
-                             const ObservationInfo& observationInfo, double l_shift, double m_shift,
-                             size_t majorIterationNr, const std::string& commandLine,
-                             const OutputChannelInfo& channelInfo, bool isModel, double startTime) {
-  _filenamePrefix = ImageFilename::GetPrefix(settings, polarization, entry.outputChannelIndex,
-                                             entry.outputIntervalIndex, isImaginary);
-  setGridderConfiguration(settings, observationInfo, l_shift, m_shift, startTime);
-  setSettingsKeywords(settings, commandLine);
-  setChannelKeywords(entry, polarization, channelInfo);
-  setDeconvolutionKeywords(settings);
-  if (deconvolution.has_value() && deconvolution->IsInitialized()) {
-    setDeconvolutionResultKeywords(deconvolution->IterationNumber(), majorIterationNr);
-  }
-  if (isModel) _writer.SetUnit(aocommon::FitsWriter::JanskyPerPixel);
+  if (is_model) _writer.SetUnit(aocommon::FitsWriter::JanskyPerPixel);
 }
 
 WSCFitsWriter::WSCFitsWriter(aocommon::FitsReader& templateReader) : _writer(templateReader) {
@@ -108,21 +92,21 @@ void WSCFitsWriter::setDeconvolutionResultKeywords(size_t minorIterationNr,
   _writer.SetExtraKeyword("WSCMAJOR", majorIterationNr);
 }
 
-void WSCFitsWriter::setChannelKeywords(const ImagingTableEntry& entry,
+void WSCFitsWriter::setChannelKeywords(double band_start, double band_end,
                                        aocommon::PolarizationEnum polarization,
-                                       const OutputChannelInfo& channelInfo) {
-  const double bandStart = entry.bandStartFrequency, bandEnd = entry.bandEndFrequency,
-               centreFrequency = 0.5 * (bandStart + bandEnd), bandwidth = bandEnd - bandStart;
-  _writer.SetFrequency(centreFrequency, bandwidth);
-  _writer.SetExtraKeyword("WSCIMGWG", channelInfo.weight);
+                                       const OutputChannelInfo& channel_info) {
+  const double centre_frequency = 0.5 * (band_start + band_end);
+  const double bandwidth = band_end - band_start;
+  _writer.SetFrequency(centre_frequency, bandwidth);
+  _writer.SetExtraKeyword("WSCIMGWG", channel_info.weight);
   /* This is the normalization factor that was applied. The factor is useful
    * to undo the normalization for e.g. conversion to Kelvins. */
-  _writer.SetExtraKeyword("WSCNORMF", channelInfo.normalizationFactor);
-  _writer.SetExtraKeyword("WSCNWLAY", channelInfo.wGridSize);
-  _writer.SetExtraKeyword("WSCNVIS", channelInfo.visibilityCount);
-  _writer.SetExtraKeyword("WSCENVIS", channelInfo.effectiveVisibilityCount);
-  _writer.SetExtraKeyword("WSCVWSUM", channelInfo.visibilityWeightSum);
-  _writer.SetBeamInfo(channelInfo.beamMaj, channelInfo.beamMin, channelInfo.beamPA);
+  _writer.SetExtraKeyword("WSCNORMF", channel_info.normalizationFactor);
+  _writer.SetExtraKeyword("WSCNWLAY", channel_info.wGridSize);
+  _writer.SetExtraKeyword("WSCNVIS", channel_info.visibilityCount);
+  _writer.SetExtraKeyword("WSCENVIS", channel_info.effectiveVisibilityCount);
+  _writer.SetExtraKeyword("WSCVWSUM", channel_info.visibilityWeightSum);
+  _writer.SetBeamInfo(channel_info.beamMaj, channel_info.beamMin, channel_info.beamPA);
   _writer.SetPolarization(polarization);
 }
 
@@ -282,6 +266,17 @@ void WSCFitsWriter::RestoreList(const Settings& settings) {
   aocommon::FitsWriter writer(WSCFitsWriter(imgReader).Writer());
   writer.SetBeamInfo(beamMaj, beamMin, beamPA);
   writer.Write(settings.restoreOutput, image.Data());
+}
+
+WSCFitsWriter CreateTaskFitsWriter(const GriddingTask& task, const Settings& settings,
+                                   const OutputChannelInfo& channel_info,
+                                   aocommon::PolarizationEnum polarization, bool is_imaginary,
+                                   bool is_model, double start_time) {
+  return WSCFitsWriter(task.band_start_frequency, task.band_end_frequency,
+                       task.output_channel_index, task.output_interval_index, polarization,
+                       is_imaginary, settings, std::nullopt, task.observationInfo,
+                       task.user_l_shift, task.user_m_shift, task.major_iteration,
+                       settings.CommandLine(), channel_info, is_model, start_time);
 }
 
 }  // namespace wsclean

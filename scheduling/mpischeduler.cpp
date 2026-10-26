@@ -43,6 +43,9 @@ MPIScheduler::MPIScheduler(const Settings& settings)
     available_room_[0] = 0;
   }
   local_scheduler_.SetWriterLockManager(*this);
+  // Tasks for the main node run through the local scheduler; its gridding code
+  // must store its images in the caches that WSClean reads from.
+  local_scheduler_.ShareImageCacheRegistry(*this);
 
   // Add 1 as we want 1 thread per MPI node and won't be making use of the
   // current/main thread.
@@ -171,7 +174,7 @@ void MPIScheduler::SendToNode(size_t node, std::shared_ptr<GriddingTask> wrapped
 size_t MPIScheduler::GetNode(const GriddingTask& task,
                              std::function<void(GriddingResult&)>&& callback) {
   // Determine the target node using the channel to node mapping.
-  const size_t node = GetSettings().channelToNode[task.outputChannelIndex];
+  const size_t node = GetSettings().channelToNode[task.output_channel_index];
 
   // Wait until available_room_[node] becomes larger than 0.
   std::unique_lock<std::mutex> lock(mutex_);

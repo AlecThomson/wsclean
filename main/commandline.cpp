@@ -17,6 +17,8 @@
 
 #include <boost/algorithm/string.hpp>
 
+#include <fftw3.h>
+
 #include <algorithm>
 #include <iostream>
 #include <optional>
@@ -1562,7 +1564,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
   std::ostringstream commandLineStr;
   commandLineStr << "wsclean";
   for (int i = 1; i != argc; ++i) commandLineStr << ' ' << argv[i];
-  wsclean.SetCommandLine(commandLineStr.str());
+  settings.SetCommandLine(commandLineStr.str());
 
   return !dryRun;
 }
@@ -1572,12 +1574,19 @@ void CommandLine::Validate(WSClean& wsclean) {
   wsclean.GetSettings().Propagate();
 }
 
-void CommandLine::Run(class WSClean& wsclean) {
-  const Settings& settings = wsclean.GetSettings();
+void CommandLine::InitializeLibraries(const Settings& settings) {
   // Implicitly initialise cfitsio to prevent a race condition that can
   // otherwise occur inside `fits_open_file` and other functions.
   fits_init_cfitsio();
   schaapcommon::ThreadPool::GetInstance().SetNThreads(settings.threadCount);
+  // FFTW plans are made from several threads, e.g. by gridders that run in parallel.
+  fftw_make_planner_thread_safe();
+  fftwf_make_planner_thread_safe();
+}
+
+void CommandLine::Run(class WSClean& wsclean) {
+  const Settings& settings = wsclean.GetSettings();
+  InitializeLibraries(settings);
   switch (settings.mode) {
     case Settings::RestoreMode:
       WSCFitsWriter::Restore(settings);

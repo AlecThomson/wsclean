@@ -33,7 +33,7 @@ And a host-file could look like this:
     node129 slots=1
     node130 slots=1
     
-The host file should specify one slot per host, otherwise multiple wsclean's are executed on the same host, and that has (normally) no benefit, and would actually make those processes compete for memory and cpu. If you use ``wsclean-mp``, all paths should be absolute for the hosts participating, and the paths should be reachable by all nodes (so ``-name`` should specify an absolute path name, and the input files should have an absolute path name).
+The host file should specify one slot per host. Otherwise, multiple wsclean's are executed on the same host, and that has (normally) no benefit, and would actually make those processes compete for memory and cpu. When using ``wsclean-mp``, all paths should be absolute for the hosts participating, and the paths should be reachable by all nodes (so ``-name`` should specify an absolute path name, and the input files should have an absolute path name). Worker nodes write images and temporary image files, which the main node reads back, and they read the reordered data that the main node writes to ``-temp-dir``. The output and temporary directories must therefore be on a file system that is shared by all nodes.
 
 ``wsclean-mp`` will distribute the different channels to different nodes. This implies that if you don't use ``-channels-out`` there's no benefit, whereas using ``-channels-out 8`` with ``-np 8`` gives you a speed-up of 8. If multiple output channels are not necessary for your science goal, one can use ``-fit-spectral-pol 1 -deconvolution-channels 1``.
 
@@ -81,3 +81,11 @@ By default, WSClean uses a round-robin distribution of output channels to nodes,
 because later channels with a higher frequency are often more expensive to grid.
 For example, with 10 output channels, 4 nodes, and an active main node, the
 mapping is 0,1,2,3,0,1,2,3,0,1.
+
+When imaging a single image (one output channel and one polarization,
+without facets or direction-dependent PSFs), all gridding is done by the main
+node, also when ``-channel-to-node`` or ``-no-work-on-master`` specify
+otherwise. WSClean keeps such an image in memory, and the gridding could not be
+distributed over nodes anyway, because work is distributed per output channel.
+WSClean prints a warning in this case. Use the regular ``wsclean`` executable
+for such runs instead.

@@ -504,6 +504,20 @@ void Settings::Propagate(bool verbose) {
     parallelDeconvolutionMaxThreads = threadCount;
   }
 
+  if (UseMpi() && channelsOut == 1 && polarizations.size() == 1 && facetRegionFilename.empty() &&
+      ddPsfGridWidth == 1 && ddPsfGridHeight == 1) {
+    // In this case, WSClean keeps the images in memory (single image mode),
+    // which requires that the main node does all gridding. Other nodes could
+    // not do work anyway: work is distributed over the nodes per channel.
+    if (!masterDoesWork || channelToNode != std::vector<size_t>{0}) {
+      Logger::Warn << "Warning: imaging a single channel and polarization without facets with "
+                      "MPI: all gridding is done by the main node. Use the normal wsclean "
+                      "executable to avoid this warning.\n";
+      masterDoesWork = true;
+      channelToNode.assign(1, 0);
+    }
+  }
+
   // When using IDG, polarizations should always be joined
   if (gridderType == GridderType::IDG) {
     joinedPolarizationDeconvolution = true;

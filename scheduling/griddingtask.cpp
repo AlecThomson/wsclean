@@ -13,7 +13,7 @@ namespace wsclean {
 void GriddingTask::Serialize(aocommon::SerialOStream& stream) const {
   stream.UInt32(unique_id)
       .UInt32(operation)
-      .Bool(imagePSF)
+      .Bool(image_psf)
       .Bool(subtractModel)
       .UInt32(polarization)
       .Bool(isFirstTask)
@@ -21,7 +21,19 @@ void GriddingTask::Serialize(aocommon::SerialOStream& stream) const {
       .Ptr(imageWeights)
       .Object(observationInfo)
       .ObjectVector(facets)
-      .UInt64(facetGroupIndex);
+      .UInt64(facetGroupIndex)
+      .UInt32(major_iteration)
+      .Double(user_l_shift)
+      .Double(user_m_shift)
+      .Double(spectral_index_correction)
+      .Double(band_start_frequency)
+      .Double(band_end_frequency)
+      .Bool(update_beam_info)
+      .Bool(is_first_inversion)
+      .UInt64(output_interval_index)
+      .UInt64(output_channel_index)
+      .UInt64(image_count)
+      .Object(output_channel_info);
 
   // msList
   stream.UInt64(msList.size());
@@ -31,14 +43,26 @@ void GriddingTask::Serialize(aocommon::SerialOStream& stream) const {
 void GriddingTask::Unserialize(aocommon::SerialIStream& stream) {
   stream.UInt32(unique_id);
   operation = static_cast<Operation>(stream.UInt32());
-  stream.Bool(imagePSF).Bool(subtractModel);
+  stream.Bool(image_psf).Bool(subtractModel);
   polarization = static_cast<aocommon::PolarizationEnum>(stream.UInt32());
   stream.Bool(isFirstTask)
       .Bool(storeImagingWeights)
       .Ptr(imageWeights)
       .Object(observationInfo)
       .ObjectVector(facets)
-      .UInt64(facetGroupIndex);
+      .UInt64(facetGroupIndex)
+      .UInt32(major_iteration)
+      .Double(user_l_shift)
+      .Double(user_m_shift)
+      .Double(spectral_index_correction)
+      .Double(band_start_frequency)
+      .Double(band_end_frequency)
+      .Bool(update_beam_info)
+      .Bool(is_first_inversion)
+      .UInt64(output_interval_index)
+      .UInt64(output_channel_index)
+      .UInt64(image_count)
+      .Object(output_channel_info);
 
   assert(!facets.empty());
 

@@ -12,6 +12,9 @@
 #include "msgridder.h"
 #include "msprovidercollection.h"
 
+#include "../io/cachedimageset.h"
+#include "../io/imagecaches.h"
+#include "../io/inversionoutputprocessor.h"
 #include "../main/settings.h"
 #include "../scheduling/griddingresult.h"
 #include "../scheduling/griddingtask.h"
@@ -157,11 +160,17 @@ class MSGridderManagerScheduler {
  */
 class MSGridderManager {
  public:
+  /**
+   * @param image_cache_registry The image caches of this node, in which the
+   * images of inversions are stored.
+   */
   MSGridderManager(const Settings& settings, const H5SolutionData& solution_data,
+                   ImageCacheRegistry& image_cache_registry,
                    MSGridderManagerScheduler* scheduler = nullptr)
       : settings_(settings),
         solution_data_(solution_data),
         scheduler_(scheduler),
+        image_cache_registry_(image_cache_registry),
         w_limit_(settings.wLimit / 100.0) {}
   ~MSGridderManager() = default;
   MSGridderManager(const MSGridderManager&) = delete;
@@ -175,13 +184,18 @@ class MSGridderManager {
                           const Resources& resources,
                           std::vector<GriddingResult::FacetData>& facet_results,
                           GriddingTaskManager* writer_lock_manager);
+
   void Invert();
   void BatchInvert(std::function<void()> signal_last_gridding_work_has_started);
   void Predict();
   void BatchPredict(std::function<void()> signal_last_predict_work_has_started);
-  void ProcessResults(std::mutex& result_mutex, GriddingResult& result, bool store_common_info);
+  void ProcessResults(GriddingTask& task, std::mutex& result_mutex, GriddingResult& result,
+                      bool store_common_info);
 
  private:
+  // Moves the images and statistics of an inversion out of the gridders.
+  InversionOutput CollectInversionOutput();
+
   /** Call `operation()` once per gridder, for all gridders, running as many as
    * possible in parallel.
    *
@@ -426,6 +440,7 @@ class MSGridderManager {
   const Settings& settings_;
   const H5SolutionData& solution_data_;
   MSGridderManagerScheduler* scheduler_;
+  ImageCacheRegistry& image_cache_registry_;
   MsProviderCollection ms_provider_collection_;
   int64_t available_memory_ = 0;
   size_t available_cores_ = 0;
