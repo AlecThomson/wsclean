@@ -1,17 +1,17 @@
-#ifndef TASK_MESSAGE_H
-#define TASK_MESSAGE_H
+#ifndef DISTRIBUTED_JOB_MESSAGE_H_
+#define DISTRIBUTED_JOB_MESSAGE_H_
 
 #include <aocommon/io/serialistream.h>
 #include <aocommon/io/serialostream.h>
 
 namespace wsclean {
 
-struct TaskMessage {
+struct JobMessage {
   enum class Type {
     kInvalid,
     /**
-     * A 'kStart' message corresponds to a GriddingTaskManager::Start() call.
-     * The main node sends it to all workers before sending Predict tasks, so
+     * A 'kStart' message corresponds to a JobScheduler::Start() call.
+     * The main node sends it to all workers before sending predict jobs, so
      * the workers can initialize their (local) writer locks.
      */
     kStart,
@@ -20,11 +20,11 @@ struct TaskMessage {
      * work is done and the workers can exit.
      */
     kFinish,
-    /** Message from the main node to a worker, containing a gridding task. */
+    /** Message from the main node to a worker, containing a gridding job. */
     kGriddingRequest,
     /**
      * Message from a worker to the main node, containing the result of a
-     * gridding task.
+     * gridding job.
      */
     kGriddingResult,
   } type;
@@ -32,20 +32,20 @@ struct TaskMessage {
     // For kStart type.
     struct {
       uint32_t n_writer_groups;
-      uint32_t n_parallel_tasks;
+      uint32_t n_parallel_jobs;
     };
     // For kGridding* types.
     uint64_t body_size;
   };
   static_assert(sizeof(body_size) == (sizeof(uint32_t) * 2));
 
-  TaskMessage() : type(Type::kInvalid), body_size(0) {}
-  TaskMessage(Type type_, size_t payload) : type(type_), body_size(payload) {}
+  JobMessage() : type(Type::kInvalid), body_size(0) {}
+  JobMessage(Type type_, size_t payload) : type(type_), body_size(payload) {}
   // Constructor for kStart
-  TaskMessage(Type type_, uint32_t n_writer_groups_, uint32_t n_parallel_tasks_) : type(type_) {
+  JobMessage(Type type_, uint32_t n_writer_groups_, uint32_t n_parallel_jobs_) : type(type_) {
     assert(type_ == Type::kStart);
     n_writer_groups = n_writer_groups_;
-    n_parallel_tasks = n_parallel_tasks_;
+    n_parallel_jobs = n_parallel_jobs_;
   }
 
   constexpr static size_t kSerializedSize = 12;

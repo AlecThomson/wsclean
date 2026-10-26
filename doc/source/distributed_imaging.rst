@@ -62,10 +62,10 @@ is often not efficient for facetted imaging.
 To improve this, it is recommended to use the "shared reads and writes" option.
 This is described in the
 :doc:`facet-based imaging section <facet_based_imaging>`. There's also an
-option ``-compound-tasks`` that makes sure to send the facets from the same
+option ``-compound-jobs`` that makes sure to send the facets from the same
 channel to the same node. Generally, using shared reads and writes is
 the faster approach, though there may be circumstances where the use of
-compound tasks is faster.
+compound jobs is faster.
 
 Pinning work to nodes
 ---------------------

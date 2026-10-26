@@ -268,15 +268,15 @@ void WSCFitsWriter::RestoreList(const Settings& settings) {
   writer.Write(settings.restoreOutput, image.Data());
 }
 
-WSCFitsWriter CreateTaskFitsWriter(const GriddingTask& task, const Settings& settings,
-                                   const OutputChannelInfo& channel_info,
-                                   aocommon::PolarizationEnum polarization, bool is_imaginary,
-                                   bool is_model, double start_time) {
-  return WSCFitsWriter(task.band_start_frequency, task.band_end_frequency,
-                       task.output_channel_index, task.output_interval_index, polarization,
-                       is_imaginary, settings, std::nullopt, task.observationInfo,
-                       task.user_l_shift, task.user_m_shift, task.major_iteration,
-                       settings.CommandLine(), channel_info, is_model, start_time);
+WSCFitsWriter CreateJobFitsWriter(const GriddingJob& job, const Settings& settings,
+                                  const OutputChannelInfo& channel_info,
+                                  aocommon::PolarizationEnum polarization, bool is_imaginary,
+                                  bool is_model, double start_time) {
+  return WSCFitsWriter(job.band_start_frequency, job.band_end_frequency, job.output_channel_index,
+                       job.output_interval_index, polarization, is_imaginary, settings,
+                       std::nullopt, job.observationInfo, job.user_l_shift, job.user_m_shift,
+                       job.major_iteration, settings.CommandLine(), channel_info, is_model,
+                       start_time);
 }
 
 }  // namespace wsclean

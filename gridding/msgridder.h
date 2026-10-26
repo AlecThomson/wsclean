@@ -55,11 +55,11 @@ class MsGridder : public MsGridderData {
   void SetIsComplex(bool is_complex) { is_complex_ = is_complex; }
 
   /**
-   * When processing the first gridder task, the gridder may output more
+   * When processing the first gridding job, the gridder may output more
    * information.
    */
-  bool IsFirstTask() const { return is_first_task_; }
-  void SetIsFirstTask(bool is_first_task) { is_first_task_ = is_first_task; }
+  bool IsFirstJob() const { return is_first_job_; }
+  void SetIsFirstJob(bool is_first_job) { is_first_job_ = is_first_job; }
 
   /**
    * To handle inversion a gridder must implement the following
@@ -293,7 +293,7 @@ class MsGridder : public MsGridderData {
   double w_limit_ = 0.0;
   bool is_complex_ = false;
   WeightMode weighting_ = WeightMode(WeightClass::Uniform);
-  bool is_first_task_ = false;
+  bool is_first_job_ = false;
   GriddingKernelMode grid_mode_ = GriddingKernelMode::KaiserBessel;
   double theoretical_beam_size_ = 0.0;
 };

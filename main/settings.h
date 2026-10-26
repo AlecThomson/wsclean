@@ -168,7 +168,7 @@ class Settings {
   bool simulateNoise = false;
   double simulatedNoiseStdDev = 0.0;
   std::string simulatedBaselineNoiseFilename;
-  bool compound_tasks = false;
+  bool compound_jobs = false;
   bool shared_facet_reads = false;
   bool shared_facet_writes = false;
 

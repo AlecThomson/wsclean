@@ -1,5 +1,5 @@
-#ifndef GRIDDING_TASK_MANAGER_H_
-#define GRIDDING_TASK_MANAGER_H_
+#ifndef SCHEDULING_JOB_SCHEDULER_H_
+#define SCHEDULING_JOB_SCHEDULER_H_
 
 #include <deque>
 #include <functional>
@@ -8,8 +8,8 @@
 #include <mutex>
 #include <vector>
 
-#include "griddingtask.h"
-#include "griddingresult.h"
+#include "griddingjob.h"
+#include "griddingjobresult.h"
 
 #include "../gridding/h5solutiondata.h"
 #include "../io/imagecaches.h"
@@ -20,7 +20,7 @@ namespace wsclean {
 
 class MSGridderManagerScheduler;
 
-class GriddingTaskManager {
+class JobScheduler {
  public:
   class WriterLock {
    public:
@@ -28,19 +28,19 @@ class GriddingTaskManager {
   };
 
  public:
-  explicit GriddingTaskManager(const Settings& settings);
+  explicit JobScheduler(const Settings& settings);
 
-  virtual ~GriddingTaskManager();
+  virtual ~JobScheduler();
 
   const Settings& GetSettings() const { return settings_; }
 
-  void SetWriterLockManager(GriddingTaskManager& manager) { writer_lock_manager_ = &manager; }
+  void SetWriterLockManager(JobScheduler& manager) { writer_lock_manager_ = &manager; }
 
   /**
    * Returns the image cache (PSF or residual) of the given interval, creating
    * it if it does not exist yet; see ImageCacheRegistry::GetOrCreate(). The
-   * cache is shared with the gridding code that runs through this manager and
-   * lives as long as this manager does.
+   * cache is shared with the gridding code that runs through this scheduler and
+   * lives as long as this scheduler does.
    */
   CachedImageSet* GetImageCache(ImageCacheRegistry::Kind kind, size_t interval_index,
                                 bool has_facets,
@@ -50,27 +50,25 @@ class GriddingTaskManager {
   }
 
   /**
-   * Makes this manager use the image caches of owner instead of its own.
-   * Used by the MPIScheduler, which runs the tasks of the main node through a
+   * Makes this scheduler use the image caches of owner instead of its own.
+   * Used by the MPIScheduler, which runs the jobs of the main node through a
    * local scheduler: the gridding code of that scheduler and WSClean must
-   * share the caches. The owner must outlive this manager.
+   * share the caches. The owner must outlive this scheduler.
    */
-  void ShareImageCacheRegistry(GriddingTaskManager& owner) {
+  void ShareImageCacheRegistry(JobScheduler& owner) {
     image_cache_registry_ = owner.image_cache_registry_;
   }
 
   /**
    * Initialize writer groups. Call this function before scheduling Predict
-   * tasks in order to initialize the writer locks.
+   * jobs in order to initialize the writer locks.
    *
    * @param nWriterGroups The number of writer groups.
    */
-  virtual void Start(size_t num_parallel_tasks, [[maybe_unused]] size_t num_writer_groups) = 0;
+  virtual void Start(size_t num_parallel_jobs, [[maybe_unused]] size_t num_writer_groups) = 0;
 
   /**
    * Obtains a lock for the given @p writer_group_index.
-   * The default implementation returns a dummy lock: Since it runs all tasks
-   * sequentially, locking is not needed.
    * @return A lock object. Destroying the object releases the lock.
    */
   virtual std::unique_ptr<WriterLock> GetLock([[maybe_unused]] size_t writer_group_index) {
@@ -78,36 +76,36 @@ class GriddingTaskManager {
   }
 
   /**
-   * Add the given task to the queue of tasks to be run. After finishing
-   * the task, the callback is called with the results. The callback will
+   * Add the given job to the queue of jobs to be run. After finishing
+   * the job, the callback is called with the results. The callback will
    * always run in the thread of the caller.
-   * Depending on the type of gridding task manager, this call might block.
+   * Depending on the type of job scheduler, this call might block.
    *
-   * This implementation runs the task directly and blocks until done.
+   * This implementation runs the job directly and blocks until done.
    */
-  virtual void Run(GriddingTask&& task, std::function<void(GriddingResult&)> finishCallback) = 0;
+  virtual void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finishCallback) = 0;
 
   /**
-   * Block until all tasks have finished.
+   * Block until all jobs have finished.
    */
   virtual void Finish() = 0;
 
   /**
-   * Make the gridding task manager according to the settings.
+   * Make the job scheduler according to the settings.
    */
-  static std::unique_ptr<GriddingTaskManager> Make(const Settings& settings);
+  static std::unique_ptr<JobScheduler> Make(const Settings& settings);
 
  protected:
   Resources GetResources() const;
 
   /**
-   * Run the provided task with the specified resources.
-   * @param task A possibly compound gridding task.
-   *        RunDirect() moves large values for the given facets out of the task.
+   * Run the provided job with the specified resources.
+   * @param job A possibly compound gridding job.
+   *        RunDirect() moves large values for the given facets out of the job.
    * @param facet_indices A list with the indices of the facets which should be
-   *        gridded. The sequential GriddingTaskManager supplies all facets.
-   *        The parallel ThreadedScheduler supplies a single facet and does
-   *        multiple RunDirect calls for different facets in parallel.
+   *        gridded: all facets of a batched gridding job, or otherwise a
+   *        single facet, in which case the ThreadedScheduler does multiple
+   *        RunDirect calls for different facets in parallel.
    * @param resources Resources for creating the gridder.
    * @param result [out] Storage for gridding result.
    *        result.facets should have an entry for each facet.
@@ -118,8 +116,8 @@ class GriddingTaskManager {
    *        are updated for each facet.
    */
   void RunDirect(
-      GriddingTask& task, const std::vector<size_t>& facet_indices, const Resources& resources,
-      GriddingResult& result, std::mutex& result_mutex,
+      GriddingJob& job, const std::vector<size_t>& facet_indices, const Resources& resources,
+      GriddingJobResult& result, std::mutex& result_mutex,
       std::function<void(std::unique_ptr<MSGridderManagerScheduler>&)> signal_last_work_has_started,
       std::unique_ptr<MSGridderManagerScheduler> scheduler = nullptr);
 
@@ -131,10 +129,10 @@ class GriddingTaskManager {
   /**
    * Writer lock manager for the scheduler.
    * By default, it equals the 'this' pointer.
-   * When the GriddingTaskManager is used within an MPIScheduler,
+   * When the JobScheduler is used within an MPIScheduler,
    * it may point to the MPIScheduler.
    */
-  GriddingTaskManager* writer_lock_manager_;
+  JobScheduler* writer_lock_manager_;
 
   /**
    * Image caches of this node, created on demand per (kind, interval)

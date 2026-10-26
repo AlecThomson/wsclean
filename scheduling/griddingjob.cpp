@@ -1,4 +1,4 @@
-#include "griddingtask.h"
+#include "griddingjob.h"
 
 #include <limits>
 
@@ -10,13 +10,13 @@
 
 namespace wsclean {
 
-void GriddingTask::Serialize(aocommon::SerialOStream& stream) const {
+void GriddingJob::Serialize(aocommon::SerialOStream& stream) const {
   stream.UInt32(unique_id)
       .UInt32(operation)
       .Bool(image_psf)
       .Bool(subtractModel)
       .UInt32(polarization)
-      .Bool(isFirstTask)
+      .Bool(is_first_job)
       .Bool(storeImagingWeights)
       .Ptr(imageWeights)
       .Object(observationInfo)
@@ -40,12 +40,12 @@ void GriddingTask::Serialize(aocommon::SerialOStream& stream) const {
   for (const MsListItem& item : msList) item.Serialize(stream);
 }
 
-void GriddingTask::Unserialize(aocommon::SerialIStream& stream) {
+void GriddingJob::Unserialize(aocommon::SerialIStream& stream) {
   stream.UInt32(unique_id);
   operation = static_cast<Operation>(stream.UInt32());
   stream.Bool(image_psf).Bool(subtractModel);
   polarization = static_cast<aocommon::PolarizationEnum>(stream.UInt32());
-  stream.Bool(isFirstTask)
+  stream.Bool(is_first_job)
       .Bool(storeImagingWeights)
       .Ptr(imageWeights)
       .Object(observationInfo)
@@ -71,11 +71,11 @@ void GriddingTask::Unserialize(aocommon::SerialIStream& stream) {
   for (MsListItem& item : msList) item.Unserialize(stream);
 }
 
-GriddingTask::FacetData::FacetData(size_t _index, double _l_shift, double _m_shift,
-                                   std::unique_ptr<MetaDataCache> _cache,
-                                   std::unique_ptr<AverageBeam> _average_beam,
-                                   const std::shared_ptr<schaapcommon::facets::Facet>& _facet,
-                                   std::vector<aocommon::Image>&& _model_images)
+GriddingJob::FacetData::FacetData(size_t _index, double _l_shift, double _m_shift,
+                                  std::unique_ptr<MetaDataCache> _cache,
+                                  std::unique_ptr<AverageBeam> _average_beam,
+                                  const std::shared_ptr<schaapcommon::facets::Facet>& _facet,
+                                  std::vector<aocommon::Image>&& _model_images)
     : index{_index},
       l_shift{_l_shift},
       m_shift{_m_shift},
@@ -84,7 +84,7 @@ GriddingTask::FacetData::FacetData(size_t _index, double _l_shift, double _m_shi
       facet{_facet},
       modelImages{std::move(_model_images)} {}
 
-void GriddingTask::FacetData::Serialize(aocommon::SerialOStream& stream) const {
+void GriddingJob::FacetData::Serialize(aocommon::SerialOStream& stream) const {
   stream.ObjectVector(modelImages)
       .UInt64(index)
       .Double(l_shift)
@@ -94,7 +94,7 @@ void GriddingTask::FacetData::Serialize(aocommon::SerialOStream& stream) const {
       .Ptr(facet);
 }
 
-void GriddingTask::FacetData::Unserialize(aocommon::SerialIStream& stream) {
+void GriddingJob::FacetData::Unserialize(aocommon::SerialIStream& stream) {
   stream.ObjectVector(modelImages)
       .UInt64(index)
       .Double(l_shift)

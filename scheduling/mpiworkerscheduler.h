@@ -5,16 +5,16 @@
 #include <mutex>
 #include <set>
 
-#include "griddingtaskmanager.h"
+#include "jobscheduler.h"
 #include "threadedscheduler.h"
 
 #include "../main/settings.h"
 
-#include "griddingresult.h"
+#include "griddingjobresult.h"
 
 namespace wsclean {
 
-class MpiWorkerScheduler final : public GriddingTaskManager {
+class MpiWorkerScheduler final : public JobScheduler {
  public:
   MpiWorkerScheduler(const class Settings& settings);
 
@@ -22,18 +22,18 @@ class MpiWorkerScheduler final : public GriddingTaskManager {
 
   int Rank() const { return rank_; }
 
-  void Start(size_t num_writer_groups, size_t num_parallel_tasks) override {
-    local_scheduler_.Start(num_writer_groups, num_parallel_tasks);
+  void Start(size_t num_writer_groups, size_t num_parallel_jobs) override {
+    local_scheduler_.Start(num_writer_groups, num_parallel_jobs);
   }
 
   void Finish() override {}
 
   /**
    * Run function for use in Worker.
-   * Runs the task using the local scheduler.
+   * Runs the job using the local scheduler.
    * Note: MpiWorkerScheduler ignores the callback function.
    */
-  void Run(GriddingTask&& task, std::function<void(GriddingResult&)> ignored_callback) override;
+  void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> ignored_callback) override;
 
   std::unique_ptr<WriterLock> GetLock(size_t writer_group_index) override {
     // Since WSClean uses a static outputchannel-to-node mapping,

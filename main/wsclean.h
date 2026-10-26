@@ -15,8 +15,8 @@
 
 #include <radler/radler.h>
 
-#include "../scheduling/griddingresult.h"
-#include "../scheduling/griddingtaskfactory.h"
+#include "../scheduling/griddingjobfactory.h"
+#include "../scheduling/griddingjobresult.h"
 
 #include "../io/cachedimageset.h"
 #include "../io/wscfitswriter.h"
@@ -162,10 +162,10 @@ class WSClean {
   void loadExistingImage(size_t facet_group_size, ImagingTableEntry& entry, bool isPSF);
 
   void ImagePsf(ImagingTable::Group&& facet_group);
-  void ImagePsfCallback(ImagingTable::Group facet_group, GriddingResult& result);
+  void ImagePsfCallback(ImagingTable::Group facet_group, GriddingJobResult& result);
 
   void ImageMain(ImagingTable::Group& facet_group, bool is_first_inversion, bool update_beam_info);
-  void ImageMainCallback(ImagingTable::Group facet_group, GriddingResult& result,
+  void ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResult& result,
                          bool is_first_inversion);
 
   void Predict(const ImagingTable::Group& facet_group);
@@ -178,7 +178,7 @@ class WSClean {
 
   // Merges the channel info in a gridding result into the central channel info
   // (_infoPerChannel).
-  void MergeChannelInfo(const ImagingTable::Group& facet_group, const GriddingResult& result);
+  void MergeChannelInfo(const ImagingTable::Group& facet_group, const GriddingJobResult& result);
 
   /**
    * @brief Stitch facets for all FacetGroups
@@ -225,7 +225,7 @@ class WSClean {
   /**
    * @brief Compute the total amount of MSProviders that will be generated.
    * This number is needed to initialize the writer locks in the prediction
-   * tasks, which are set via a call to task_manager_->Start(). The
+   * jobs, which are set via a call to job_scheduler_->Start(). The
    * number of @p MSProviders is the acummulated number of bands per MS.
    *
    * @return size_t Number of MSProviders
@@ -246,14 +246,14 @@ class WSClean {
   mutable std::mutex _infoForMFSMutex;
 
   std::unique_ptr<MsHelper> _msHelper;
-  std::unique_ptr<GriddingTaskFactory> _griddingTaskFactory;
-  std::unique_ptr<GriddingTaskManager> task_manager_;
+  std::unique_ptr<GriddingJobFactory> _griddingJobFactory;
+  std::unique_ptr<JobScheduler> job_scheduler_;
   std::unique_ptr<ImageWeightCache> _imageWeightCache;
   Stopwatch _inversionWatch, _predictingWatch, _deconvolutionWatch;
-  bool _isFirstInversionTask;  // Becomes false after the first inversion task.
+  bool is_first_inversion_job_;  // Becomes false after the first inversion job.
   size_t _majorIterationNr;
-  // The PSF and residual caches are owned by the task manager (see
-  // GriddingTaskManager::GetImageCache) and valid while task_manager_ exists.
+  // The PSF and residual caches are owned by the job scheduler (see
+  // JobScheduler::GetImageCache) and valid while job_scheduler_ exists.
   CachedImageSet* psf_images_ = nullptr;
   CachedImageSet _modelImages;
   CachedImageSet* residual_images_ = nullptr;

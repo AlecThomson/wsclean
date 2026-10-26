@@ -330,12 +330,12 @@ Options can be:
    Useful range: 1e-2 to 1e-4 (will fail if base accuracy of gridder is worse!)
 -direct-ft-precision <float / double / ldouble>
    Set numerical precision of the direct Fourier transforming gridder: 32, 64 or 80-128 bit, respectively.
--compound-tasks
-   Schedule compound gridding tasks which contain all facets for a single image.
+-compound-jobs
+   Schedule compound gridding jobs which contain all facets for a single image.
 -shared-facet-reads
-   When parallel gridding with multiple facets read data only once per compound gridding task into a shared data buffer and share this buffer for the gridders of all facets within the task. Implicitly sets -compound-tasks.
+   When parallel gridding with multiple facets read data only once per compound gridding job into a shared data buffer and share this buffer for the gridders of all facets within the job. Implicitly sets -compound-jobs.
 -shared-facet-writes
-   When parallel gridding with multiple facets, sum all predicted data from all facets in a compound gridding task in a single shared memory data buffer and then write this buffer once. This can be more efficient than having each facet write independently. Implicitly sets -compound-tasks.
+   When parallel gridding with multiple facets, sum all predicted data from all facets in a compound gridding job in a single shared memory data buffer and then write this buffer once. This can be more efficient than having each facet write independently. Implicitly sets -compound-jobs.
 
   ** A-TERM GRIDDING **
 -aterm-config <filename>
@@ -1349,13 +1349,14 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       IncArgi(argi, argc);
       settings.simulateNoise = true;
       settings.simulatedBaselineNoiseFilename = argv[argi];
-    } else if (param == "compound-tasks") {
-      settings.compound_tasks = true;
+    } else if (param == "compound-jobs" || param == "compound-tasks") {
+      CheckDeprecated(is_slave, param, "compound-jobs");
+      settings.compound_jobs = true;
     } else if (param == "shared-facet-reads") {
-      settings.compound_tasks = true;
+      settings.compound_jobs = true;
       settings.shared_facet_reads = true;
     } else if (param == "shared-facet-writes") {
-      settings.compound_tasks = true;
+      settings.compound_jobs = true;
       settings.shared_facet_writes = true;
     } else if (param == "aterm-config") {
       IncArgi(argi, argc);

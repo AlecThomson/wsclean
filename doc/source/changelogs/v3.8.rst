@@ -12,6 +12,7 @@ Full change list
 * Added point-scale deconvolution algorithms that work in Faraday-depth space (option ``-rm-deconvolution``).
 * ...as well as a multi-scale algorithm (enabled with ``-multiscale -rm-deconvolution``).
 * Radler's "squared channel" polarimetric multiscale algorithm has been improved (options ``-multiscale -squared-channel-joining``).
+* Option ``-compound-tasks`` is renamed to ``-compound-jobs``. The old name still works, but is deprecated.
 
 Bug fixes and refactoring
 -------------------------

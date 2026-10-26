@@ -11,7 +11,7 @@
 
 namespace wsclean {
 
-class GriddingTaskManager;
+class JobScheduler;
 
 class H5SolutionData {
  public:

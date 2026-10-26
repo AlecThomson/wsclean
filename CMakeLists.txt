@@ -348,10 +348,10 @@ add_library(
   msproviders/rowproviders/msrowproviderbase.cpp
   msproviders/rowproviders/msweightcolumn.cpp
   msproviders/rowproviders/noisemsrowprovider.cpp
-  scheduling/griddingtask.cpp
-  scheduling/griddingtaskfactory.cpp
-  scheduling/griddingtaskmanager.cpp
-  scheduling/griddingresult.cpp
+  scheduling/griddingjob.cpp
+  scheduling/griddingjobfactory.cpp
+  scheduling/griddingjobresult.cpp
+  scheduling/jobscheduler.cpp
   scheduling/metadatacache.cpp
   scheduling/threadedscheduler.cpp
   structures/facetutil.cpp

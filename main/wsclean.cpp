@@ -10,7 +10,7 @@
 #include "../io/psfprocessing.h"
 #include "../io/wscfitswriter.h"
 
-#include "../scheduling/griddingtaskmanager.h"
+#include "../scheduling/jobscheduler.h"
 
 #include "../system/application.h"
 
@@ -68,34 +68,33 @@ using aocommon::units::Angle;
 namespace wsclean {
 
 namespace {
-void StartTaskManagerForFacetGroup(Settings settings, GriddingTaskManager* task_manager,
-                                   size_t num_facets, size_t num_writer_locks) {
-  size_t num_parallel_tasks = settings.parallelGridding;
-  if (settings.compound_tasks) {
-    num_parallel_tasks = num_parallel_tasks / std::min(num_facets, size_t{1});
+void StartJobSchedulerForFacetGroup(Settings settings, JobScheduler* job_scheduler,
+                                    size_t num_facets, size_t num_writer_locks) {
+  size_t num_parallel_jobs = settings.parallelGridding;
+  if (settings.compound_jobs) {
+    num_parallel_jobs = num_parallel_jobs / std::min(num_facets, size_t{1});
   }
-  task_manager->Start(num_writer_locks, num_parallel_tasks);
+  job_scheduler->Start(num_writer_locks, num_parallel_jobs);
 }
 
-void StartTaskManagerForFacetGroups(ImagingTable::Groups facet_groups, Settings settings,
-                                    GriddingTaskManager* task_manager,
-                                    size_t num_writer_locks = 0) {
-  size_t num_parallel_tasks = settings.parallelGridding;
+void StartJobSchedulerForFacetGroups(ImagingTable::Groups facet_groups, Settings settings,
+                                     JobScheduler* job_scheduler, size_t num_writer_locks = 0) {
+  size_t num_parallel_jobs = settings.parallelGridding;
 
   // facet_groups can be empty: e.g. with -pol xy,yx and without
   // -join-polarizations, each polarization is a separate independent group,
   // while some callers iterate over all polarizations.
-  if (settings.compound_tasks && !facet_groups.empty()) {
+  if (settings.compound_jobs && !facet_groups.empty()) {
     size_t num_facets = facet_groups[0].size();
     for (size_t i = 1; i < facet_groups.size(); ++i) {
       if (facet_groups[i].size() > num_facets) {
         throw std::runtime_error(
-            "Compound tasks can't handle multiple facet groups with differing facet count.");
+            "Compound jobs can't handle multiple facet groups with differing facet count.");
       }
     }
-    num_parallel_tasks = num_parallel_tasks / std::min(num_facets, size_t{1});
+    num_parallel_jobs = num_parallel_jobs / std::min(num_facets, size_t{1});
   }
-  task_manager->Start(num_writer_locks, num_parallel_tasks);
+  job_scheduler->Start(num_writer_locks, num_parallel_jobs);
 }
 
 ImagingTable::Groups FilterGroupsForPolarization(ImagingTable::Groups groups,
@@ -112,7 +111,7 @@ WSClean::WSClean()
       _inversionWatch(false),
       _predictingWatch(false),
       _deconvolutionWatch(false),
-      _isFirstInversionTask(true),
+      is_first_inversion_job_(true),
       _majorIterationNr(0),
       psf_images_(),
       _modelImages(),
@@ -199,34 +198,34 @@ void WSClean::storeAverageBeam(const ImagingTableEntry& entry,
 }
 
 void WSClean::ImagePsf(ImagingTable::Group&& facet_group) {
-  std::vector<GriddingTask> tasks = _griddingTaskFactory->CreatePsfTasks(
-      facet_group, *_imageWeightCache, _settings.compound_tasks, _isFirstInversionTask,
-      _majorIterationNr);
+  std::vector<GriddingJob> jobs =
+      _griddingJobFactory->CreatePsfJobs(facet_group, *_imageWeightCache, _settings.compound_jobs,
+                                         is_first_inversion_job_, _majorIterationNr);
 
-  if (!_settings.compound_tasks) {
+  if (!_settings.compound_jobs) {
     for (size_t i = 0; i < facet_group.size(); ++i) {
       Logger::Info.Flush();
       Logger::Info << " == Constructing PSF ==\n";
 
-      task_manager_->Run(std::move(tasks[i]),
-                         [this, entry = facet_group[i]](GriddingResult& result) {
-                           ImagePsfCallback({std::move(entry)}, result);
-                         });
+      job_scheduler_->Run(std::move(jobs[i]),
+                          [this, entry = facet_group[i]](GriddingJobResult& result) {
+                            ImagePsfCallback({std::move(entry)}, result);
+                          });
     }
   } else {
-    assert(tasks.size() == 1 && tasks.front().facets.size() == facet_group.size());
+    assert(jobs.size() == 1 && jobs.front().facets.size() == facet_group.size());
 
     Logger::Info.Flush();
     Logger::Info << " == Constructing PSF group ==\n";
 
-    task_manager_->Run(std::move(tasks.front()),
-                       [this, facet_group = std::move(facet_group)](GriddingResult& result) {
-                         ImagePsfCallback(std::move(facet_group), result);
-                       });
+    job_scheduler_->Run(std::move(jobs.front()),
+                        [this, facet_group = std::move(facet_group)](GriddingJobResult& result) {
+                          ImagePsfCallback(std::move(facet_group), result);
+                        });
   }
 }
 
-void WSClean::ImagePsfCallback(ImagingTable::Group facet_group, GriddingResult& result) {
+void WSClean::ImagePsfCallback(ImagingTable::Group facet_group, GriddingJobResult& result) {
   assert(facet_group.size() == result.facets.size());
 
   MergeChannelInfo(facet_group, result);
@@ -240,17 +239,17 @@ void WSClean::ImagePsfCallback(ImagingTable::Group facet_group, GriddingResult& 
 
   for (size_t i = 0; i < facet_group.size(); ++i) {
     ImagingTableEntry& entry = *facet_group[i];
-    GriddingResult::FacetData& facet_result = result.facets[i];
+    GriddingJobResult::FacetData& facet_result = result.facets[i];
 
     entry.imageWeight = facet_result.imageWeight;
     entry.normalizationFactor = facet_result.normalizationFactor;
 
-    _griddingTaskFactory->SetMetaDataCacheEntry(entry, std::move(facet_result.cache));
+    _griddingJobFactory->SetMetaDataCacheEntry(entry, std::move(facet_result.cache));
   }
 }
 
 void WSClean::MergeChannelInfo(const ImagingTable::Group& facet_group,
-                               const GriddingResult& result) {
+                               const GriddingJobResult& result) {
   std::vector<size_t> facet_indices;
   facet_indices.reserve(facet_group.size());
   for (const std::shared_ptr<ImagingTableEntry>& entry : facet_group) {
@@ -311,38 +310,38 @@ void WSClean::ImageMain(ImagingTable::Group& facet_group, bool isFirstInversion,
     }
   }
 
-  std::vector<GriddingTask> tasks = _griddingTaskFactory->CreateInvertTasks(
-      facet_group, *_imageWeightCache, _settings.compound_tasks, _isFirstInversionTask,
+  std::vector<GriddingJob> jobs = _griddingJobFactory->CreateInvertJobs(
+      facet_group, *_imageWeightCache, _settings.compound_jobs, is_first_inversion_job_,
       isFirstInversion, std::move(average_beams), _majorIterationNr, updateBeamInfo);
 
-  if (!_settings.compound_tasks) {
+  if (!_settings.compound_jobs) {
     for (size_t i = 0; i < facet_group.size(); ++i) {
       Logger::Info.Flush();
       Logger::Info << " == Constructing image ==\n";
 
-      task_manager_->Run(std::move(tasks[i]),
-                         [this, entry = facet_group[i], isFirstInversion](GriddingResult& result) {
-                           ImageMainCallback({entry}, result, isFirstInversion);
-                         });
+      job_scheduler_->Run(std::move(jobs[i]), [this, entry = facet_group[i],
+                                               isFirstInversion](GriddingJobResult& result) {
+        ImageMainCallback({entry}, result, isFirstInversion);
+      });
     }
   } else {
-    assert(tasks.size() == 1 && tasks.front().facets.size() == facet_group.size());
+    assert(jobs.size() == 1 && jobs.front().facets.size() == facet_group.size());
 
     Logger::Info.Flush();
     Logger::Info << " == Constructing image group ==\n";
 
     // Copy 'facet_group' by value into the callback function, and then
     // move that value when invoking ImageMainCallback.
-    task_manager_->Run(std::move(tasks.front()),
-                       [this, facet_group, isFirstInversion](GriddingResult& result) {
-                         ImageMainCallback(std::move(facet_group), result, isFirstInversion);
-                       });
+    job_scheduler_->Run(std::move(jobs.front()),
+                        [this, facet_group, isFirstInversion](GriddingJobResult& result) {
+                          ImageMainCallback(std::move(facet_group), result, isFirstInversion);
+                        });
   }
 
-  _isFirstInversionTask = false;
+  is_first_inversion_job_ = false;
 }
 
-void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingResult& result,
+void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResult& result,
                                 bool isFirstInversion) {
   assert(facet_group.size() == result.facets.size());
 
@@ -351,11 +350,11 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingResult&
 
   for (size_t i = 0; i < facet_group.size(); ++i) {
     ImagingTableEntry& entry = *facet_group[i];
-    GriddingResult::FacetData& facet_result = result.facets[i];
+    GriddingJobResult::FacetData& facet_result = result.facets[i];
 
     entry.imageWeight = facet_result.imageWeight;
     entry.normalizationFactor = facet_result.normalizationFactor;
-    _griddingTaskFactory->SetMetaDataCacheEntry(entry, std::move(facet_result.cache));
+    _griddingJobFactory->SetMetaDataCacheEntry(entry, std::move(facet_result.cache));
 
     storeAverageBeam(entry, facet_result.averageBeam);
 
@@ -427,28 +426,28 @@ void WSClean::Predict(const ImagingTable::Group& facet_group) {
         AverageBeam::Load(_scalarBeamImages, _matrixBeamImages, entry->outputChannelIndex));
   }
 
-  std::vector<GriddingTask> tasks = _griddingTaskFactory->CreatePredictTasks(
-      facet_group, *_imageWeightCache, _settings.compound_tasks, std::move(model_images),
+  std::vector<GriddingJob> jobs = _griddingJobFactory->CreatePredictJobs(
+      facet_group, *_imageWeightCache, _settings.compound_jobs, std::move(model_images),
       std::move(average_beams), _majorIterationNr);
 
-  if (!_settings.compound_tasks) {
-    assert(tasks.size() == facet_group.size());
+  if (!_settings.compound_jobs) {
+    assert(jobs.size() == facet_group.size());
     for (size_t i = 0; i < facet_group.size(); ++i) {
-      task_manager_->Run(
-          std::move(tasks[i]), [this, entry = facet_group[i]](GriddingResult& result) {
-            GriddingResult::FacetData& facet_result = result.facets.front();
-            _griddingTaskFactory->SetMetaDataCacheEntry(*entry, std::move(facet_result.cache));
+      job_scheduler_->Run(
+          std::move(jobs[i]), [this, entry = facet_group[i]](GriddingJobResult& result) {
+            GriddingJobResult::FacetData& facet_result = result.facets.front();
+            _griddingJobFactory->SetMetaDataCacheEntry(*entry, std::move(facet_result.cache));
           });
     }
   } else {
-    assert(tasks.size() == 1 && tasks.front().facets.size() == facet_group.size());
+    assert(jobs.size() == 1 && jobs.front().facets.size() == facet_group.size());
 
-    task_manager_->Run(std::move(tasks.front()), [this, facet_group](GriddingResult& result) {
+    job_scheduler_->Run(std::move(jobs.front()), [this, facet_group](GriddingJobResult& result) {
       assert(facet_group.size() == result.facets.size());
 
       for (size_t i = 0; i < facet_group.size(); ++i) {
-        _griddingTaskFactory->SetMetaDataCacheEntry(*facet_group[i],
-                                                    std::move(result.facets[i].cache));
+        _griddingJobFactory->SetMetaDataCacheEntry(*facet_group[i],
+                                                   std::move(result.facets[i].cache));
       }
     });
   }
@@ -557,21 +556,21 @@ void WSClean::RunClean() {
     if (_settings.mfWeighting) {
       InitializeMfWeights(_settings, _imagingTable, *_imageWeightCache, *_msHelper);
     }
-    _griddingTaskFactory = std::make_unique<GriddingTaskFactory>(
+    _griddingJobFactory = std::make_unique<GriddingJobFactory>(
         *_msHelper, _settings, _observationInfo, _l_shift, _m_shift, _imagingTable.EntryCount(),
         &_infoPerChannel);
-    task_manager_ = GriddingTaskManager::Make(_settings);
+    job_scheduler_ = JobScheduler::Make(_settings);
     std::unique_ptr<PrimaryBeam> primaryBeam;
     for (size_t groupIndex = 0; groupIndex != _imagingTable.IndependentGroupCount(); ++groupIndex) {
       ImagingTable group = _imagingTable.GetIndependentGroup(groupIndex);
       runIndependentGroup(group, primaryBeam);
     }
 
-    // The PSF and residual caches are owned by the task manager.
+    // The PSF and residual caches are owned by the job scheduler.
     psf_images_ = nullptr;
     residual_images_ = nullptr;
-    task_manager_.reset();
-    _griddingTaskFactory.reset();
+    job_scheduler_.reset();
+    _griddingJobFactory.reset();
     // Resetting the MsHelper will destroy its reordered ms handles and
     // thereby clear the temporary files if -save-reordered is not present.
     _msHelper.reset();
@@ -725,7 +724,7 @@ void WSClean::RunPredict() {
     else if (_settings.doReorder)
       _msHelper->PerformReordering(_imagingTable, true);
 
-    _griddingTaskFactory = std::make_unique<GriddingTaskFactory>(
+    _griddingJobFactory = std::make_unique<GriddingJobFactory>(
         *_msHelper, _settings, _observationInfo, _l_shift, _m_shift, _imagingTable.EntryCount(),
         &_infoPerChannel);
 
@@ -752,12 +751,12 @@ void WSClean::RunPredict() {
       updateFacetsInImagingTable(facets, false);
     }
 
-    task_manager_ = GriddingTaskManager::Make(_settings);
+    job_scheduler_ = JobScheduler::Make(_settings);
     predictGroup(_imagingTable);
-    // The PSF and residual caches are owned by the task manager.
+    // The PSF and residual caches are owned by the job scheduler.
     psf_images_ = nullptr;
     residual_images_ = nullptr;
-    task_manager_.reset();
+    job_scheduler_.reset();
   }
 }
 
@@ -828,15 +827,15 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
                           _facetCount, _settings.prefixName + "-model");
   WSCFitsWriter writer(createWSCFitsWriter(groupTable.Front(), false, false));
 
-  // The PSF and residual caches belong to the task manager, which shares them with the gridding
+  // The PSF and residual caches belong to the job scheduler, which shares them with the gridding
   // code. They are initialized by whoever uses them first.
   const size_t interval_index = groupTable.Front().outputIntervalIndex;
   residual_images_ =
-      task_manager_->GetImageCache(ImageCacheRegistry::Kind::kResidual, interval_index,
-                                   _facetCount != 0, [&]() { return writer; });
+      job_scheduler_->GetImageCache(ImageCacheRegistry::Kind::kResidual, interval_index,
+                                    _facetCount != 0, [&]() { return writer; });
   psf_images_ =
-      task_manager_->GetImageCache(ImageCacheRegistry::Kind::kPsf, interval_index,
-                                   _facetCount != 0 || _ddPsfCount != 0, [&]() { return writer; });
+      job_scheduler_->GetImageCache(ImageCacheRegistry::Kind::kPsf, interval_index,
+                                    _facetCount != 0 || _ddPsfCount != 0, [&]() { return writer; });
 
   if (groupTable.Front().polarization == *_settings.polarizations.begin()) {
     const size_t image_count = _ddPsfCount ? _ddPsfCount : _facetCount;
@@ -857,7 +856,7 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
       const bool is_first_polarization = entry.polarization == *_settings.polarizations.begin();
       return (entry.isDdPsf == doMakeDdPsf) && is_first_polarization;
     });
-    StartTaskManagerForFacetGroups(facet_groups, _settings, task_manager_.get());
+    StartJobSchedulerForFacetGroups(facet_groups, _settings, job_scheduler_.get());
     if (_settings.reusePsf) {
       for (ImagingTable::Group& facet_group : facet_groups) {
         loadExistingImage(facet_group.size(), *facet_group.front(), true);
@@ -866,9 +865,9 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
       for (ImagingTable::Group& facet_group : facet_groups) {
         ImagePsf(std::move(facet_group));
       }
-      _isFirstInversionTask = false;
+      is_first_inversion_job_ = false;
     }
-    task_manager_->Finish();
+    job_scheduler_->Finish();
 
     if (!doMakeDdPsf && !_settings.reusePsf) {
       stitchFacets(groupTable, *psf_images_, StitchImageType::kPSF);
@@ -1085,20 +1084,20 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     // TODO check phase centre
 
     // FIXME: resetGridder in conjuncion with overrideImageSettings makes sure
-    // that the image dimensions are set and passed to the _griddingTaskManager
+    // that the image dimensions are set and passed to the job scheduler
     // only once. This probably can be simplified?
     if (resetGridder) {
       // Do not reset model column for a continuedRun
       if (!_settings.continuedRun) {
         resetModelColumns(entry);
       }
-      task_manager_->Finish();
-      // Recreating the task manager destroys its image caches. This only
+      job_scheduler_->Finish();
+      // Recreating the job scheduler destroys its image caches. This only
       // happens in predict mode, where these caches are not used.
       assert(!psf_images_ && !residual_images_);
-      task_manager_ = GriddingTaskManager::Make(_settings);
-      StartTaskManagerForFacetGroup(_settings, task_manager_.get(), num_facets,
-                                    getMaxNrMSProviders() * (maxFacetGroupIndex + 1));
+      job_scheduler_ = JobScheduler::Make(_settings);
+      StartJobSchedulerForFacetGroup(_settings, job_scheduler_.get(), num_facets,
+                                     getMaxNrMSProviders() * (maxFacetGroupIndex + 1));
     }
 
     if (!_imageWeightCache) {
@@ -1190,7 +1189,7 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
   const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
 
   // Gather all facet groups on which we will operate in the next loop (filter for polarization).
-  // This is required so that the task manager can compute resoruce allocation when we start it.
+  // This is required so that the job scheduler can compute resource allocation when we start it.
   // NB! This is (hopefully) a temporary requirement that will go away with further development.
   ImagingTable::Groups all_filtered_facet_groups;
   for (size_t group_index = 0; group_index != group_table.IndependentGroupCount(); ++group_index) {
@@ -1203,9 +1202,9 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
                                      filtered_facet_groups.end());
   }
 
-  // Now that we have an object with all the groups the task manager can be started.
-  StartTaskManagerForFacetGroups(all_filtered_facet_groups, _settings, task_manager_.get(),
-                                 getMaxNrMSProviders() * (group_table.MaxFacetGroupIndex() + 1));
+  // Now that we have an object with all the groups the job scheduler can be started.
+  StartJobSchedulerForFacetGroups(all_filtered_facet_groups, _settings, job_scheduler_.get(),
+                                  getMaxNrMSProviders() * (group_table.MaxFacetGroupIndex() + 1));
 
   // The independent groups are output channels.
   for (size_t group_index = 0; group_index != group_table.IndependentGroupCount(); ++group_index) {
@@ -1236,7 +1235,7 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
       Predict(facet_group);
     }
   }
-  task_manager_->Finish();
+  job_scheduler_->Finish();
   _predictingWatch.Pause();
 
   Logger::Info << "Inversion: " << _inversionWatch.ToString()
@@ -1278,11 +1277,11 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
     }
   }
   for (ImagingTable::Groups& facet_groups : facetGroupsQueue) {
-    StartTaskManagerForFacetGroups(facet_groups, _settings, task_manager_.get());
+    StartJobSchedulerForFacetGroups(facet_groups, _settings, job_scheduler_.get());
     for (ImagingTable::Group& facet_group : facet_groups) {
       runFirstInversionGroup(facet_group, primaryBeam);
     }
-    task_manager_->Finish();
+    job_scheduler_->Finish();
   }
 
   if (_settings.request_polarizations_at_once) {
@@ -1408,53 +1407,53 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
           const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
           ImagingTable::Groups first_polarization_facet_groups =
               FilterGroupsForPolarization(facet_groups, first_polarization);
-          StartTaskManagerForFacetGroups(
-              first_polarization_facet_groups, _settings, task_manager_.get(),
+          StartJobSchedulerForFacetGroups(
+              first_polarization_facet_groups, _settings, job_scheduler_.get(),
               getMaxNrMSProviders() * (tableWithoutDdPsf.MaxFacetGroupIndex() + 1));
           for (ImagingTable::Group& facet_group : first_polarization_facet_groups) {
             Predict(facet_group);
           }
-          task_manager_->Finish();
+          job_scheduler_->Finish();
           _predictingWatch.Pause();
 
           _inversionWatch.Start();
-          StartTaskManagerForFacetGroups(first_polarization_facet_groups, _settings,
-                                         task_manager_.get());
+          StartJobSchedulerForFacetGroups(first_polarization_facet_groups, _settings,
+                                          job_scheduler_.get());
           for (ImagingTable::Group& facet_group : first_polarization_facet_groups) {
             ImageMain(facet_group, false, false);
           }
-          task_manager_->Finish();
+          job_scheduler_->Finish();
           _inversionWatch.Pause();
         } else if (_settings.parallelize_polarizations) {
           _predictingWatch.Start();
-          StartTaskManagerForFacetGroups(
-              facet_groups, _settings, task_manager_.get(),
+          StartJobSchedulerForFacetGroups(
+              facet_groups, _settings, job_scheduler_.get(),
               getMaxNrMSProviders() * (tableWithoutDdPsf.MaxFacetGroupIndex() + 1));
           for (const ImagingTable::Group& facet_group : facet_groups) {
             Predict(facet_group);
           }
-          task_manager_->Finish();
+          job_scheduler_->Finish();
           _predictingWatch.Pause();
 
           _inversionWatch.Start();
-          StartTaskManagerForFacetGroups(facet_groups, _settings, task_manager_.get());
+          StartJobSchedulerForFacetGroups(facet_groups, _settings, job_scheduler_.get());
           for (ImagingTable::Group& facet_group : facet_groups) {
             ImageMain(facet_group, false, false);
           }
-          task_manager_->Finish();
+          job_scheduler_->Finish();
           _inversionWatch.Pause();
         } else {  // only parallelize channels
           _predictingWatch.Start();
           for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
-            StartTaskManagerForFacetGroups(
-                polarization_facet_groups, _settings, task_manager_.get(),
+            StartJobSchedulerForFacetGroups(
+                polarization_facet_groups, _settings, job_scheduler_.get(),
                 getMaxNrMSProviders() * (tableWithoutDdPsf.MaxFacetGroupIndex() + 1));
             for (const ImagingTable::Group& facet_group : polarization_facet_groups) {
               Predict(facet_group);
             }
-            task_manager_->Finish();
+            job_scheduler_->Finish();
           }
           _predictingWatch.Pause();
 
@@ -1462,12 +1461,12 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
           for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
-            StartTaskManagerForFacetGroups(polarization_facet_groups, _settings,
-                                           task_manager_.get());
+            StartJobSchedulerForFacetGroups(polarization_facet_groups, _settings,
+                                            job_scheduler_.get());
             for (ImagingTable::Group& facetGroup : polarization_facet_groups) {
               ImageMain(facetGroup, false, false);
             }
-            task_manager_->Finish();
+            job_scheduler_->Finish();
           }
           _inversionWatch.Pause();
         }

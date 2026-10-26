@@ -1,6 +1,6 @@
 #include "worker.h"
 
-#include "taskmessage.h"
+#include "jobmessage.h"
 
 #include "../main/commandline.h"
 #include "../main/wsclean.h"
@@ -16,8 +16,8 @@
 using aocommon::Logger;
 
 using wsclean::CommandLine;
+using wsclean::JobMessage;
 using wsclean::Settings;
-using wsclean::TaskMessage;
 using wsclean::Worker;
 using wsclean::WSClean;
 
@@ -78,7 +78,7 @@ int main(int argc, char* argv[]) {
       shortException = false;
       if (main) {
         CommandLine::Run(wsclean);
-        const TaskMessage message(TaskMessage::Type::kFinish, 0);
+        const JobMessage message(JobMessage::Type::kFinish, 0);
         aocommon::SerialOStream msgStream;
         message.Serialize(msgStream);
         for (int i = 1; i != world_size; ++i) {

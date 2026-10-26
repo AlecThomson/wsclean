@@ -15,7 +15,7 @@
 
 #include "imagefilename.h"
 #include "../main/settings.h"
-#include "../scheduling/griddingtask.h"
+#include "../scheduling/griddingjob.h"
 #include "../structures/observationinfo.h"
 #include "../structures/outputchannelinfo.h"
 #include "../structures/imagingtable.h"
@@ -122,13 +122,13 @@ class WSCFitsWriter {
 };
 
 /**
- * Creates a fits writer for the images of a gridding task.
+ * Creates a fits writer for the images of a gridding job.
  * @param start_time Start time of the gridded data, for the fits header.
  */
-WSCFitsWriter CreateTaskFitsWriter(const GriddingTask& task, const Settings& settings,
-                                   const OutputChannelInfo& channel_info,
-                                   aocommon::PolarizationEnum polarization, bool is_imaginary,
-                                   bool is_model, double start_time);
+WSCFitsWriter CreateJobFitsWriter(const GriddingJob& job, const Settings& settings,
+                                  const OutputChannelInfo& channel_info,
+                                  aocommon::PolarizationEnum polarization, bool is_imaginary,
+                                  bool is_model, double start_time);
 
 }  // namespace wsclean
 

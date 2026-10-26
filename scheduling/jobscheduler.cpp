@@ -1,11 +1,11 @@
-#include "griddingtaskmanager.h"
+#include "jobscheduler.h"
 
 #include <numeric>
 #include <mutex>
 #include <vector>
 
-#include "griddingtask.h"
-#include "griddingresult.h"
+#include "griddingjob.h"
+#include "griddingjobresult.h"
 #include "mpischeduler.h"
 #include "threadedscheduler.h"
 
@@ -16,12 +16,12 @@
 
 namespace wsclean {
 
-GriddingTaskManager::GriddingTaskManager(const Settings& settings)
+JobScheduler::JobScheduler(const Settings& settings)
     : settings_(settings), solution_data_(settings), writer_lock_manager_(this) {}
 
-GriddingTaskManager::~GriddingTaskManager() = default;
+JobScheduler::~JobScheduler() = default;
 
-std::unique_ptr<GriddingTaskManager> GriddingTaskManager::Make(const Settings& settings) {
+std::unique_ptr<JobScheduler> JobScheduler::Make(const Settings& settings) {
   if (settings.UseMpi()) {
 #ifdef HAVE_MPI
     return std::make_unique<MPIScheduler>(settings);
@@ -32,22 +32,23 @@ std::unique_ptr<GriddingTaskManager> GriddingTaskManager::Make(const Settings& s
   return std::make_unique<ThreadedScheduler>(0, settings);
 }
 
-Resources GriddingTaskManager::GetResources() const {
+Resources JobScheduler::GetResources() const {
   return Resources(settings_.threadCount,
                    GetAvailableMemory(settings_.memFraction, settings_.absMemLimit));
 }
 
-void GriddingTaskManager::RunDirect(
-    GriddingTask& task, const std::vector<size_t>& facet_indices, const Resources& resources,
-    GriddingResult& result, std::mutex& result_mutex,
+void JobScheduler::RunDirect(
+    GriddingJob& job, const std::vector<size_t>& facet_indices, const Resources& resources,
+    GriddingJobResult& result, std::mutex& result_mutex,
     std::function<void(std::unique_ptr<MSGridderManagerScheduler>&)> signal_last_work_has_started,
     std::unique_ptr<MSGridderManagerScheduler> scheduler) {
   assert(!facet_indices.empty());
-  assert(result.facets.size() == task.facets.size());
-  assert(!task.msList.empty());
+  assert(result.facets.size() == job.facets.size());
+  assert(!job.msList.empty());
 
-  bool batch_task = task.operation == GriddingTask::Invert && settings_.shared_facet_reads;
-  batch_task |= task.operation == GriddingTask::Predict && settings_.shared_facet_writes;
+  const bool is_batched_job =
+      (job.operation == GriddingJob::Invert && settings_.shared_facet_reads) ||
+      (job.operation == GriddingJob::Predict && settings_.shared_facet_writes);
   const size_t n_threads = resources.NCpus();
 
   // Select which scheduler to use.
@@ -57,7 +58,7 @@ void GriddingTaskManager::RunDirect(
   std::unique_ptr<MSGridderManagerScheduler> selected_scheduler = nullptr;
   if (scheduler) {
     selected_scheduler = std::move(scheduler);
-  } else if (batch_task) {
+  } else if (is_batched_job) {
     {
       std::lock_guard<std::mutex> lock(scheduler_creation_mutex_);
       if (!scheduler_cache_[n_threads].empty()) {
@@ -71,9 +72,9 @@ void GriddingTaskManager::RunDirect(
   }
   MSGridderManager manager(settings_, solution_data_, *image_cache_registry_,
                            selected_scheduler.get());
-  manager.InitializeMS(task);
-  manager.InitializeGridders(task, facet_indices, resources, result.facets, writer_lock_manager_);
-  if (task.operation == GriddingTask::Invert) {
+  manager.InitializeMS(job);
+  manager.InitializeGridders(job, facet_indices, resources, result.facets, writer_lock_manager_);
+  if (job.operation == GriddingJob::Invert) {
     if (settings_.shared_facet_reads) {
       manager.BatchInvert([&]() {
         // NB! The signal can take ownership of the scheduler.
@@ -100,9 +101,9 @@ void GriddingTaskManager::RunDirect(
   }
   const bool store_common_info = (facet_indices.front() == 0);
   if (store_common_info) {
-    result.unique_id = task.unique_id;
+    result.unique_id = job.unique_id;
   }
-  manager.ProcessResults(task, result_mutex, result, store_common_info);
+  manager.ProcessResults(job, result_mutex, result, store_common_info);
 
   // We are done with this scheduler.
   // Place it in the cache for later re-use.

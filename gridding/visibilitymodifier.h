@@ -902,7 +902,7 @@ class VisibilityModifier {
   std::map<size_t, size_t> time_offsets_;
   /**
    * Optional pointers to vectors with h5parm solution objects.
-   * The GriddingTaskManager, which always outlives GriddingTasks and their
+   * The JobScheduler, which always outlives GriddingJobs and their
    * VisibilityModifier, owns the objects.
    * If all measurement sets use the same solution, the vectors have one
    * element. Otherwise, they have one element for each ms.

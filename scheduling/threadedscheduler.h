@@ -8,21 +8,21 @@
 
 #include <aocommon/taskqueue.h>
 
-#include "griddingtaskmanager.h"
+#include "jobscheduler.h"
 
 #include "../structures/resources.h"
 
 namespace wsclean {
 
-class ThreadedScheduler final : public GriddingTaskManager {
+class ThreadedScheduler final : public JobScheduler {
  public:
-  ThreadedScheduler(size_t num_parallel_tasks, const class Settings& settings);
+  ThreadedScheduler(size_t num_parallel_jobs, const class Settings& settings);
   ~ThreadedScheduler();
 
-  void Run(GriddingTask&& task, std::function<void(GriddingResult&)> finishCallback) override;
+  void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finishCallback) override;
   void Finish() override;
 
-  void Start(size_t num_writer_groups, size_t num_parallel_tasks) override;
+  void Start(size_t num_writer_groups, size_t num_parallel_jobs) override;
 
   std::unique_ptr<WriterLock> GetLock(size_t writer_group_index) override;
 
@@ -44,59 +44,59 @@ class ThreadedScheduler final : public GriddingTaskManager {
   friend class ThreadedWriterLock;
 
   /// Contains all data for a single task.
-  struct TaskData {
-    GriddingTask task;
-    GriddingResult result;
+  struct JobData {
+    GriddingJob job;
+    GriddingJobResult result;
     std::mutex result_mutex;
     std::atomic<std::size_t> finished_facet_count;
-    std::function<void(GriddingResult&)> callback;
+    std::function<void(GriddingJobResult&)> callback;
   };
 
-  /// Process all tasks from the queue as they become available.
-  /// Calls @ref ProcessTask() for each task.
+  /// Process all jobs from the queue as they become available.
+  /// Calls @ref ProcessJob() for each job.
   void ProcessQueue();
-  /// Perform processing for an individual task.
-  void ProcessTask(size_t task_id, const std::vector<size_t>& facet_indexes, TaskData& task_data,
-                   std::shared_ptr<CompletionSignal>& lock_excess_tasks,
-                   std::unique_ptr<MSGridderManagerScheduler> scheduler = nullptr);
-  /// Attempt to immediately pop a task from the queue and call @ref
-  /// ProcessTask() on it using the passed in resources of a currently running
-  /// task. This allows for the resources of tasks that are near completion to
-  /// be reused in an overlapped way by the next task to improve throughput.
-  bool TryStealTask(std::shared_ptr<CompletionSignal>& parent_task_completion_signal,
-                    std::shared_ptr<CompletionSignal>& signal_stolen_task_completion,
-                    std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler,
-                    size_t n_work_size);
-  /// Execute post-processing callback on any tasks that have completed and
+  /// Perform processing for an individual queued job.
+  void ProcessJob(size_t job_id, const std::vector<size_t>& facet_indexes, JobData& job_data,
+                  std::shared_ptr<CompletionSignal>& lock_excess_jobs,
+                  std::unique_ptr<MSGridderManagerScheduler> scheduler = nullptr);
+  /// Attempt to immediately pop a job from the queue and call @ref
+  /// ProcessJob() on it using the passed in resources of a currently running
+  /// job. This allows for the resources of jobs that are near completion to
+  /// be reused in an overlapped way by the next job to improve throughput.
+  bool TryStealJob(std::shared_ptr<CompletionSignal>& parent_job_completion_signal,
+                   std::shared_ptr<CompletionSignal>& signal_stolen_job_completion,
+                   std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler,
+                   size_t n_work_size);
+  /// Execute post-processing callback on any jobs that have completed and
   /// queued as ready.
   void ProcessReadyList();
 
-  /// The first value of the pair is the unique id for the tasks, for looking up
-  /// the task and its callback into task_data_map_.
-  /// The second value contains the indices of the facet(s) for the sub-task(s).
-  using TaskQueueType = aocommon::TaskQueue<std::pair<size_t, std::vector<size_t>>>;
+  /// The first value of the pair is the unique id of the job, for looking up
+  /// the job and its callback in job_data_map_.
+  /// The second value contains the indices of the facet(s) that the entry covers.
+  using JobQueueType = aocommon::TaskQueue<std::pair<size_t, std::vector<size_t>>>;
 
-  void FinishTaskQueue();
+  void FinishJobQueue();
 
-  /// Protects task_data_map_, latest_exception_ and ready_list_.
+  /// Protects job_data_map_, latest_exception_ and ready_list_.
   std::mutex mutex_;
   std::vector<std::thread> thread_list_;
-  /// Stores the data for the pending tasks.
-  /// The map is indexed by the unique_id of the task.
-  std::map<std::size_t, TaskData> task_data_map_;
-  /// FIFO queue for the tasks.
-  /// Each sub-task, which processes a single facet, has an entry.
-  std::shared_ptr<TaskQueueType> task_queue_;
-  /// Stores the unique_id for tasks that are complete, so the main thread
+  /// Stores the data for the pending jobs.
+  /// The map is indexed by the unique_id of the job.
+  std::map<std::size_t, JobData> job_data_map_;
+  /// FIFO queue for the jobs.
+  /// A gridding job without shared reads or writes has an entry per facet.
+  std::shared_ptr<JobQueueType> job_queue_;
+  /// Stores the unique_id for jobs that are complete, so the main thread
   /// can execute the callback.
   std::vector<size_t> ready_list_;
-  /// Stores the latest exception that occurred while running a task in a
+  /// Stores the latest exception that occurred while running a job in a
   /// thread, so the scheduler can rethrow it in the main thread.
   std::exception_ptr latest_exception_;
   std::vector<std::mutex> writer_group_locks_;
 
-  Resources resources_per_task_;
-  size_t num_parallel_tasks_ = 0;
+  Resources resources_per_job_;
+  size_t num_parallel_jobs_ = 0;
 };
 
 }  // namespace wsclean

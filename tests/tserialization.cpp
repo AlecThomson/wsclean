@@ -1,8 +1,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include "../idg/averagebeam.h"
-#include "../scheduling/griddingresult.h"
-#include "../scheduling/griddingtask.h"
+#include "../scheduling/griddingjob.h"
+#include "../scheduling/griddingjobresult.h"
 
 #include <aocommon/image.h>
 #include <aocommon/io/serialostream.h>
@@ -16,11 +16,11 @@ namespace wsclean {
 
 BOOST_AUTO_TEST_SUITE(serialization)
 
-BOOST_AUTO_TEST_CASE(empty_gridding_task) {
-  GriddingTask a, b;
+BOOST_AUTO_TEST_CASE(empty_gridding_job) {
+  GriddingJob a, b;
   a.subtractModel = true;
   b.subtractModel = false;
-  // A task must have at least one facet.
+  // A job must have at least one facet.
   a.facets.emplace_back();
   b.facets.emplace_back();
 
@@ -33,9 +33,9 @@ BOOST_AUTO_TEST_CASE(empty_gridding_task) {
   BOOST_CHECK_EQUAL(a.subtractModel, b.subtractModel);
 }
 
-BOOST_AUTO_TEST_CASE(gridding_task) {
-  GriddingTask a;
-  a.operation = GriddingTask::Invert;
+BOOST_AUTO_TEST_CASE(gridding_job) {
+  GriddingJob a;
+  a.operation = GriddingJob::Invert;
   a.polarization = aocommon::Polarization::XY;
   a.unique_id = 42;
   a.major_iteration = 3;
@@ -46,7 +46,7 @@ BOOST_AUTO_TEST_CASE(gridding_task) {
   a.band_end_frequency = 140.0e6;
   a.image_psf = true;
   a.subtractModel = false;
-  a.isFirstTask = true;
+  a.is_first_job = true;
   a.storeImagingWeights = false;
   a.update_beam_info = true;
   a.is_first_inversion = true;
@@ -62,7 +62,7 @@ BOOST_AUTO_TEST_CASE(gridding_task) {
 
   SerialOStream ostr;
   a.Serialize(ostr);
-  GriddingTask b;
+  GriddingJob b;
   SerialIStream istr(std::move(ostr));
   b.Unserialize(istr);
 
@@ -77,7 +77,7 @@ BOOST_AUTO_TEST_CASE(gridding_task) {
   BOOST_CHECK_EQUAL(b.band_end_frequency, a.band_end_frequency);
   BOOST_CHECK_EQUAL(b.image_psf, a.image_psf);
   BOOST_CHECK_EQUAL(b.subtractModel, a.subtractModel);
-  BOOST_CHECK_EQUAL(b.isFirstTask, a.isFirstTask);
+  BOOST_CHECK_EQUAL(b.is_first_job, a.is_first_job);
   BOOST_CHECK_EQUAL(b.storeImagingWeights, a.storeImagingWeights);
   BOOST_CHECK_EQUAL(b.update_beam_info, a.update_beam_info);
   BOOST_CHECK_EQUAL(b.is_first_inversion, a.is_first_inversion);
@@ -93,8 +93,8 @@ BOOST_AUTO_TEST_CASE(gridding_task) {
   BOOST_CHECK_EQUAL(b.output_channel_info.averageDdPsfCorrection.size(), 3u);
 }
 
-BOOST_AUTO_TEST_CASE(gridding_result) {
-  GriddingResult a;
+BOOST_AUTO_TEST_CASE(gridding_job_result) {
+  GriddingJobResult a;
   a.unique_id = 42;
   a.startTime = 1234.5;
   a.facets.resize(2);
@@ -113,7 +113,7 @@ BOOST_AUTO_TEST_CASE(gridding_result) {
 
   SerialOStream ostr;
   a.Serialize(ostr);
-  GriddingResult b;
+  GriddingJobResult b;
   SerialIStream istr(std::move(ostr));
   b.Unserialize(istr);
 

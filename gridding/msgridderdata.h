@@ -20,7 +20,7 @@
 
 #include "../main/settings.h"
 
-#include "../scheduling/griddingtaskmanager.h"
+#include "../scheduling/jobscheduler.h"
 
 #include <aocommon/uvector.h>
 
@@ -499,7 +499,7 @@ class MsGridderData {
     store_imaging_weights_ = store_imaging_weights;
   }
 
-  void SetWriterLockManager(GriddingTaskManager* writer_lock_manager) {
+  void SetWriterLockManager(JobScheduler* writer_lock_manager) {
     writer_lock_manager_ = writer_lock_manager;
   }
   void SetFacetGroupIndex(size_t index) { facet_group_index_ = index; }
@@ -943,7 +943,7 @@ class MsGridderData {
   double visibility_weight_sum_ = 0.0;
   std::mutex visibility_counter_mutex_;
 
-  // These members are set from the task during InitializeGridderForTask
+  // These members are set from the job during InitializeGridderForJob
   bool do_subtract_model_ = false;
   bool add_assign_model_ = false;
   bool is_facet_ = false;
@@ -971,7 +971,7 @@ class MsGridderData {
    * These variable are only relevant for prediction.
    */
   size_t facet_group_index_ = 0;
-  GriddingTaskManager* writer_lock_manager_ = nullptr;
+  JobScheduler* writer_lock_manager_ = nullptr;
   size_t writer_lock_index_ = 0;
   std::unique_ptr<MSReader> predict_reader_;
 
@@ -1186,7 +1186,7 @@ void MsGridderData::WriteInstrumentalVisibilities(MSProvider& ms_provider, size_
   CorrectInstrumentalVisibilities<Mode>(n_antennas, ms_provider.SelectedBands(), data_desc_id,
                                         buffer, uvw, interval, field_id, antenna1, antenna2, time);
   {
-    std::unique_ptr<GriddingTaskManager::WriterLock> lock =
+    std::unique_ptr<JobScheduler::WriterLock> lock =
         writer_lock_manager_->GetLock(writer_lock_index_);
     ms_provider.WriteModel(buffer, ShouldAddAssignModel());
   }

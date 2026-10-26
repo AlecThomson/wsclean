@@ -16,12 +16,12 @@ using aocommon::Logger;
 namespace wsclean {
 
 bool InversionOutputProcessor::Process(InversionOutput& output, OutputChannelInfo& channel_info) {
-  assert(task_.operation == GriddingTask::Invert);
-  if (task_.image_psf) {
+  assert(job_.operation == GriddingJob::Invert);
+  if (job_.image_psf) {
     return ProcessPsfs(output, channel_info);
   } else {
     ProcessImages(output, channel_info);
-    return task_.update_beam_info;
+    return job_.update_beam_info;
   }
 }
 
@@ -30,7 +30,7 @@ void InversionOutputProcessor::StoreAndCombineXYandYX(size_t facet_index,
                                                       aocommon::PolarizationEnum polarization,
                                                       bool is_imaginary,
                                                       const aocommon::Image& image) {
-  const size_t channel_index = task_.output_channel_index;
+  const size_t channel_index = job_.output_channel_index;
   if (polarization == aocommon::Polarization::YX &&
       settings_.polarizations.count(aocommon::Polarization::XY) != 0) {
     Logger::Info << "Adding XY and YX together...\n";
@@ -62,7 +62,7 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
                                              OutputChannelInfo& channel_info) {
   // If no PSF is made, also set the beam size. If the PSF was made, these
   // would already be set after imaging the PSF.
-  if (task_.update_beam_info) {
+  if (job_.update_beam_info) {
     if (settings_.theoreticBeam) {
       channel_info.beamMaj = std::max(output.beam_size, settings_.gaussianTaperBeamSize);
       channel_info.beamMin = std::max(output.beam_size, settings_.gaussianTaperBeamSize);
@@ -99,7 +99,7 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
         image_list.emplace_back(
             *pol_iter, std::vector<aocommon::Image>{std::move(facet_output.images[pol_index])});
     } else {
-      image_list.emplace_back(task_.polarization, std::move(facet_output.images));
+      image_list.emplace_back(job_.polarization, std::move(facet_output.images));
     }
 
     for (PolImagesPair& pol_image_pair : image_list) {
@@ -110,19 +110,19 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
         // not using IDG
         const double psf_factor =
             settings_.gridderType == GridderType::IDG ? 1.0 : channel_info.psfNormalizationFactor;
-        images[i] *= psf_factor * task_.spectral_index_correction;
+        images[i] *= psf_factor * job_.spectral_index_correction;
         const bool is_imaginary = i == 1;
         StoreAndCombineXYandYX(facet_index, facet, polarization, is_imaginary, images[i]);
       }
 
       // Write the dirty image when not using facets. If facets are used,
       // stitchFacets() does this instead.
-      if (task_.is_first_inversion && !facet && settings_.isDirtySaved) {
-        for (size_t image_index = 0; image_index != task_.image_count; ++image_index) {
+      if (job_.is_first_inversion && !facet && settings_.isDirtySaved) {
+        for (size_t image_index = 0; image_index != job_.image_count; ++image_index) {
           const bool is_imaginary = (image_index == 1);
           WSCFitsWriter writer = CreateWriter(channel_info, polarization, is_imaginary);
           aocommon::Image dirty_image(settings_.trimmedImageWidth, settings_.trimmedImageHeight);
-          image_cache_.Load(dirty_image.Data(), polarization, task_.output_channel_index,
+          image_cache_.Load(dirty_image.Data(), polarization, job_.output_channel_index,
                             is_imaginary);
           Logger::Info << "Writing dirty image...\n";
           writer.WriteImage("dirty.fits", dirty_image);
@@ -164,11 +164,11 @@ bool InversionOutputProcessor::ProcessPsfs(InversionOutput& output,
       psf.facet_index = facet_index;
       psf.facet = facet;
       psf.is_dd_psf = output.is_dd_psf;
-      psf.spectral_index_correction = task_.spectral_index_correction;
-      psf.channel_index = task_.output_channel_index;
-      psf.interval_index = task_.output_interval_index;
+      psf.spectral_index_correction = job_.spectral_index_correction;
+      psf.channel_index = job_.output_channel_index;
+      psf.interval_index = job_.output_interval_index;
       const auto create_writer = [&](const OutputChannelInfo& info) {
-        return CreateWriter(info, task_.polarization, false);
+        return CreateWriter(info, job_.polarization, false);
       };
       const bool is_fit_stored =
           ProcessFullPsf(settings_, psf, create_writer, psf_image, channel_info);
@@ -176,11 +176,11 @@ bool InversionOutputProcessor::ProcessPsfs(InversionOutput& output,
     }
 
     // Store the PSF in memory (single image mode) or on the (shared) file
-    // system. A task-local writer is used so that the writer of the shared
+    // system. A separate writer is used, so that the writer of the shared
     // cache is never modified concurrently.
-    WSCFitsWriter psf_writer = CreateWriter(channel_info, task_.polarization, false);
+    WSCFitsWriter psf_writer = CreateWriter(channel_info, job_.polarization, false);
     image_cache_.StoreFacet(psf_image, psf_writer, *settings_.polarizations.begin(),
-                            task_.output_channel_index, facet_index, facet, false);
+                            job_.output_channel_index, facet_index, facet, false);
   }
   return has_beam_fit;
 }

@@ -47,7 +47,7 @@ struct OutputChannelInfo {
   /**
    * Merges the channel info that results from one gridding call into this
    * channel info. Gridding results are produced for a subset of the facets of
-   * a channel, from a copy of the channel info taken when the task was created.
+   * a channel, from a copy of the channel info taken when the job was created.
    * Simply assigning such a result would discard the updates of results for
    * other facets, so only the values that the result is responsible for are
    * copied.
@@ -55,7 +55,7 @@ struct OutputChannelInfo {
    * @param facet_indices The facets that the result covers. For direction
    * dependent PSFs these index the direction dependent PSF corrections.
    * @param overrides_beam_info True if the result holds the beam fitting result
-   * (or beam estimate): only one result of a task does so.
+   * (or beam estimate): only one result of a job does so.
    */
   void Merge(const OutputChannelInfo& source, const std::vector<size_t>& facet_indices,
              bool is_dd_psf, bool overrides_beam_info) {

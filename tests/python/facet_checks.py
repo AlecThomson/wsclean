@@ -687,16 +687,16 @@ class TestFacets:
                 )
 
     @pytest.mark.parametrize(
-        "compound_tasks", ["without_compound_tasks", "with_compound_tasks"]
+        "compound_jobs", ["without_compound_jobs", "with_compound_jobs"]
     )
     def test_parallel_predict(
-        self, compound_tasks, tmp_path, tmp_mwa_mock_facet
+        self, compound_jobs, tmp_path, tmp_mwa_mock_facet
     ):
         """
         Run a single predict/degridding cycle (no deconvolution / gridding).
         Compare serial, threaded, mpi and hybrid runs, and an mpi run in which
         only the workers predict, so they need the image settings of the model.
-        Do all parallel runs with and without enabling compound tasks.
+        Do all parallel runs with and without enabling compound jobs.
         """
         require_mpi()
 
@@ -710,15 +710,15 @@ class TestFacets:
 
         # Create reference output using a basic sequential run.
         predict_facet_image(tmp_mwa_mock_facet)
-        use_compound_tasks = compound_tasks == "with_compound_tasks"
+        use_compound_jobs = compound_jobs == "with_compound_jobs"
 
         # Run various alternatives and compare output against the reference.
         for name, command in zip(names, wsclean_commands):
             name = "test_" + name + "_degridding"
 
-            if use_compound_tasks:
+            if use_compound_jobs:
                 name += "_compound"
-                command += " -compound-tasks"
+                command += " -compound-jobs"
 
             ms = tmp_path / name
             shutil.copytree(tcf.MWA_MOCK_MS, ms)
@@ -728,11 +728,11 @@ class TestFacets:
                 "where not all(near(t1.MODEL_DATA,t2.MODEL_DATA,5e-3))"
             )
 
-    def test_compound_tasks(self):
+    def test_compound_jobs(self):
         """
         Run a single gridding cycle (no deconvolution / degridding).
-        Compares a basic serial run without compound tasks to
-        runs with compound tasks.
+        Compares a basic serial run without compound jobs to
+        runs with compound jobs.
         """
         require_mpi()
 
@@ -747,17 +747,17 @@ class TestFacets:
         # 2 processes makes no sense: This test only has a single channel.
         # The MPI tests either run everything 'local'ly or 'remote'ly.
         mpi_cmd = f"{tcf.MPIRUN} -np 2 {tcf.WSCLEAN_MP}"
-        # Using 5 tasks/node makes the main node send the compound tasks for
-        # the yy polarization while the task for xx is not yet finished
+        # Using 5 jobs/node makes the main node send the compound jobs for
+        # the yy polarization while the job for xx is not yet finished
         # Using only 1 thread/gridder yields very stable results: It allows
         # using zero tolerance when comparing sequential runs (see below).
         pg = "-j 5 -parallel-gridding 5"
         wsclean_commands = [
             f"{tcf.WSCLEAN} -j 1",
-            f"{tcf.WSCLEAN} -j 1 -compound-tasks",
-            f"{tcf.WSCLEAN} {pg} -compound-tasks",
-            f"{mpi_cmd} -j 1 -compound-tasks",
-            f"{mpi_cmd} {pg} -compound-tasks -no-work-on-master",
+            f"{tcf.WSCLEAN} -j 1 -compound-jobs",
+            f"{tcf.WSCLEAN} {pg} -compound-jobs",
+            f"{mpi_cmd} -j 1 -compound-jobs",
+            f"{mpi_cmd} {pg} -compound-jobs -no-work-on-master",
         ]
         for name, command in zip(names, wsclean_commands):
             s = (

@@ -1,4 +1,4 @@
-#include "../../scheduling/griddingtaskfactory.h"
+#include "../../scheduling/griddingjobfactory.h"
 #include "../../io/imageweightcache.h"
 
 #include <boost/test/unit_test.hpp>
@@ -19,7 +19,7 @@ constexpr float kImageValue = 1.42;
 constexpr double kLShift = 0.42;
 constexpr double kMShift = 0.1;
 constexpr bool kCombineFacets = true;
-constexpr bool kIsFirstTask = true;
+constexpr bool kIsFirstJob = true;
 constexpr bool kIsFirstInversion = true;
 
 std::shared_ptr<Facet> CreateFacet() {
@@ -84,17 +84,17 @@ struct FactoryFixture {
     }
   }
 
-  /// Performs common checks for the main task fields.
-  void CheckCommonTaskData(const GriddingTask& task, const ImagingTableEntry& entry) const {
-    BOOST_TEST(task.polarization == entry.polarization);
-    BOOST_TEST(task.imageWeights);
-    BOOST_TEST(task.msList.empty());
-    BOOST_CHECK(task.observationInfo == observation_info);
-    BOOST_TEST(task.facetGroupIndex == entry.facetGroupIndex);
+  /// Performs common checks for the main job fields.
+  void CheckCommonJobData(const GriddingJob& job, const ImagingTableEntry& entry) const {
+    BOOST_TEST(job.polarization == entry.polarization);
+    BOOST_TEST(job.imageWeights);
+    BOOST_TEST(job.msList.empty());
+    BOOST_CHECK(job.observationInfo == observation_info);
+    BOOST_TEST(job.facetGroupIndex == entry.facetGroupIndex);
   }
 
-  /// Performs common checks for facet data in a task.
-  void CheckCommonFacetData(const GriddingTask::FacetData& facet_data,
+  /// Performs common checks for facet data in a job.
+  void CheckCommonFacetData(const GriddingJob::FacetData& facet_data,
                             const ImagingTableEntry& entry) const {
     BOOST_TEST(facet_data.index == entry.facetIndex);
     BOOST_CHECK_CLOSE(facet_data.l_shift, kLShift - entry.centreShiftX * kPixelScale, 1.0e-7);
@@ -103,49 +103,48 @@ struct FactoryFixture {
     BOOST_TEST(facet_data.facet == entry.facet);
   }
 
-  void CheckPsfTask(const GriddingTask& task, ImagingTable::Group group, bool is_first_task) const {
-    CheckCommonTaskData(task, *group.front());
-    BOOST_TEST(task.operation == GriddingTask::Invert);
-    BOOST_TEST(task.image_psf == true);
-    BOOST_TEST(task.subtractModel == false);
-    BOOST_TEST(task.isFirstTask == is_first_task);
-    BOOST_TEST(task.storeImagingWeights == settings.writeImagingWeightSpectrumColumn);
+  void CheckPsfJob(const GriddingJob& job, ImagingTable::Group group, bool is_first_job) const {
+    CheckCommonJobData(job, *group.front());
+    BOOST_TEST(job.operation == GriddingJob::Invert);
+    BOOST_TEST(job.image_psf == true);
+    BOOST_TEST(job.subtractModel == false);
+    BOOST_TEST(job.is_first_job == is_first_job);
+    BOOST_TEST(job.storeImagingWeights == settings.writeImagingWeightSpectrumColumn);
 
-    BOOST_REQUIRE(task.facets.size() == group.size());
+    BOOST_REQUIRE(job.facets.size() == group.size());
     for (size_t i = 0; i < group.size(); ++i) {
-      const GriddingTask::FacetData& facet_data = task.facets[i];
+      const GriddingJob::FacetData& facet_data = job.facets[i];
       CheckCommonFacetData(facet_data, *group[i]);
       BOOST_TEST(facet_data.modelImages.empty());
       BOOST_TEST(!facet_data.averageBeam);
     }
   };
 
-  void CheckInvertTask(const GriddingTask& task, ImagingTable::Group group,
-                       bool is_first_task) const {
-    CheckCommonTaskData(task, *group.front());
-    BOOST_TEST(task.operation == GriddingTask::Invert);
-    BOOST_TEST(task.image_psf == false);
-    BOOST_TEST(task.subtractModel == false);
-    BOOST_TEST(task.isFirstTask == is_first_task);
-    BOOST_TEST(task.storeImagingWeights == settings.writeImagingWeightSpectrumColumn);
+  void CheckInvertJob(const GriddingJob& job, ImagingTable::Group group, bool is_first_job) const {
+    CheckCommonJobData(job, *group.front());
+    BOOST_TEST(job.operation == GriddingJob::Invert);
+    BOOST_TEST(job.image_psf == false);
+    BOOST_TEST(job.subtractModel == false);
+    BOOST_TEST(job.is_first_job == is_first_job);
+    BOOST_TEST(job.storeImagingWeights == settings.writeImagingWeightSpectrumColumn);
 
-    BOOST_TEST_REQUIRE(task.facets.size() == group.size());
+    BOOST_TEST_REQUIRE(job.facets.size() == group.size());
     for (size_t i = 0; i < group.size(); ++i) {
-      const GriddingTask::FacetData& facet_data = task.facets[i];
+      const GriddingJob::FacetData& facet_data = job.facets[i];
       CheckCommonFacetData(facet_data, *group[i]);
       BOOST_TEST(facet_data.modelImages.empty());
       BOOST_TEST(facet_data.averageBeam.get() == average_beam_pointers[group[i]->index]);
     }
   }
 
-  void CheckPredictTask(const GriddingTask& task, ImagingTable::Group group) const {
-    CheckCommonTaskData(task, *group.front());
-    BOOST_TEST(task.operation == GriddingTask::Predict);
-    BOOST_TEST(!task.isFirstTask);
+  void CheckPredictJob(const GriddingJob& job, ImagingTable::Group group) const {
+    CheckCommonJobData(job, *group.front());
+    BOOST_TEST(job.operation == GriddingJob::Predict);
+    BOOST_TEST(!job.is_first_job);
 
-    BOOST_TEST_REQUIRE(task.facets.size() == group.size());
+    BOOST_TEST_REQUIRE(job.facets.size() == group.size());
     for (size_t i = 0; i < group.size(); ++i) {
-      const GriddingTask::FacetData& facet_data = task.facets[i];
+      const GriddingJob::FacetData& facet_data = job.facets[i];
       CheckCommonFacetData(facet_data, *group[i]);
       const size_t entry_index = group[i]->index;
       BOOST_TEST(facet_data.modelImages == model_images[entry_index]);
@@ -158,7 +157,7 @@ struct FactoryFixture {
   MSSelection global_selection;
   std::vector<aocommon::MultiBandData> ms_bands;
 
-  // For initializing a GriddingTaskFactory:
+  // For initializing a GriddingJobFactory:
   MsHelper ms_helper;
   ObservationInfo observation_info;
 
@@ -178,11 +177,11 @@ struct FactoryFixture {
   std::vector<MetaDataCache*> metadata_cache_pointers;
 
   // The factory object, which is the object under test.
-  GriddingTaskFactory factory;
+  GriddingJobFactory factory;
 };
 }  // namespace
 
-BOOST_AUTO_TEST_SUITE(gridding_task_factory)
+BOOST_AUTO_TEST_SUITE(gridding_job_factory)
 
 BOOST_FIXTURE_TEST_CASE(get_meta_data_cache, FactoryFixture) {
   BOOST_REQUIRE(factory.GetMetaDataCache().size() == group.size());
@@ -191,59 +190,59 @@ BOOST_FIXTURE_TEST_CASE(get_meta_data_cache, FactoryFixture) {
   }
 }
 
-BOOST_FIXTURE_TEST_CASE(psf_separate_tasks, FactoryFixture) {
-  const std::vector<GriddingTask> separate_tasks =
-      factory.CreatePsfTasks(group, image_weight_cache, !kCombineFacets, kIsFirstTask, 0);
+BOOST_FIXTURE_TEST_CASE(psf_separate_jobs, FactoryFixture) {
+  const std::vector<GriddingJob> separate_jobs =
+      factory.CreatePsfJobs(group, image_weight_cache, !kCombineFacets, kIsFirstJob, 0);
 
-  BOOST_REQUIRE(separate_tasks.size() == group.size());
-  CheckPsfTask(separate_tasks[0], {group[0]}, kIsFirstTask);
-  CheckPsfTask(separate_tasks[1], {group[1]}, !kIsFirstTask);
+  BOOST_REQUIRE(separate_jobs.size() == group.size());
+  CheckPsfJob(separate_jobs[0], {group[0]}, kIsFirstJob);
+  CheckPsfJob(separate_jobs[1], {group[1]}, !kIsFirstJob);
 }
 
 BOOST_FIXTURE_TEST_CASE(psf_combined_facets, FactoryFixture) {
-  const std::vector<GriddingTask> combined_tasks =
-      factory.CreatePsfTasks(group, image_weight_cache, kCombineFacets, kIsFirstTask, 0);
+  const std::vector<GriddingJob> combined_jobs =
+      factory.CreatePsfJobs(group, image_weight_cache, kCombineFacets, kIsFirstJob, 0);
 
-  BOOST_REQUIRE(combined_tasks.size() == 1);
-  CheckPsfTask(combined_tasks[0], group, kIsFirstTask);
+  BOOST_REQUIRE(combined_jobs.size() == 1);
+  CheckPsfJob(combined_jobs[0], group, kIsFirstJob);
 }
 
-BOOST_FIXTURE_TEST_CASE(invert_separate_tasks, FactoryFixture) {
-  const std::vector<GriddingTask> separate_tasks =
-      factory.CreateInvertTasks(group, image_weight_cache, !kCombineFacets, kIsFirstTask,
-                                kIsFirstInversion, std::move(average_beams), 0, false);
+BOOST_FIXTURE_TEST_CASE(invert_separate_jobs, FactoryFixture) {
+  const std::vector<GriddingJob> separate_jobs =
+      factory.CreateInvertJobs(group, image_weight_cache, !kCombineFacets, kIsFirstJob,
+                               kIsFirstInversion, std::move(average_beams), 0, false);
 
-  BOOST_REQUIRE(separate_tasks.size() == group.size());
-  CheckInvertTask(separate_tasks[0], {group[0]}, kIsFirstTask);
-  CheckInvertTask(separate_tasks[1], {group[1]}, !kIsFirstTask);
+  BOOST_REQUIRE(separate_jobs.size() == group.size());
+  CheckInvertJob(separate_jobs[0], {group[0]}, kIsFirstJob);
+  CheckInvertJob(separate_jobs[1], {group[1]}, !kIsFirstJob);
 }
 
 BOOST_FIXTURE_TEST_CASE(invert_combined_facets, FactoryFixture) {
-  const std::vector<GriddingTask> combined_tasks =
-      factory.CreateInvertTasks(group, image_weight_cache, kCombineFacets, kIsFirstTask,
-                                kIsFirstInversion, std::move(average_beams), 0, false);
+  const std::vector<GriddingJob> combined_jobs =
+      factory.CreateInvertJobs(group, image_weight_cache, kCombineFacets, kIsFirstJob,
+                               kIsFirstInversion, std::move(average_beams), 0, false);
 
-  BOOST_REQUIRE(combined_tasks.size() == 1);
-  CheckInvertTask(combined_tasks[0], group, kIsFirstTask);
+  BOOST_REQUIRE(combined_jobs.size() == 1);
+  CheckInvertJob(combined_jobs[0], group, kIsFirstJob);
 }
 
-BOOST_FIXTURE_TEST_CASE(predict_separate_tasks, FactoryFixture) {
-  const std::vector<GriddingTask> separate_tasks = factory.CreatePredictTasks(
+BOOST_FIXTURE_TEST_CASE(predict_separate_jobs, FactoryFixture) {
+  const std::vector<GriddingJob> separate_jobs = factory.CreatePredictJobs(
       group, image_weight_cache, !kCombineFacets,
       std::vector<std::vector<aocommon::Image>>{model_images}, std::move(average_beams), 0);
 
-  BOOST_REQUIRE(separate_tasks.size() == group.size());
-  CheckPredictTask(separate_tasks[0], {group[0]});
-  CheckPredictTask(separate_tasks[1], {group[1]});
+  BOOST_REQUIRE(separate_jobs.size() == group.size());
+  CheckPredictJob(separate_jobs[0], {group[0]});
+  CheckPredictJob(separate_jobs[1], {group[1]});
 }
 
 BOOST_FIXTURE_TEST_CASE(predict_combined_facets, FactoryFixture) {
-  const std::vector<GriddingTask> combined_tasks = factory.CreatePredictTasks(
+  const std::vector<GriddingJob> combined_jobs = factory.CreatePredictJobs(
       group, image_weight_cache, kCombineFacets,
       std::vector<std::vector<aocommon::Image>>{model_images}, std::move(average_beams), 0);
 
-  BOOST_REQUIRE(combined_tasks.size() == 1);
-  CheckPredictTask(combined_tasks[0], group);
+  BOOST_REQUIRE(combined_jobs.size() == 1);
+  CheckPredictJob(combined_jobs[0], group);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

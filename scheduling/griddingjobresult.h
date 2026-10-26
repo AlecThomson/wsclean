@@ -1,5 +1,5 @@
-#ifndef SCHEDULING_GRIDDING_RESULT_H_
-#define SCHEDULING_GRIDDING_RESULT_H_
+#ifndef SCHEDULING_GRIDDING_JOB_RESULT_H_
+#define SCHEDULING_GRIDDING_JOB_RESULT_H_
 
 #include <string>
 
@@ -16,15 +16,15 @@ namespace wsclean {
 
 class AverageBeam;
 
-struct GriddingResult {
-  GriddingResult() {}
-  GriddingResult(const GriddingResult& source) = delete;
-  GriddingResult(GriddingResult&& source) noexcept;
-  ~GriddingResult();
-  GriddingResult& operator=(const GriddingResult& rhs) = delete;
-  GriddingResult& operator=(GriddingResult&& rhs) noexcept;
+struct GriddingJobResult {
+  GriddingJobResult() {}
+  GriddingJobResult(const GriddingJobResult& source) = delete;
+  GriddingJobResult(GriddingJobResult&& source) noexcept;
+  ~GriddingJobResult();
+  GriddingJobResult& operator=(const GriddingJobResult& rhs) = delete;
+  GriddingJobResult& operator=(GriddingJobResult&& rhs) noexcept;
 
-  // The unique_id of the GriddingTask that produced the result.
+  // The unique_id of the GriddingJob that produced the result.
   uint32_t unique_id = 0;
   // These values are equal for all facets.
   double startTime = 0.0;
@@ -55,7 +55,7 @@ struct GriddingResult {
   bool overrides_beam_info = false;
 
   // Only used to merge the results of multiple RunDirect() calls for
-  // different facets of the same task; not serialized.
+  // different facets of the same job; not serialized.
   bool has_channel_info = false;
 
   void Serialize(aocommon::SerialOStream& stream) const;

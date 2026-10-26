@@ -117,7 +117,7 @@ size_t WSMSGridder::GetSuggestedWGridSize() const {
                       "Not all cores can be used efficiently.\n";
     }
   }
-  if (IsFirstTask())
+  if (IsFirstJob())
     Logger::Info << "Suggested number of w-layers: " << ceil(suggestedGridSize) << '\n';
   return suggestedGridSize;
 }
@@ -214,7 +214,7 @@ size_t WSMSGridder::GridMeasurementSet(const MsProviderCollection::MsData& ms_da
 
     for (lane_write_buffer<InversionWorkSample>& lane : buffered_lanes) lane.write_end();
 
-    if (IsFirstTask())
+    if (IsFirstJob())
       Logger::Info << "Rows that were required: " << n_total_rows_read << '/'
                    << ms_data.matching_rows << '\n';
   } catch (...) {
@@ -299,7 +299,7 @@ size_t WSMSGridder::PredictMeasurementSet(const MsProviderCollection::MsData& ms
     new_item.data_desc_id = data_desc_ids[i];
     buffered_lane.write(std::move(new_item));
   }
-  if (IsFirstTask())
+  if (IsFirstJob())
     Logger::Info << "Rows that were required: " << n_total_rows_processed << '/'
                  << ms_data.matching_rows << '\n';
 
@@ -368,12 +368,12 @@ void WSMSGridder::StartInversion() {
   //&& IsComplex());
   _gridder->PrepareWLayers(ActualWGridSize(), double(_resources.Memory()) * (6.0 / 10.0), MinW(),
                            MaxW());
-  if (IsFirstTask()) {
+  if (IsFirstJob()) {
     Logger::Info << "Will process " << (_gridder->NWLayers() / _gridder->NPasses()) << "/"
                  << _gridder->NWLayers() << " w-layers per pass.\n";
   }
 
-  if (IsFirstTask() && Logger::IsVerbose()) {
+  if (IsFirstJob() && Logger::IsVerbose()) {
     for (size_t i = 0; i != GetMsCount(); ++i) countSamplesPerLayer(GetMsData(i));
   }
 
@@ -382,7 +382,7 @@ void WSMSGridder::StartInversion() {
 
 void WSMSGridder::StartInversionPass(size_t pass_index) {
   Logger::Info << "Gridding pass " << pass_index << "... ";
-  if (IsFirstTask())
+  if (IsFirstJob())
     Logger::Info << '\n';
   else
     Logger::Info.Flush();
@@ -395,7 +395,7 @@ void WSMSGridder::FinishInversionPass(size_t pass_index) {
 }
 
 void WSMSGridder::FinishInversion() {
-  if (IsFirstTask()) {
+  if (IsFirstJob()) {
     size_t total_rows_processed = 0;
     size_t total_rows_matching = 0;
     for (size_t i = 0; i != GetMsCount(); ++i) {
@@ -414,7 +414,7 @@ void WSMSGridder::FinishInversion() {
   }
 
   _gridder->FinalizeImage(1.0 / ImageWeight());
-  if (IsFirstTask()) {
+  if (IsFirstJob()) {
     std::string log_message =
         "Gridded visibility count: " + std::to_string(GriddedVisibilityCount());
     if (Weighting().IsNatural()) {
@@ -481,7 +481,7 @@ void WSMSGridder::StartPredict(std::vector<Image>&& images) {
   _gridder->PrepareWLayers(ActualWGridSize(), double(_resources.Memory()) * (6.0 / 10.0), MinW(),
                            MaxW());
 
-  if (IsFirstTask()) {
+  if (IsFirstJob()) {
     for (size_t i = 0; i != GetMsCount(); ++i) countSamplesPerLayer(GetMsData(i));
   }
 
@@ -527,7 +527,7 @@ void WSMSGridder::StartPredict(std::vector<Image>&& images) {
 
 void WSMSGridder::StartPredictPass(size_t pass_index) {
   Logger::Info << "Fourier transforms for pass " << pass_index << "... ";
-  if (IsFirstTask())
+  if (IsFirstJob())
     Logger::Info << '\n';
   else
     Logger::Info.Flush();

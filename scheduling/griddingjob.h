@@ -1,7 +1,8 @@
-#ifndef GRIDDING_TASK_H
-#define GRIDDING_TASK_H
+#ifndef SCHEDULING_GRIDDING_JOB_H_
+#define SCHEDULING_GRIDDING_JOB_H_
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <aocommon/io/serialstreamfwd.h>
@@ -26,14 +27,17 @@ namespace wsclean {
 
 class AverageBeam;
 
-class GriddingTask {
+class GriddingJob {
  public:
-  GriddingTask() = default;
-  GriddingTask(const GriddingTask&) = delete;
-  GriddingTask(GriddingTask&& source) noexcept = default;
-  ~GriddingTask() noexcept = default;
-  GriddingTask& operator=(const GriddingTask& source) = delete;
-  GriddingTask& operator=(GriddingTask&& source) noexcept = default;
+  GriddingJob() = default;
+  GriddingJob(const GriddingJob&) = delete;
+  GriddingJob(GriddingJob&& source) noexcept = default;
+  ~GriddingJob() noexcept = default;
+  GriddingJob& operator=(const GriddingJob& source) = delete;
+  GriddingJob& operator=(GriddingJob&& source) noexcept = default;
+
+  /// Describes the kind of job in log messages.
+  std::string Description() const { return "gridding job"; }
 
   enum Operation { Invert, Predict } operation;
 
@@ -54,27 +58,27 @@ class GriddingTask {
   /// ImagingTableEntry::siCorrection.
   double spectral_index_correction = 1.0;
 
-  bool image_psf;      // Only for invert tasks.
-  bool subtractModel;  // Only for invert tasks.
+  bool image_psf;      // Only for invert jobs.
+  bool subtractModel;  // Only for invert jobs.
 
-  bool isFirstTask;
-  bool storeImagingWeights;         // Only for invert tasks.
-  bool update_beam_info = false;    // Only for invert tasks.
-  bool is_first_inversion = false;  // Only for invert tasks.
+  bool is_first_job;
+  bool storeImagingWeights;         // Only for invert jobs.
+  bool update_beam_info = false;    // Only for invert jobs.
+  bool is_first_inversion = false;  // Only for invert jobs.
 
   std::shared_ptr<ImageWeights> imageWeights;
   std::vector<MsListItem> msList;
 
   ObservationInfo observationInfo;
-  /// Number of images that the task produces: normally one, for XY two (real
+  /// Number of images that the job produces: normally one, for XY two (real
   /// and imaginary), and for YX zero, because its images are combined with
   /// those of XY.
   size_t image_count = 0;
-  /// Interval and channel index of the task in the imaging table.
+  /// Interval and channel index of the job in the imaging table.
   size_t output_interval_index = 0;
   size_t output_channel_index = 0;
-  /// Copy of the channel info as it was when the task was created. The result
-  /// of a task is returned through GriddingResult::channel_info.
+  /// Copy of the channel info as it was when the job was created. The result
+  /// of a job is returned through GriddingJobResult::channel_info.
   OutputChannelInfo output_channel_info;
 
   struct FacetData {
@@ -116,7 +120,7 @@ class GriddingTask {
   void Unserialize(aocommon::SerialIStream& stream);
 
   // Below members are used only when doing shared reads
-  std::shared_ptr<CompletionSignal> lock_excess_scheduler_tasks_;
+  std::shared_ptr<CompletionSignal> lock_excess_scheduler_jobs_;
   // Number of parallel gridders that we are allowed to launch. NB! This is not
   // necessarilly the same as the global number.
   size_t num_parallel_gridders_ = 1;

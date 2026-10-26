@@ -13,7 +13,7 @@
 #include "wscfitswriter.h"
 #include "../gridding/averagecorrection.h"
 #include "../main/settings.h"
-#include "../scheduling/griddingtask.h"
+#include "../scheduling/griddingjob.h"
 #include "../structures/outputchannelinfo.h"
 
 namespace wsclean {
@@ -49,30 +49,30 @@ struct InversionOutput {
 };
 
 /**
- * Processes and stores the images that the gridders of an inversion task
+ * Processes and stores the images that the gridders of an inversion job
  * produced: normalizes images, combines XY and YX, writes dirty images,
- * processes PSFs, and stores the images in the image cache of the task. It
+ * processes PSFs, and stores the images in the image cache of the job. It
  * also updates the channel info with the results.
  *
- * It only deals with images: it has no knowledge of gridders or of how tasks
+ * It only deals with images: it has no knowledge of gridders or of how jobs
  * are scheduled.
  */
 class InversionOutputProcessor {
  public:
   /**
-   * @param image_cache The PSF cache for PSF tasks, otherwise the residual
-   * cache, of the task's interval and channel.
+   * @param image_cache The PSF cache for PSF jobs, otherwise the residual
+   * cache, of the job's interval and channel.
    * @param start_time Start time of the gridded data, for the fits headers.
    */
-  InversionOutputProcessor(const Settings& settings, const GriddingTask& task,
+  InversionOutputProcessor(const Settings& settings, const GriddingJob& job,
                            CachedImageSet& image_cache, double start_time)
-      : settings_(settings), task_(task), image_cache_(image_cache), start_time_(start_time) {}
+      : settings_(settings), job_(job), image_cache_(image_cache), start_time_(start_time) {}
 
   /**
-   * @param channel_info Is updated with the results. It is the task's copy of
+   * @param channel_info Is updated with the results. It is the job's copy of
    * the channel info; the caller merges it into the result.
    * @return True when channel_info holds the beam fitting result (or beam
-   * estimate) after processing. See GriddingResult::overrides_beam_info.
+   * estimate) after processing. See GriddingJobResult::overrides_beam_info.
    */
   bool Process(InversionOutput& output, OutputChannelInfo& channel_info);
 
@@ -90,12 +90,12 @@ class InversionOutputProcessor {
 
   WSCFitsWriter CreateWriter(const OutputChannelInfo& channel_info,
                              aocommon::PolarizationEnum polarization, bool is_imaginary) const {
-    return CreateTaskFitsWriter(task_, settings_, channel_info, polarization, is_imaginary, false,
-                                start_time_);
+    return CreateJobFitsWriter(job_, settings_, channel_info, polarization, is_imaginary, false,
+                               start_time_);
   }
 
   const Settings& settings_;
-  const GriddingTask& task_;
+  const GriddingJob& job_;
   CachedImageSet& image_cache_;
   double start_time_;
 };

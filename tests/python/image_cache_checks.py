@@ -108,11 +108,11 @@ class TestImageCaches:
         """
         Direction dependent PSFs are processed on the gridding node. Their
         results are merged into the channel info, whether all directions are
-        gridded in one task or in separate, possibly concurrent, tasks.
-        The result must be equal to a serial run with separate tasks.
+        gridded in one job or in separate, possibly concurrent, jobs.
+        The result must be equal to a serial run with separate jobs.
         """
         options = {
-            "compound": "-compound-tasks -parallel-gridding 2",
+            "compound": "-compound-jobs -parallel-gridding 2",
             "parallel": "-parallel-gridding 4",
         }
         common = f"{DIMS} {CLEAN} -dd-psf-grid 2 2 -channels-out 2"
@@ -135,11 +135,11 @@ class TestImageCaches:
     @pytest.mark.parametrize("dd_psfs", [False, True])
     def test_facet_corrections_with_concurrent_facets(self, dd_psfs):
         """
-        With compound tasks and parallel gridding, the facets of one task
+        With compound jobs and parallel gridding, the facets of one job
         are gridded concurrently and share one result. Each facet has its
         own correction from the facet solutions; the corrections of all
         facets must end up in the channel info. The result must be equal to
-        a serial run, where each facet is a separate task.
+        a serial run, where each facet is a separate job.
         """
         common = (
             f"-apply-facet-solutions {tcf.MOCK_SOLTAB_2POL} ampl000,phase000 "
@@ -162,7 +162,7 @@ class TestImageCaches:
         run(f"{tcf.WSCLEAN} -name {reference} {common}")
         run(
             f"{tcf.WSCLEAN} -name {name} {common} "
-            "-compound-tasks -parallel-gridding 4"
+            "-compound-jobs -parallel-gridding 4"
         )
         for image in images:
             assert_images_equal(

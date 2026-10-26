@@ -56,20 +56,20 @@ struct ProcessorFixture {
     settings.manualBeamMinorSize = kManualBeam;
     settings.manualBeamPA = 0.0;
 
-    task.operation = GriddingTask::Invert;
-    task.polarization = Polarization::StokesI;
-    task.image_psf = false;
-    task.update_beam_info = false;
-    task.is_first_inversion = false;
-    task.image_count = 1;
-    task.spectral_index_correction = 1.0;
-    task.band_start_frequency = 140.0e6;
-    task.band_end_frequency = 150.0e6;
-    task.output_interval_index = 0;
-    task.output_channel_index = 0;
-    task.major_iteration = 0;
-    task.user_l_shift = 0.0;
-    task.user_m_shift = 0.0;
+    job.operation = GriddingJob::Invert;
+    job.polarization = Polarization::StokesI;
+    job.image_psf = false;
+    job.update_beam_info = false;
+    job.is_first_inversion = false;
+    job.image_count = 1;
+    job.spectral_index_correction = 1.0;
+    job.band_start_frequency = 140.0e6;
+    job.band_end_frequency = 150.0e6;
+    job.output_interval_index = 0;
+    job.output_channel_index = 0;
+    job.major_iteration = 0;
+    job.user_l_shift = 0.0;
+    job.user_m_shift = 0.0;
   }
 
   ~ProcessorFixture() {
@@ -83,12 +83,12 @@ struct ProcessorFixture {
     aocommon::FitsWriter writer;
     writer.SetImageDimensions(kImageSize, kImageSize, kPixelScale, kPixelScale);
     const ImageCacheRegistry::Kind kind =
-        task.image_psf ? ImageCacheRegistry::Kind::kPsf : ImageCacheRegistry::Kind::kResidual;
+        job.image_psf ? ImageCacheRegistry::Kind::kPsf : ImageCacheRegistry::Kind::kResidual;
     InitializeImageCache(WSCFitsWriter(writer), settings, kind, has_facets, cache);
   }
 
   bool Process(InversionOutput& output) {
-    InversionOutputProcessor processor(settings, task, cache, 0.0);
+    InversionOutputProcessor processor(settings, job, cache, 0.0);
     return processor.Process(output, channel_info);
   }
 
@@ -121,14 +121,14 @@ struct ProcessorFixture {
 
   Image Load(PolarizationEnum polarization, bool is_imaginary = false) const {
     Image image(kImageSize, kImageSize);
-    cache.Load(image.Data(), polarization, task.output_channel_index, is_imaginary);
+    cache.Load(image.Data(), polarization, job.output_channel_index, is_imaginary);
     return image;
   }
 
   boost::filesystem::path original;
   boost::filesystem::path directory;
   Settings settings;
-  GriddingTask task;
+  GriddingJob job;
   OutputChannelInfo channel_info;
   CachedImageSet cache;
 };
@@ -166,13 +166,13 @@ BOOST_FIXTURE_TEST_CASE(xy_and_yx_are_combined, ProcessorFixture) {
   settings.polarizations = {Polarization::XY, Polarization::YX};
   InitializeCache(false);
 
-  task.polarization = Polarization::XY;
+  job.polarization = Polarization::XY;
   InversionOutput xy;
   xy.facets.push_back(
       MakeFacetOutput({Image(kImageSize, kImageSize, 4.0f), Image(kImageSize, kImageSize, 6.0f)}));
   Process(xy);
 
-  task.polarization = Polarization::YX;
+  job.polarization = Polarization::YX;
   InversionOutput yx;
   yx.facets.push_back(
       MakeFacetOutput({Image(kImageSize, kImageSize, 2.0f), Image(kImageSize, kImageSize, 2.0f)}));
@@ -187,7 +187,7 @@ BOOST_FIXTURE_TEST_CASE(xy_and_yx_are_combined, ProcessorFixture) {
 }
 
 BOOST_FIXTURE_TEST_CASE(dd_psfs, ProcessorFixture) {
-  task.image_psf = true;
+  job.image_psf = true;
   InitializeCache(true);
   const std::shared_ptr<Facet> outer = MakeFacet(0.1, 0.2);
   const std::shared_ptr<Facet> central = MakeFacet(-0.1, 0.1);

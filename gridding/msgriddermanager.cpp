@@ -39,12 +39,12 @@ namespace wsclean {
 
 namespace {
 
-// The polarization of the writer of an image cache that a task creates. A task that grids all
+// The polarization of the writer of an image cache that a job creates. A job that grids all
 // polarizations at once (IDG) has polarization FullStokes, which can not be written to a FITS file.
-aocommon::PolarizationEnum CacheWriterPolarization(const GriddingTask& task,
+aocommon::PolarizationEnum CacheWriterPolarization(const GriddingJob& job,
                                                    const Settings& settings) {
-  return task.polarization == aocommon::Polarization::FullStokes ? *settings.polarizations.begin()
-                                                                 : task.polarization;
+  return job.polarization == aocommon::Polarization::FullStokes ? *settings.polarizations.begin()
+                                                                : job.polarization;
 }
 
 // Prevent false sharing between threads by isolating mutexes and atomics on their own cache lines.
@@ -413,39 +413,39 @@ MSGridderManagerScheduler::~MSGridderManagerScheduler() {
   }
 }
 
-void MSGridderManager::InitializeMS(GriddingTask& task) {
-  for (const MsListItem& item : task.msList) {
+void MSGridderManager::InitializeMS(GriddingJob& job) {
+  for (const MsListItem& item : job.msList) {
     ms_provider_collection_.Add(item.ms_description->GetProvider(),
                                 item.ms_description->Selection(), item.ms_index);
   }
   ms_provider_collection_.InitializeMS();
 }
 
-void MSGridderManager::InitializeGridders(GriddingTask& task,
+void MSGridderManager::InitializeGridders(GriddingJob& job,
                                           const std::vector<size_t>& facet_indices,
                                           const Resources& resources,
-                                          std::vector<GriddingResult::FacetData>& facet_results,
-                                          GriddingTaskManager* writer_lock_manager) {
+                                          std::vector<GriddingJobResult::FacetData>& facet_results,
+                                          JobScheduler* writer_lock_manager) {
   available_memory_ = resources.Memory();
   available_cores_ = resources.NCpus();
-  Resources per_gridder_resources = resources.GetPart(task.num_parallel_gridders_);
+  Resources per_gridder_resources = resources.GetPart(job.num_parallel_gridders_);
   available_cores_per_gridder_ = per_gridder_resources.NCpus();
-  const bool is_first_polarization = task.polarization == *settings_.polarizations.begin();
+  const bool is_first_polarization = job.polarization == *settings_.polarizations.begin();
   for (size_t facet_index : facet_indices) {
-    assert(facet_index < task.facets.size());
+    assert(facet_index < job.facets.size());
 
-    // Create a new gridder for each facet / sub-task, since gridders do not
+    // Create a new gridder for each facet / sub-job, since gridders do not
     // support reusing them for multiple tasks.
     std::unique_ptr<MsGridder> gridder = ConstructGridder(per_gridder_resources);
-    GriddingTask::FacetData* facet_task = &task.facets[facet_index];
-    GriddingResult::FacetData* facet_result = &facet_results[facet_index];
+    GriddingJob::FacetData* facet_task = &job.facets[facet_index];
+    GriddingJobResult::FacetData* facet_result = &facet_results[facet_index];
 
     if (solution_data_.HasData()) {
       gridder->GetVisibilityModifier().SetH5Parm(
           solution_data_.GetH5Parms(), solution_data_.GetFirstSolutions(),
           solution_data_.GetSecondSolutions(), solution_data_.GetGainTypes());
     }
-    InitializeGridderForTask(*gridder, task, writer_lock_manager);
+    InitializeGridderForJob(*gridder, job, writer_lock_manager);
 
     const bool has_input_average_beam(facet_task->averageBeam);
     if (has_input_average_beam) {
@@ -1335,8 +1335,8 @@ void MSGridderManager::BatchPredict(std::function<void()> signal_last_predict_wo
   ExecuteForAllGridders([](MsGridder* gridder) { gridder->FinishPredict(); });
 }
 
-void MSGridderManager::ProcessResults(GriddingTask& task, std::mutex& result_mutex,
-                                      GriddingResult& result, bool store_common_info) {
+void MSGridderManager::ProcessResults(GriddingJob& job, std::mutex& result_mutex,
+                                      GriddingJobResult& result, bool store_common_info) {
   for (auto& [gridder, facet_task, facet_result] : facet_tasks_) {
     facet_result->cache = gridder->AcquireMetaDataCache();
     // The gridder resets these in each gridding invocation, so they only
@@ -1358,26 +1358,26 @@ void MSGridderManager::ProcessResults(GriddingTask& task, std::mutex& result_mut
     result.startTime = ms_provider_collection_.StartTime();
   }
 
-  if (task.operation != GriddingTask::Invert) return;
+  if (job.operation != GriddingJob::Invert) return;
 
   const ImageCacheRegistry::Kind kind =
-      task.image_psf ? ImageCacheRegistry::Kind::kPsf : ImageCacheRegistry::Kind::kResidual;
-  // The images of a task are stored per facet IFF the task has facets.
-  const bool has_facets = task.facets.front().facet != nullptr;
+      job.image_psf ? ImageCacheRegistry::Kind::kPsf : ImageCacheRegistry::Kind::kResidual;
+  // The images of a job are stored per facet IFF the job has facets.
+  const bool has_facets = job.facets.front().facet != nullptr;
   CachedImageSet& image_cache = *image_cache_registry_.GetOrCreate(
-      kind, task.output_interval_index, settings_, has_facets, [&]() {
-        return CreateTaskFitsWriter(task, settings_, task.output_channel_info,
-                                    CacheWriterPolarization(task, settings_), false, false,
-                                    ms_provider_collection_.StartTime());
+      kind, job.output_interval_index, settings_, has_facets, [&]() {
+        return CreateJobFitsWriter(job, settings_, job.output_channel_info,
+                                   CacheWriterPolarization(job, settings_), false, false,
+                                   ms_provider_collection_.StartTime());
       });
 
   InversionOutput output = CollectInversionOutput();
 
   // Work on a local copy: RunDirect() may be called concurrently for different
-  // facets of the same task, which all share 'result'. The copy is merged into
+  // facets of the same job, which all share 'result'. The copy is merged into
   // the result below.
-  OutputChannelInfo channel_info = task.output_channel_info;
-  InversionOutputProcessor processor(settings_, task, image_cache,
+  OutputChannelInfo channel_info = job.output_channel_info;
+  InversionOutputProcessor processor(settings_, job, image_cache,
                                      ms_provider_collection_.StartTime());
   const bool overrides_beam_info = processor.Process(output, channel_info);
 
@@ -1456,32 +1456,32 @@ std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& r
   return {};
 }
 
-void MSGridderManager::InitializeGridderForTask(MsGridder& gridder, const GriddingTask& task,
-                                                GriddingTaskManager* writer_lock_manager) {
+void MSGridderManager::InitializeGridderForJob(MsGridder& gridder, const GriddingJob& job,
+                                               JobScheduler* writer_lock_manager) {
   gridder.SetGridMode(settings_.gridMode);
 
-  gridder.SetFacetGroupIndex(task.facetGroupIndex);
+  gridder.SetFacetGroupIndex(job.facetGroupIndex);
   gridder.SetImagePadding(settings_.imagePadding);
-  gridder.SetPhaseCentreDec(task.observationInfo.phaseCentreDec);
-  gridder.SetPhaseCentreRA(task.observationInfo.phaseCentreRA);
+  gridder.SetPhaseCentreDec(job.observationInfo.phaseCentreDec);
+  gridder.SetPhaseCentreRA(job.observationInfo.phaseCentreRA);
 
   if (settings_.hasShift) {
     double main_image_dl = 0.0;
     double main_image_dm = 0.0;
     aocommon::ImageCoordinates::RaDecToLM(
-        settings_.shiftRA, settings_.shiftDec, task.observationInfo.phaseCentreRA,
-        task.observationInfo.phaseCentreDec, main_image_dl, main_image_dm);
+        settings_.shiftRA, settings_.shiftDec, job.observationInfo.phaseCentreRA,
+        job.observationInfo.phaseCentreDec, main_image_dl, main_image_dm);
     gridder.SetMainImageDL(main_image_dl);
     gridder.SetMainImageDM(main_image_dm);
   }
 
-  gridder.SetPolarization(task.polarization);
-  gridder.SetIsComplex(task.polarization == aocommon::Polarization::XY ||
-                       task.polarization == aocommon::Polarization::YX);
-  gridder.SetIsFirstTask(task.isFirstTask);
-  gridder.SetImageWeights(task.imageWeights.get());
-  if (task.operation == GriddingTask::Invert) {
-    if (task.image_psf) {
+  gridder.SetPolarization(job.polarization);
+  gridder.SetIsComplex(job.polarization == aocommon::Polarization::XY ||
+                       job.polarization == aocommon::Polarization::YX);
+  gridder.SetIsFirstJob(job.is_first_job);
+  gridder.SetImageWeights(job.imageWeights.get());
+  if (job.operation == GriddingJob::Invert) {
+    if (job.image_psf) {
       if (settings_.ddPsfGridWidth > 1 || settings_.ddPsfGridHeight > 1) {
         gridder.SetPsfMode(PsfMode::kDirectionDependent);
       } else {
@@ -1490,15 +1490,15 @@ void MSGridderManager::InitializeGridderForTask(MsGridder& gridder, const Griddi
     } else {
       gridder.SetPsfMode(PsfMode::kNone);
     }
-    gridder.SetDoSubtractModel(task.subtractModel);
-    gridder.SetStoreImagingWeights(task.storeImagingWeights);
+    gridder.SetDoSubtractModel(job.subtractModel);
+    gridder.SetStoreImagingWeights(job.storeImagingWeights);
   } else {
     gridder.SetWriterLockManager(writer_lock_manager);
   }
 }
 
 void MSGridderManager::InitializeGridderForFacet(bool is_first_polarization, MsGridder& gridder,
-                                                 GriddingTask::FacetData& facet_task) {
+                                                 GriddingJob::FacetData& facet_task) {
   const schaapcommon::facets::Facet* facet = facet_task.facet.get();
   gridder.SetAddAssignModel(facet, is_first_polarization);
   gridder.SetIsFacet(facet);

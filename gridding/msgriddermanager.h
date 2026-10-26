@@ -16,14 +16,14 @@
 #include "../io/imagecaches.h"
 #include "../io/inversionoutputprocessor.h"
 #include "../main/settings.h"
-#include "../scheduling/griddingresult.h"
-#include "../scheduling/griddingtask.h"
+#include "../scheduling/griddingjob.h"
+#include "../scheduling/griddingjobresult.h"
 #include "../structures/resources.h"
 #include "../system/completionsignal.h"
 
 namespace wsclean {
 
-class GriddingTaskManager;
+class JobScheduler;
 
 /**
  * Pointers to data buffers that are required by @ref
@@ -140,10 +140,10 @@ class MSGridderManagerScheduler {
 };
 
 /**
- * The MSGridderManager is a middle layer between GriddingTaskManager and
+ * The MSGridderManager is a middle layer between JobScheduler and
  * MsGridder derived classes.
  *
- * GriddingTaskManager is solely responsible for scheduling. MsGridder
+ * JobScheduler is solely responsible for scheduling. MsGridder
  * derived classes are responsible for gridding (inversion/predict)
  *
  * MSGridderManager is responsible for:
@@ -156,7 +156,7 @@ class MSGridderManagerScheduler {
  *   3. Initialising gridder classes
  *   4. Starting gridder classes
  *   5. Performing final processing of the results before passing them back
- *      through the task manager
+ *      through the job scheduler
  */
 class MSGridderManager {
  public:
@@ -178,18 +178,18 @@ class MSGridderManager {
   MSGridderManager& operator=(const MSGridderManager&) = delete;
   MSGridderManager& operator=(MSGridderManager&&) = delete;
 
-  void InitializeMS(GriddingTask& task);
+  void InitializeMS(GriddingJob& job);
 
-  void InitializeGridders(GriddingTask& task, const std::vector<size_t>& facet_indices,
+  void InitializeGridders(GriddingJob& job, const std::vector<size_t>& facet_indices,
                           const Resources& resources,
-                          std::vector<GriddingResult::FacetData>& facet_results,
-                          GriddingTaskManager* writer_lock_manager);
+                          std::vector<GriddingJobResult::FacetData>& facet_results,
+                          JobScheduler* writer_lock_manager);
 
   void Invert();
   void BatchInvert(std::function<void()> signal_last_gridding_work_has_started);
   void Predict();
   void BatchPredict(std::function<void()> signal_last_predict_work_has_started);
-  void ProcessResults(GriddingTask& task, std::mutex& result_mutex, GriddingResult& result,
+  void ProcessResults(GriddingJob& job, std::mutex& result_mutex, GriddingJobResult& result,
                       bool store_common_info);
 
  private:
@@ -415,8 +415,8 @@ class MSGridderManager {
   std::unique_ptr<MsGridder> ConstructGridder(const Resources& resources);
   struct GriddingFacetTask {
     std::unique_ptr<MsGridder> facet_gridder;
-    GriddingTask::FacetData* facet_task;
-    GriddingResult::FacetData* facet_result;
+    GriddingJob::FacetData* facet_task;
+    GriddingJobResult::FacetData* facet_result;
   };
   std::vector<GriddingFacetTask> facet_tasks_;
 
@@ -430,12 +430,12 @@ class MSGridderManager {
   }
 
   /** Initializes 'gridder' with values that are equal for all facets. */
-  void InitializeGridderForTask(MsGridder& gridder, const GriddingTask& task,
-                                GriddingTaskManager* writer_lock_manager);
+  void InitializeGridderForJob(MsGridder& gridder, const GriddingJob& job,
+                               JobScheduler* writer_lock_manager);
 
   /** Initializes 'gridder' with facet-specific values. */
   void InitializeGridderForFacet(bool is_first_polarization, MsGridder& gridder,
-                                 GriddingTask::FacetData& facet_task);
+                                 GriddingJob::FacetData& facet_task);
 
   const Settings& settings_;
   const H5SolutionData& solution_data_;

@@ -24,7 +24,7 @@ MsGridder::MsGridder(const Settings& settings, MsProviderCollection& ms_provider
 
 void MsGridder::CalculateOverallMetaData() {
   theoretical_beam_size_ = 1.0 / MaxBaseline();
-  if (IsFirstTask()) {
+  if (IsFirstJob()) {
     Logger::Info << "Theoretic beam = " +
                         aocommon::units::Angle::ToNiceString(theoretical_beam_size_) + "\n";
   }
@@ -45,7 +45,7 @@ void MsGridder::CalculateOverallMetaData() {
     if (optWidth < actual_inversion_width_ || optHeight < actual_inversion_height_) {
       const size_t newWidth = std::max(std::min(optWidth, actual_inversion_width_), size_t(32));
       const size_t newHeight = std::max(std::min(optHeight, actual_inversion_height_), size_t(32));
-      if (IsFirstTask()) {
+      if (IsFirstJob()) {
         Logger::Info << "Minimal inversion size: " + std::to_string(minWidth) + " x " +
                             std::to_string(minHeight) +
                             ", using optimal: " + std::to_string(newWidth) + " x " +
@@ -58,7 +58,7 @@ void MsGridder::CalculateOverallMetaData() {
       actual_inversion_width_ = newWidth;
       actual_inversion_height_ = newHeight;
     } else {
-      if (IsFirstTask()) {
+      if (IsFirstJob()) {
         Logger::Info << "Small inversion enabled, but inversion resolution already "
                         "smaller than beam size: not using optimization.\n";
       }
@@ -67,7 +67,7 @@ void MsGridder::CalculateOverallMetaData() {
 
   // Always call GetSuggestedWGridSize in the first iteration, since it then
   // logs the suggested wgrid size.
-  const size_t suggestedGridSize = (IsFirstTask() || !hasWGridSize()) ? GetSuggestedWGridSize() : 0;
+  const size_t suggestedGridSize = (IsFirstJob() || !hasWGridSize()) ? GetSuggestedWGridSize() : 0;
   actual_w_grid_size_ = hasWGridSize() ? w_grid_size_ : suggestedGridSize;
 
   // Allow derived gridders a chance to compute their own additional metadata.
