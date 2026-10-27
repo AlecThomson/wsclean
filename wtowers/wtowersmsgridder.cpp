@@ -320,8 +320,9 @@ void WTowersMsGridder::FinishInversion() {
   }
 
   if (TrimWidth() != ImageWidth() || TrimHeight() != ImageHeight()) {
-    Logger::Debug << "Trimming " << ImageWidth() << " x " << ImageHeight() << " -> " << TrimWidth()
-                  << " x " << TrimHeight() << '\n';
+    Logger::Debug << "Trimming " + std::to_string(ImageWidth()) + " x " +
+                         std::to_string(ImageHeight()) + " -> " + std::to_string(TrimWidth()) +
+                         " x " + std::to_string(TrimHeight()) + "\n";
 
     image_ = image_.Trim(TrimWidth(), TrimHeight());
   }

@@ -3,6 +3,7 @@
 #include <functional>
 #include <mutex>
 #include <new>
+#include <string>
 #include <vector>
 
 #include <aocommon/logger.h>
@@ -890,7 +891,7 @@ void MSGridderManager::ReadChunksForInvert(aocommon::Lane<InversionChunkData>& t
   const aocommon::BandData& band = *bands.begin();
 
   // Processing more data per call minimizes total FFTs; aim for maximum memory utilization.
-  Logger::Info << "Max " << n_max_rows_in_memory << " rows fit in memory.\n";
+  Logger::Info << "Max " + std::to_string(n_max_rows_in_memory) + " rows fit in memory.\n";
   // Enable pipelining by overlapping I/O and processing across multiple chunks.
   // The first chunk is smaller to reduce initial latency; currently using an
   // educated heuristic of 1.5, to be refined based on future benchmarks.
@@ -1197,7 +1198,7 @@ void MSGridderManager::ReadChunksForPredict(
     const std::vector<MsGridder*>& gridders, const aocommon::BandData band,
     size_t n_vis_polarizations, const bool* selected_buffer, size_t& n_total_chunks) {
   // Processing more data per call minimizes total FFTs; aim for maximum memory utilization.
-  Logger::Info << "Max " << n_max_rows_in_memory << " rows fit in memory.\n";
+  Logger::Info << "Max " + std::to_string(n_max_rows_in_memory) + " rows fit in memory.\n";
   // Enable pipelining by overlapping I/O and processing across multiple chunks.
   // The first chunk is smaller to reduce initial latency; currently using an
   // educated heuristic of 1.5, to be refined based on future benchmarks.

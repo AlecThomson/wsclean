@@ -1,5 +1,6 @@
 #include "msprovidercollection.h"
 
+#include <string>
 #include <vector>
 
 #include <aocommon/logger.h>
@@ -8,6 +9,8 @@
 
 #include "msgridder.h"
 #include "msgriddermanager.h"
+
+#include "../system/compat.h"
 
 using aocommon::Logger;
 
@@ -160,8 +163,8 @@ void MsProviderCollection::CalculateMsLimits(MsData& ms_data, double pixel_size_
                                              double pixel_size_y, size_t image_width,
                                              size_t image_height,
                                              const ImageWeights* image_weights) {
-  Logger::Info << "Determining min and max w & theoretical beam size... ";
-  Logger::Info.Flush();
+  const std::string description = ms_data.ms_provider->PartDescription();
+  Logger::Info << "Determining the w range of " + description + "...\n";
   ms_data.max_w = 0.0;
   ms_data.max_w_with_flags = 0.0;
   ms_data.min_w = 1e100;
@@ -219,8 +222,9 @@ void MsProviderCollection::CalculateMsLimits(MsData& ms_data, double pixel_size_
     ms_data.max_w = 0.0;
   }
 
-  Logger::Info << "DONE (w=[" << ms_data.min_w << ":" << ms_data.max_w
-               << "] lambdas, maxuvw=" << ms_data.max_baseline_uvw << " lambda)\n";
+  Logger::Info << "Done determining the w range of " + description + ": [" +
+                      ToString(ms_data.min_w) + ":" + ToString(ms_data.max_w) +
+                      "] lambdas, maximum uvw: " + ToString(ms_data.max_baseline_uvw) + " lambda\n";
   if (ms_data.max_w_with_flags != ms_data.max_w) {
     Logger::Debug << "Discarded data has higher w value of " << ms_data.max_w_with_flags
                   << " lambda.\n";

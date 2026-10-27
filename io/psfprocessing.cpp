@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 #include <aocommon/logger.h>
 
@@ -9,6 +10,8 @@
 #include <schaapcommon/math/resampler.h>
 
 #include "imagefilename.h"
+
+#include "../system/compat.h"
 #include "../math/imageoperations.h"
 
 namespace wsclean {
@@ -70,7 +73,7 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
     normalize_factor = 0.0;
 
   image *= normalize_factor * psf.spectral_index_correction;
-  aocommon::Logger::Debug << "Normalized PSF by factor of " << normalize_factor << ".\n";
+  aocommon::Logger::Debug << "Normalized PSF by factor of " + ToString(normalize_factor) + ".\n";
 
   image.RemoveNans();
   const double min_pixel_scale = std::min(local_settings.pixelScaleX, local_settings.pixelScaleY);
@@ -97,7 +100,13 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
     channel_info.centralPsfIndex = psf.facet_index;
   }
 
-  aocommon::Logger::Info << "Writing psf image... ";
+  const std::string name =
+      (psf.is_dd_psf
+           ? ImageFilename::GetPSFPrefix(local_settings, psf.channel_index, psf.interval_index,
+                                         psf.facet_index)
+           : ImageFilename::GetPSFPrefix(local_settings, psf.channel_index, psf.interval_index)) +
+      "-psf.fits";
+  aocommon::Logger::Info << "Writing PSF image " + name + "...\n";
   if (settings.isUVImageSaved) {
     // Use the beam fit of this PSF, not that of the central PSF, so that the
     // headers of a direction-dependent PSF's uv files describe that PSF.
@@ -105,20 +114,12 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
     SaveUvImage(image, local_channel_info.normalizationFactor, "uvpsf", uv_writer);
   }
 
-  aocommon::Logger::Info.Flush();
   WSCFitsWriter fits_writer = create_writer(local_channel_info);
   if (psf.is_dd_psf) {
-    const std::string name(ImageFilename::GetPSFPrefix(local_settings, psf.channel_index,
-                                                       psf.interval_index, psf.facet_index) +
-                           "-psf.fits");
     fits_writer.WriteFullNameImage(name, image, *psf.facet);
   } else {
-    const std::string name(
-        ImageFilename::GetPSFPrefix(local_settings, psf.channel_index, psf.interval_index) +
-        "-psf.fits");
     fits_writer.WriteFullNameImage(name, image);
   }
-  aocommon::Logger::Info << "DONE\n";
   return is_central;
 }
 

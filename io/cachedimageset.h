@@ -89,7 +89,7 @@ class CachedImageSet {
       return;
     }
     const std::string filename = name(polarization, freqIndex, isImaginary);
-    aocommon::Logger::Debug << "Loading " << filename << '\n';
+    aocommon::Logger::Debug << "Loading " + filename + "\n";
     {
       std::lock_guard<std::mutex> fits_lock(io::FitsIOMutex());
       aocommon::FitsReader reader(filename);
@@ -106,7 +106,7 @@ class CachedImageSet {
     } else {
       // No need to check width and height here, because we do not cache
       const std::string filename = FacetFilename(polarization, freqIndex, facetIndex, isImaginary);
-      aocommon::Logger::Debug << "Loading " << filename << '\n';
+      aocommon::Logger::Debug << "Loading " + filename + "\n";
       std::lock_guard<std::mutex> fits_lock(io::FitsIOMutex());
       aocommon::FitsReader reader(filename);
       reader.Read(image);
@@ -145,7 +145,7 @@ class CachedImageSet {
       std::copy(image, image + width * height, _image.Data());
     } else {
       const std::string filename = name(polarization, freqIndex, isImaginary);
-      aocommon::Logger::Debug << "Storing " << filename << '\n';
+      aocommon::Logger::Debug << "Storing " + filename + "\n";
       {
         std::lock_guard<std::mutex> fits_lock(io::FitsIOMutex());
         writer.Writer().Write(filename, image);
@@ -176,7 +176,7 @@ class CachedImageSet {
       std::copy(image.Data(), image.Data() + width * height, _image.Data());
     } else {
       const std::string filename = name(polarization, freqIndex, isImaginary);
-      aocommon::Logger::Debug << "Storing " << filename << '\n';
+      aocommon::Logger::Debug << "Storing " + filename + "\n";
       writer.WriteFullNameImage(filename, image);
       AddStoredName(filename);
     }
@@ -203,7 +203,7 @@ class CachedImageSet {
       Store(image, writer, polarization, freqIndex, isImaginary);
     } else {
       const std::string filename = FacetFilename(polarization, freqIndex, facetIndex, isImaginary);
-      aocommon::Logger::Debug << "Storing " << filename << '\n';
+      aocommon::Logger::Debug << "Storing " + filename + "\n";
       writer.WriteFullNameImage(filename, image, *facet);
       AddStoredName(filename);
     }
@@ -225,7 +225,7 @@ class CachedImageSet {
                   aocommon::PolarizationEnum polarization, size_t freqIndex, size_t facetIndex,
                   bool isImaginary) {
     const std::string filename = FacetFilename(polarization, freqIndex, facetIndex, isImaginary);
-    aocommon::Logger::Debug << "Storing " << filename << '\n';
+    aocommon::Logger::Debug << "Storing " + filename + "\n";
     writer.WriteFullNameImage(filename, facetimage);
     AddStoredName(filename);
   }

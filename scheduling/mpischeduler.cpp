@@ -147,10 +147,12 @@ void MPIScheduler::SendToNode(size_t node, std::shared_ptr<GriddingJob> wrapped_
   const std::string description = job.Description();
 
   if (node == 0) {
-    Logger::Info << "Running " << description << " " << job.unique_id << " at main node.\n";
+    Logger::Info << "Running " + description + " " + std::to_string(job.unique_id) +
+                        " at main node.\n";
 
     local_scheduler_.Run(std::move(job), [this, description](GriddingJobResult& result) {
-      Logger::Info << "Main node has finished " << description << " " << result.unique_id << ".\n";
+      Logger::Info << "Main node has finished " + description + " " +
+                          std::to_string(result.unique_id) + ".\n";
       StoreResult(std::move(result), 0);
     });
   } else {
@@ -164,8 +166,9 @@ void MPIScheduler::SendToNode(size_t node, std::shared_ptr<GriddingJob> wrapped_
     message.Serialize(message_stream);
     assert(message_stream.size() == JobMessage::kSerializedSize);
 
-    Logger::Info << "Sending " << description << " " << job.unique_id << " to node " << node
-                 << " (size: " << payload_stream.size() << ").\n";
+    Logger::Info << "Sending " + description + " " + std::to_string(job.unique_id) + " to node " +
+                        std::to_string(node) + " (size: " + std::to_string(payload_stream.size()) +
+                        ").\n";
     MPI_Send(message_stream.data(), message_stream.size(), MPI_BYTE, node, 0, MPI_COMM_WORLD);
     MPI_Send_Big(payload_stream.data(), payload_stream.size(), node, 0, MPI_COMM_WORLD,
                  GetSettings().maxMpiMessageSize);

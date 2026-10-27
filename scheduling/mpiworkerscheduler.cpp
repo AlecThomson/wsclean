@@ -27,11 +27,11 @@ MpiWorkerScheduler::MpiWorkerScheduler(const Settings& settings)
 void MpiWorkerScheduler::Run(
     GriddingJob&& job, [[maybe_unused]] std::function<void(GriddingJobResult&)> ignored_callback) {
   const std::string description = job.Description();
-  aocommon::Logger::Info << "Worker node " << rank_ << " is starting " << description << " "
-                         << job.unique_id << ".\n";
+  aocommon::Logger::Info << "Worker node " + std::to_string(rank_) + " is starting " + description +
+                                " " + std::to_string(job.unique_id) + ".\n";
   local_scheduler_.Run(std::move(job), [this, description](GriddingJobResult& result) {
-    aocommon::Logger::Info << "Worker node " << rank_ << " has finished " << description << " "
-                           << result.unique_id << ".\n";
+    aocommon::Logger::Info << "Worker node " + std::to_string(rank_) + " has finished " +
+                                  description + " " + std::to_string(result.unique_id) + ".\n";
 
     aocommon::SerialOStream resStream;
     resStream.UInt64(0);  // reserve nr of packages for MPI_Send_Big

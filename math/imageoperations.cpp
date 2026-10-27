@@ -7,6 +7,7 @@
 #include "../math/renderer.h"
 
 #include <filesystem>
+#include <string>
 
 #include <aocommon/logger.h>
 #include <aocommon/fits/fitsreader.h>
@@ -24,8 +25,7 @@ namespace {
 
 void FitBeamSize(const Settings& settings, double& bMaj, double& bMin, double& bPA,
                  const aocommon::Image& image, double beamEstimate) {
-  Logger::Info << "Fitting beam... ";
-  Logger::Info.Flush();
+  Logger::Info << "Fitting beam...\n";
   if (settings.circularBeam) {
     bMaj = beamEstimate;
     schaapcommon::fitters::Fit2DCircularGaussianCentred(image.Data(), image.Width(), image.Height(),
@@ -110,9 +110,10 @@ void DetermineBeamSize(const Settings& settings, double& bMaj, double& bMin, dou
   } else if (settings.fittedBeam) {
     FitBeamSize(settings, bMaj, bMin, bPA, image,
                 bTheoretical * 2.0 / (settings.pixelScaleX + settings.pixelScaleY));
-    Logger::Info << "major=" << Angle::ToNiceString(bMaj) << ", minor=" << Angle::ToNiceString(bMin)
-                 << ", PA=" << Angle::ToNiceString(bPA)
-                 << ", theoretical=" << Angle::ToNiceString(bTheoretical) << ".\n";
+    Logger::Info << "Done fitting beam: major=" + Angle::ToNiceString(bMaj) +
+                        ", minor=" + Angle::ToNiceString(bMin) +
+                        ", PA=" + Angle::ToNiceString(bPA) +
+                        ", theoretical=" + Angle::ToNiceString(bTheoretical) + ".\n";
   } else if (settings.theoreticBeam) {
     bMaj = bTheoretical;
     bMin = bTheoretical;
