@@ -13,6 +13,8 @@ Full change list
 * ...as well as a multi-scale algorithm (enabled with ``-multiscale -rm-deconvolution``).
 * Radler's "squared channel" polarimetric multiscale algorithm has been improved (options ``-multiscale -squared-channel-joining``).
 * Option ``-compound-tasks`` is renamed to ``-compound-jobs``. The old name still works, but is deprecated.
+* Added option ``-multiscale-fits-mask`` for per-scale clean masks in multi-scale cleaning (see :doc:`masking <../masking>`).
+* Multi-scale cleaning is faster, because Radler does far fewer FFTs. Its residual update no longer wraps PSF sidelobes around the image, which changes results slightly.
 
 Bug fixes and refactoring
 -------------------------

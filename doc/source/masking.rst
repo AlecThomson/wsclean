@@ -49,6 +49,19 @@ Combining auto-masking with a regular mask
 
 Auto-masking works in combination with normal masking, so that WSClean can be forced to find components only in a certain area, and after reaching the auto-masking threshold it would continue with the automask. Since the automask will only contain components within the fitsmask, no components are found outside the fitsmask. Auto-masking and regular masking can be combined by specifying both ``-fits-mask <file>`` and ``auto-mask <threshold>`` on the command line.
 
+Per-scale masks for multi-scale cleaning
+----------------------------------------
+
+With multi-scale cleaning, a mask can also specify which scales are allowed at each pixel, with ``-multiscale-fits-mask <file>``. The file is a single-plane ``fits`` image of the same size as the output image. Each pixel value is an integer whose bits select scales: bit *n* allows the *n*-th scale at that pixel. For example, with ``-multiscale-scales 0,8,16,32``, a value of 3 allows the 0 and 8 pixel scales, and a value of 0 allows no scale. At most 24 scales can be selected this way. Scales above the highest bit that is set anywhere in the mask are not cleaned at all. Because the bits refer to the position of a scale in the list of scales, it is best to specify the scales explicitly with ``-multiscale-scales``.
+
+.. code-block:: bash
+
+    wsclean -multiscale -multiscale-scales 0,8,16,32 \
+      -multiscale-fits-mask scale-mask.fits -auto-mask 5 -auto-threshold 1 \
+      -niter 100000 -mgain 0.8 -size 4096 4096 -scale 2asec obs.ms
+
+A per-scale mask can be combined with ``-fits-mask``, in which case a scale is only allowed where both masks allow it. When auto-masking is used, the scale-dependent masks that auto-masking builds take over once the auto-masking threshold is reached. Since those only contain components that were found with the per-scale mask, cleaning stays within it. The per-scale mask uses about one byte of memory per pixel for each scale in use.
+
 Specifying an absolute auto-masking threshold
 ---------------------------------------------
 

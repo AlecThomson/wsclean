@@ -39,6 +39,15 @@ BOOST_AUTO_TEST_CASE(validate_default_settings) {
   BOOST_CHECK_NO_THROW(settings.Validate());
 }
 
+BOOST_AUTO_TEST_CASE(validate_multiscale_fits_mask) {
+  Settings settings = ValidSettings();
+  settings.fitsScalesMask = "scale-mask.fits";
+  BOOST_CHECK_THROW(settings.Validate(), std::runtime_error);
+  settings.algorithmType = radler::AlgorithmType::kMultiscale;
+  BOOST_CHECK_NO_THROW(settings.Validate());
+  BOOST_CHECK_EQUAL(settings.GetRadlerSettings().multiscale.scale_mask_filename, "scale-mask.fits");
+}
+
 BOOST_AUTO_TEST_CASE(validate_mpi_settings) {
   {  // Basic test, with 1 MPI Node and 1 output channel.
     Settings settings = ValidSettings();
