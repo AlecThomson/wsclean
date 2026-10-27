@@ -46,9 +46,7 @@ void JobScheduler::RunDirect(
   assert(result.facets.size() == job.facets.size());
   assert(!job.msList.empty());
 
-  const bool is_batched_job =
-      (job.operation == GriddingJob::Invert && settings_.shared_facet_reads) ||
-      (job.operation == GriddingJob::Predict && settings_.shared_facet_writes);
+  const bool is_batched_job = IsGriddingBatched(settings_, job.operation);
   const size_t n_threads = resources.NCpus();
 
   // Select which scheduler to use.
@@ -75,7 +73,7 @@ void JobScheduler::RunDirect(
   manager.InitializeMS(job);
   manager.InitializeGridders(job, facet_indices, resources, result.facets, writer_lock_manager_);
   if (job.operation == GriddingJob::Invert) {
-    if (settings_.shared_facet_reads) {
+    if (is_batched_job) {
       manager.BatchInvert([&]() {
         // NB! The signal can take ownership of the scheduler.
         std::lock_guard<std::mutex> lock(scheduler_creation_mutex_);
@@ -87,7 +85,7 @@ void JobScheduler::RunDirect(
       manager.Invert();
     }
   } else {
-    if (settings_.shared_facet_writes) {
+    if (is_batched_job) {
       manager.BatchPredict([&]() {
         // NB! The signal can take ownership of the scheduler.
         std::lock_guard<std::mutex> lock(scheduler_creation_mutex_);

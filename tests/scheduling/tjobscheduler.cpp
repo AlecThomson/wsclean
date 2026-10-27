@@ -33,7 +33,7 @@ BOOST_AUTO_TEST_CASE(parallel_gridding_jobs) {
   BOOST_CHECK_EQUAL(NParallelGriddingJobs(settings, GriddingJob::Invert, 10), 6u);
   BOOST_CHECK_EQUAL(cpus_per_gridder(GriddingJob::Invert, 10), 7u);
 
-  // Shared writes only batch predicts.
+  // Shared writes only batch predicts, shared reads only inverts.
   settings.shared_facet_writes = true;
   BOOST_CHECK(!IsGriddingBatched(settings, GriddingJob::Invert));
   BOOST_CHECK(IsGriddingBatched(settings, GriddingJob::Predict));
@@ -43,7 +43,7 @@ BOOST_AUTO_TEST_CASE(parallel_gridding_jobs) {
   // proportionally fewer, larger slots.
   settings.shared_facet_reads = true;
   BOOST_CHECK(IsGriddingBatched(settings, GriddingJob::Invert));
-  BOOST_CHECK(IsGriddingBatched(settings, GriddingJob::Predict));
+  BOOST_CHECK(!IsGriddingBatched(settings, GriddingJob::Predict));
   // More facets than parallel gridders: one job runs 6 gridders.
   BOOST_CHECK_EQUAL(NParallelGridders(settings, 10), 6u);
   BOOST_CHECK_EQUAL(NParallelGriddingJobs(settings, GriddingJob::Invert, 10), 1u);

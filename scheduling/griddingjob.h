@@ -130,18 +130,16 @@ class GriddingJob {
 };
 
 /**
- * True when the scheduler runs a gridding job with all its facets at once, as
- * one batch: inverts with shared facet reads, predicts with shared facet reads
- * or writes. Otherwise, the facets of a job are gridded separately.
+ * True when a gridding job grids all its facets at once, in one batch: inverts
+ * with shared facet reads, predicts with shared facet writes. Otherwise, the
+ * facets of a job are gridded separately.
  */
 inline bool IsGriddingBatched(const Settings& settings, GriddingJob::Operation operation) {
   switch (operation) {
     case GriddingJob::Invert:
       return settings.shared_facet_reads;
     case GriddingJob::Predict:
-      // Without shared writes, RunDirect() predicts the facets of the batch one
-      // after another.
-      return settings.shared_facet_reads || settings.shared_facet_writes;
+      return settings.shared_facet_writes;
   }
   return false;
 }
