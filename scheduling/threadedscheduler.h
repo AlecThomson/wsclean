@@ -22,7 +22,7 @@ class ThreadedScheduler final : public JobScheduler {
   void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finishCallback) override;
   void Finish() override;
 
-  void Start(size_t num_writer_groups, size_t num_parallel_jobs) override;
+  void Start(size_t n_writer_groups, size_t n_parallel_jobs) override;
 
   std::unique_ptr<WriterLock> GetLock(size_t writer_group_index) override;
 

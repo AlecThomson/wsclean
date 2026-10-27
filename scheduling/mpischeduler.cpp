@@ -25,7 +25,6 @@ namespace wsclean {
 namespace {
 constexpr int kMainNode = 0;
 constexpr int kTag = 0;
-constexpr int kSlotsPerNode = 1;
 }  // namespace
 
 MPIScheduler::MPIScheduler(const Settings& settings)
@@ -34,9 +33,7 @@ MPIScheduler::MPIScheduler(const Settings& settings)
   MPI_Comm_size(MPI_COMM_WORLD, &world_size);
 
   // Set enough room for one pre-emptive send over and above what a node is
-  // capable of processing in parallel. As 'available_room_' can become
-  // negative; for compound jobs this will allow pre-emptive sending of an
-  // additional compound job even if its size is much larger than 1.
+  // capable of processing in parallel.
   room_per_node_ = settings.parallelGridding + 1;
   available_room_.assign(world_size, room_per_node_);
   node_is_sending_.assign(world_size, false);
@@ -125,8 +122,18 @@ void MPIScheduler::Finish() {
   }
 }
 
-void MPIScheduler::Start(size_t num_writer_groups, size_t num_parallel_jobs) {
-  const JobMessage message(JobMessage::Type::kStart, num_writer_groups, num_parallel_jobs);
+void MPIScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
+  {
+    // Each node runs n_parallel_jobs jobs in parallel, and gets room for one
+    // more; see the constructor. No jobs may be running.
+    std::lock_guard<std::mutex> lock(mutex_);
+    assert(!AWorkerIsRunning_UNSYNCHRONIZED());
+    room_per_node_ = n_parallel_jobs + 1;
+    available_room_.assign(available_room_.size(), room_per_node_);
+    if (!GetSettings().masterDoesWork) available_room_[0] = 0;
+  }
+
+  const JobMessage message(JobMessage::Type::kStart, n_writer_groups, n_parallel_jobs);
   aocommon::SerialOStream message_stream;
   message.Serialize(message_stream);
   assert(message_stream.size() == JobMessage::kSerializedSize);
@@ -138,7 +145,7 @@ void MPIScheduler::Start(size_t num_writer_groups, size_t num_parallel_jobs) {
   }
 
   if (GetSettings().masterDoesWork) {
-    local_scheduler_.Start(num_writer_groups, num_parallel_jobs);
+    local_scheduler_.Start(n_writer_groups, n_parallel_jobs);
   }
 }
 
@@ -185,9 +192,8 @@ size_t MPIScheduler::GetNode(const GriddingJob& job,
   while (available_room_[node] <= 0) {
     notify_.wait(lock);
   }
-  const size_t job_size = job.num_parallel_gridders_;
-  available_room_[node] -= job_size;
-  job_size_[job.unique_id] = job_size;
+  available_room_[node] -= 1;
+  job_size_[job.unique_id] = 1;
   notify_.notify_all();  // Notify receiveLoop(). It should stop waiting.
 
   // Store the callback function.

@@ -1,6 +1,8 @@
 #ifndef SCHEDULING_GRIDDING_JOB_H_
 #define SCHEDULING_GRIDDING_JOB_H_
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -9,6 +11,7 @@
 #include <aocommon/image.h>
 #include <aocommon/polarization.h>
 
+#include "../main/settings.h"
 #include "../structures/imageweights.h"
 #include "../structures/mslistitem.h"
 #include "../structures/observationinfo.h"
@@ -125,6 +128,41 @@ class GriddingJob {
   // necessarilly the same as the global number.
   size_t num_parallel_gridders_ = 1;
 };
+
+/**
+ * True when the scheduler runs a gridding job with all its facets at once, as
+ * one batch: inverts with shared facet reads, predicts with shared facet reads
+ * or writes. Otherwise, the facets of a job are gridded separately.
+ */
+inline bool IsGriddingBatched(const Settings& settings, GriddingJob::Operation operation) {
+  switch (operation) {
+    case GriddingJob::Invert:
+      return settings.shared_facet_reads;
+    case GriddingJob::Predict:
+      // Without shared writes, RunDirect() predicts the facets of the batch one
+      // after another.
+      return settings.shared_facet_reads || settings.shared_facet_writes;
+  }
+  return false;
+}
+
+/// The number of gridders that a batched gridding job with n_facets facets
+/// runs in parallel.
+inline size_t NParallelGridders(const Settings& settings, size_t n_facets) {
+  return std::max<size_t>(1, std::min(settings.parallelGridding, n_facets));
+}
+
+/**
+ * The number of gridding jobs that a scheduler runs in parallel, for jobs of
+ * the given operation with n_facets facets each. Every job uses the
+ * resources of one slot. A batched gridding job runs multiple gridders, so
+ * fewer, larger slots are used, which the job divides over its gridders.
+ */
+inline size_t NParallelGriddingJobs(const Settings& settings, GriddingJob::Operation operation,
+                                    size_t n_facets) {
+  if (!IsGriddingBatched(settings, operation)) return settings.parallelGridding;
+  return std::max<size_t>(1, settings.parallelGridding / NParallelGridders(settings, n_facets));
+}
 
 }  // namespace wsclean
 

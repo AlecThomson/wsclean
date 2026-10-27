@@ -52,12 +52,7 @@ void ThreadedScheduler::Run(GriddingJob&& job,
   job_data->result.facets.resize(facet_count);
   job_data->callback = std::move(finish_callback);
 
-  const bool batch_invert =
-      GetSettings().shared_facet_reads && job.operation == GriddingJob::Invert;
-  const bool batch_predict =
-      (GetSettings().shared_facet_reads || GetSettings().shared_facet_writes) &&
-      job.operation == GriddingJob::Predict;
-  if (!batch_invert && !batch_predict) {
+  if (!IsGriddingBatched(GetSettings(), job.operation)) {
     // Queue a job for each facet.
     for (std::size_t facet_index = 0; facet_index < facet_count; ++facet_index) {
       job_queue_->Emplace(job_id, std::vector<size_t>{facet_index});
@@ -65,8 +60,7 @@ void ThreadedScheduler::Run(GriddingJob&& job,
   } else {
     assert(facet_count > 1);
     // Set the amount of parallel gridders for this job
-    job_data->job.num_parallel_gridders_ =
-        std::min(GetSettings().parallelGridding, std::max(facet_count, size_t{1}));
+    job_data->job.num_parallel_gridders_ = NParallelGridders(GetSettings(), facet_count);
 
     // The whole facet group is queued as a single job, which splits the
     // resources between facets internally.
@@ -93,8 +87,6 @@ bool ThreadedScheduler::TryStealJob(std::shared_ptr<CompletionSignal>& parent_jo
   if (!parent_job_completion_signal) return false;
 
   std::pair<size_t, std::vector<size_t>> facet_job;
-  // We aren't just taking the worker task but also all the "Wait" tasks
-  // associated with it as well. Grab them all in one go.
   if (job_queue_->TryPop(facet_job)) {
     const size_t& job_id = facet_job.first;
     const std::vector<size_t>& facet_indexes = facet_job.second;
@@ -118,17 +110,14 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
                                    JobData& job_data,
                                    std::shared_ptr<CompletionSignal>& signal_job_completion,
                                    std::unique_ptr<MSGridderManagerScheduler> scheduler) {
-  const size_t job_size = job_data.job.num_parallel_gridders_;
-
   // If we steal a job the stolen job will set this signal and notify with it
   // when it reaches completion.
   std::shared_ptr<CompletionSignal> signal_stolen_job_completion = nullptr;
   try {
     assert(!facet_indexes.empty());
-    // As the gridder manager will potentially be running/managing N parallel
-    // gridding tasks internally instead of just a single one it is necessary
-    // to allocate it the appropriate resources for all N tasks.
-    Resources job_resources = resources_per_job_.GetCombined(job_size);
+    // Every job uses the resources of one slot. A batched gridding job divides
+    // these over its gridders.
+    const Resources job_resources = resources_per_job_;
     RunDirect(
         job_data.job, facet_indexes, job_resources, job_data.result, job_data.result_mutex,
         [&](std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler) {
@@ -213,17 +202,17 @@ void ThreadedScheduler::ProcessQueue() {
   }
 }
 
-void ThreadedScheduler::Start(size_t num_writer_groups, size_t num_parallel_jobs) {
+void ThreadedScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
   assert(ready_list_.empty());
-  if (writer_group_locks_.size() < num_writer_groups) {
-    writer_group_locks_ = std::vector<std::mutex>(num_writer_groups);
+  if (writer_group_locks_.size() < n_writer_groups) {
+    writer_group_locks_ = std::vector<std::mutex>(n_writer_groups);
   }
 
   // Reset the job queue and resources to the new work size.
-  if (num_parallel_jobs_ != num_parallel_jobs) {
-    num_parallel_jobs_ = num_parallel_jobs;
-    resources_per_job_ = GetResources().GetPart(num_parallel_jobs);
-    Logger::Debug << "[ThreadedScheduler] Using " + std::to_string(num_parallel_jobs) +
+  if (num_parallel_jobs_ != n_parallel_jobs) {
+    num_parallel_jobs_ = n_parallel_jobs;
+    resources_per_job_ = GetResources().GetPart(n_parallel_jobs);
+    Logger::Debug << "[ThreadedScheduler] Using " + std::to_string(n_parallel_jobs) +
                          " workers with " + std::to_string(resources_per_job_.NCpus()) +
                          " threads per worker.\n";
     if (job_queue_) {
@@ -243,7 +232,7 @@ std::unique_ptr<JobScheduler::WriterLock> ThreadedScheduler::GetLock(size_t writ
 }
 
 void ThreadedScheduler::Finish() {
-  job_queue_->WaitForIdle(GetSettings().parallelGridding);
+  job_queue_->WaitForIdle(thread_list_.size());
 
   ProcessReadyList();
 }

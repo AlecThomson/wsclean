@@ -34,7 +34,7 @@ class MPIScheduler final : public JobScheduler {
 
   void Finish() final;
 
-  void Start(size_t num_writer_groups, size_t num_parallel_jobs) final;
+  void Start(size_t n_writer_groups, size_t n_parallel_jobs) final;
 
   std::unique_ptr<WriterLock> GetLock(size_t writer_group_index) final {
     // Since WSClean uses a static outputchannel-to-node mapping,
@@ -105,21 +105,12 @@ class MPIScheduler final : public JobScheduler {
   /**
    * Available execution room for jobs for each node.
    * This is intially set to `room_per_node_` and is reduced/increased as jobs
-   * are sent/completed.
-   * A compound job; with multiple facets, counts as multiple jobs,
-   * with the quantity determined by `task.num_parallel_gridders_`.
-   * When room is <= 0 no further jobs are sent until room becomes > 0.
-   * The room can become negative if the scheduler has sent more jobs to the
-   * node than `room_per_node_` suggests it is capable of executing in parallel.
-   * This situation occurs if a compound job is being sent pre-emptively. When
-   * the node finishes a job, it can then immediately start with the
-   * pre-emptively sent task instead of waiting for a new task. Or even start to
-   * process the second in an overlapped manner as the first task starts to
-   * complete.
+   * are sent/completed. When room is <= 0 no further jobs are sent until room
+   * becomes > 0.
    */
   std::vector<int> available_room_;
   int room_per_node_;
-  /** Stores job size, indexed by job id. */
+  /** Stores the room that each job takes, indexed by job id. */
   std::map<size_t, size_t> job_size_;
 
   /**

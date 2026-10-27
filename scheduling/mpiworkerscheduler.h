@@ -22,8 +22,8 @@ class MpiWorkerScheduler final : public JobScheduler {
 
   int Rank() const { return rank_; }
 
-  void Start(size_t num_writer_groups, size_t num_parallel_jobs) override {
-    local_scheduler_.Start(num_writer_groups, num_parallel_jobs);
+  void Start(size_t n_writer_groups, size_t n_parallel_jobs) override {
+    local_scheduler_.Start(n_writer_groups, n_parallel_jobs);
   }
 
   void Finish() override {}

@@ -60,12 +60,15 @@ class JobScheduler {
   }
 
   /**
-   * Initialize writer groups. Call this function before scheduling Predict
-   * jobs in order to initialize the writer locks.
+   * Prepares running jobs. Call this function before scheduling jobs; for
+   * predict jobs, it also initializes the writer locks.
    *
-   * @param nWriterGroups The number of writer groups.
+   * @param n_writer_groups The number of writer groups.
+   * @param n_parallel_jobs The number of jobs that run in parallel on a
+   * node. Each job uses the resources of one slot, which is a part of the
+   * resources of the node. See also NParallelGriddingJobs().
    */
-  virtual void Start(size_t num_parallel_jobs, [[maybe_unused]] size_t num_writer_groups) = 0;
+  virtual void Start(size_t n_writer_groups, size_t n_parallel_jobs) = 0;
 
   /**
    * Obtains a lock for the given @p writer_group_index.

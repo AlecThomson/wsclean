@@ -28,6 +28,7 @@ add_executable(
   msproviders/tnoisemsrowprovider.cpp
   msproviders/toperations.cpp
   scheduling/tgriddingjobfactory.cpp
+  scheduling/tjobscheduler.cpp
   structures/tfacetutil.cpp
   structures/timagingtable.cpp
   structures/tmsselection.cpp

@@ -62,10 +62,10 @@ void MsProviderCollection::InitializeMSDataVector(const std::vector<MsGridder*>&
                                                   double w_limit, bool has_solution_data) {
   assert(Count() != 0);
 
-  bool has_cache = false;
+  // The limits are read from the cache of the first facet, see InitializeMeasurementSet().
+  const bool has_cache = gridders[0]->HasMetaDataCache();
   for (MsGridder* facet_gridder : gridders) {
-    has_cache = facet_gridder->HasMetaDataCache();
-    if (!has_cache) facet_gridder->AllocateMetaDataCache(Count());
+    if (!facet_gridder->HasMetaDataCache()) facet_gridder->AllocateMetaDataCache(Count());
 
     facet_gridder->ResetVisibilityModifierCache(Count());
   }
@@ -148,6 +148,10 @@ void MsProviderCollection::InitializeMeasurementSet(MsData& ms_data,
     cache_entry.max_baseline_uvw = ms_data.max_baseline_uvw;
     cache_entry.max_baseline_in_m = ms_data.max_baseline_in_m;
     cache_entry.integration_time = ms_data.integration_time;
+  }
+  // All facets of a job share the limits, and a later job may grid any of them on its own.
+  for (size_t i = 1; i < gridders.size(); ++i) {
+    gridders[i]->GetMetaDataCacheItem(ms_data.internal_ms_index) = cache_entry;
   }
 
   if (has_solution_data) {
