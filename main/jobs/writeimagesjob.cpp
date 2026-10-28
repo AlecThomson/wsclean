@@ -1,0 +1,48 @@
+#include "writeimagesjob.h"
+
+#include <aocommon/image.h>
+#include <aocommon/logger.h>
+
+#include "../../io/cachedimageset.h"
+#include "../../structures/imagingtableentry.h"
+#include "../settings.h"
+
+using aocommon::Logger;
+using aocommon::Polarization;
+
+namespace wsclean {
+
+std::string WriteImagesJob::Description() const {
+  switch (kind_) {
+    case Kind::kFirstResidual:
+      return "write first residual job";
+    case Kind::kModel:
+      return "write model job";
+  }
+  return "write images job";
+}
+
+std::unique_ptr<JobResult> WriteImagesJob::Run(JobContext& context) {
+  const Settings& settings = context.settings;
+  const bool is_model = kind_ == Kind::kModel;
+  const std::string suffix = is_model ? "model.fits" : "first-residual.fits";
+  Logger::Info << (is_model ? "Writing model image...\n" : "Writing first iteration image(s)...\n");
+
+  aocommon::Image image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+  for (const ImagingTableEntry* entry : entries_) {
+    const size_t channel_index = entry->outputChannelIndex;
+    // YX is never stored: it is the imaginary part of XY.
+    if (entry->polarization == Polarization::YX) {
+      cache_->Load(image.Data(), Polarization::XY, channel_index, true);
+      WSCFitsWriter writer(writer_factory_.Create(*entry, Polarization::XY, true, is_model));
+      writer.WriteImage(suffix, image);
+    } else {
+      cache_->Load(image.Data(), entry->polarization, channel_index, false);
+      WSCFitsWriter writer(writer_factory_.Create(*entry, entry->polarization, false, is_model));
+      writer.WriteImage(suffix, image);
+    }
+  }
+  return std::make_unique<EmptyJobResult>();
+}
+
+}  // namespace wsclean

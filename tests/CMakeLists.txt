@@ -15,6 +15,8 @@ add_executable(
   io/tparsetreader.cpp
   main/tcommandline.cpp
   main/tfacetstitching.cpp
+  main/jobs/tfacetpartitionjob.cpp
+  main/jobs/twriteimagesjob.cpp
   math/timageoperations.cpp
   main/tmshelper.cpp
   math/trenderer.cpp
@@ -29,6 +31,7 @@ add_executable(
   msproviders/toperations.cpp
   scheduling/tgriddingjobfactory.cpp
   scheduling/tjobscheduler.cpp
+  scheduling/tlocaljob.cpp
   structures/tfacetutil.cpp
   structures/timagingtable.cpp
   structures/tmsselection.cpp

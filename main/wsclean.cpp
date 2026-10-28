@@ -12,6 +12,13 @@
 
 #include "../scheduling/jobscheduler.h"
 
+#include "jobs/deconvolutionjob.h"
+#include "jobs/facetpartitionjob.h"
+#include "jobs/mfweightsjob.h"
+#include "jobs/reorderjob.h"
+#include "jobs/resetmodelcolumnsjob.h"
+#include "jobs/writeimagesjob.h"
+
 #include "../system/application.h"
 
 #include "../structures/facetutil.h"
@@ -41,7 +48,6 @@
 #include <aocommon/uvector.h>
 #include <aocommon/units/angle.h>
 
-#include <schaapcommon/facets/facetimage.h>
 #include <schaapcommon/math/restoreimage.h>
 #include <schaapcommon/fitters/nlplfitter.h>
 
@@ -92,6 +98,10 @@ void StartJobSchedulerForFacetGroups(ImagingTable::Groups facet_groups, Settings
   job_scheduler->Start(num_writer_locks, NParallelGriddingJobs(settings, operation, num_facets));
 }
 
+// Top-level jobs (e.g. reordering or deconvolution) run one at a time, so that
+// the one job that runs gets all the threads.
+constexpr size_t kNParallelTopLevelJobs = 1;
+
 ImagingTable::Groups FilterGroupsForPolarization(ImagingTable::Groups groups,
                                                  PolarizationEnum polarization) {
   std::ranges::filter_view filtered_view(groups, [polarization](const ImagingTable::Group& group) {
@@ -116,6 +126,26 @@ WSClean::WSClean()
       _lastStartTime(0.0) {}
 
 WSClean::~WSClean() = default;
+
+void WSClean::StartTopLevelJobs() {
+  constexpr size_t kNWriterGroups = 0;
+  job_scheduler_->Start(kNWriterGroups, kNParallelTopLevelJobs);
+}
+
+template <typename JobT>
+std::unique_ptr<typename std::decay_t<JobT>::Result> WSClean::RunJobAndWait(JobT&& job) {
+  using ResultT = typename std::decay_t<JobT>::Result;
+  StartTopLevelJobs();
+  // Not the typed JobScheduler::Run(): its callback only gets a reference to the
+  // result, which is returned here after Finish().
+  std::unique_ptr<JobResult> result;
+  job_scheduler_->Run(
+      std::make_unique<std::decay_t<JobT>>(std::forward<JobT>(job)),
+      [&result](std::unique_ptr<JobResult> job_result) { result = std::move(job_result); });
+  job_scheduler_->Finish();
+  assert(dynamic_cast<ResultT*>(result.get()));
+  return std::unique_ptr<ResultT>(static_cast<ResultT*>(result.release()));
+}
 
 void WSClean::loadExistingImage(size_t facet_group_size, ImagingTableEntry& entry, bool isPSF) {
   if (isPSF)
@@ -533,14 +563,11 @@ void WSClean::RunClean() {
       _msHelper->SetInMemoryData(std::move(in_memory_data_));
     }
 
-    // Read reordered files if the option reuse-reordered is
-    // specified.
-    if (_settings.reuseReorder)
-      _msHelper->ReuseReorderedFiles(_imagingTable);
-    else if (_settings.inMemoryData)
-      _msHelper->PrepareInMemoryData(_imagingTable, false);
-    else if (_settings.doReorder)
-      _msHelper->PerformReordering(_imagingTable, false);
+    job_scheduler_ = JobScheduler::Make(_settings);
+    constexpr bool kIsPredictMode = false;
+    if (ReorderJob::IsNeeded(_settings, kIsPredictMode)) {
+      RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, kIsPredictMode));
+    }
 
     _infoPerChannel.assign(
         _settings.channelsOut,
@@ -549,12 +576,11 @@ void WSClean::RunClean() {
     _imageWeightCache = createWeightCache();
 
     if (_settings.mfWeighting) {
-      InitializeMfWeights(_settings, _imagingTable, *_imageWeightCache, *_msHelper);
+      RunJobAndWait(MfWeightsJob(_imagingTable, *_imageWeightCache, *_msHelper));
     }
     _griddingJobFactory = std::make_unique<GriddingJobFactory>(
         *_msHelper, _settings, _observationInfo, _l_shift, _m_shift, _imagingTable.EntryCount(),
         &_infoPerChannel);
-    job_scheduler_ = JobScheduler::Make(_settings);
     std::unique_ptr<PrimaryBeam> primaryBeam;
     for (size_t groupIndex = 0; groupIndex != _imagingTable.IndependentGroupCount(); ++groupIndex) {
       ImagingTable group = _imagingTable.GetIndependentGroup(groupIndex);
@@ -714,10 +740,11 @@ void WSClean::RunPredict() {
                            OutputChannelInfo(std::max<size_t>(1, _facetCount), 0));
 
     _msHelper = std::make_unique<MsHelper>(_settings, _globalSelection, _msBands);
-    if (_settings.reuseReorder)
-      _msHelper->ReuseReorderedFiles(_imagingTable);
-    else if (_settings.doReorder)
-      _msHelper->PerformReordering(_imagingTable, true);
+    job_scheduler_ = JobScheduler::Make(_settings);
+    constexpr bool kIsPredictMode = true;
+    if (ReorderJob::IsNeeded(_settings, kIsPredictMode)) {
+      RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, kIsPredictMode));
+    }
 
     _griddingJobFactory = std::make_unique<GriddingJobFactory>(
         *_msHelper, _settings, _observationInfo, _l_shift, _m_shift, _imagingTable.EntryCount(),
@@ -746,7 +773,6 @@ void WSClean::RunPredict() {
       updateFacetsInImagingTable(facets, false);
     }
 
-    job_scheduler_ = JobScheduler::Make(_settings);
     predictGroup(_imagingTable);
     // The PSF and residual caches are owned by the job scheduler.
     psf_images_ = nullptr;
@@ -965,88 +991,6 @@ void WSClean::saveRestoredImagesForGroup(const ImagingTable::Group& group,
   }
 }
 
-void WSClean::writeFirstResidualImages(const ImagingTable& groupTable) const {
-  Logger::Info << "Writing first iteration image(s)...\n";
-  Image ptr(_settings.trimmedImageWidth, _settings.trimmedImageHeight);
-  for (const ImagingTableEntry& entry : groupTable) {
-    size_t ch = entry.outputChannelIndex;
-    if (entry.polarization == Polarization::YX) {
-      residual_images_->Load(ptr.Data(), Polarization::XY, ch, true);
-      WSCFitsWriter writer(createWSCFitsWriter(entry, Polarization::XY, true, false));
-      writer.WriteImage("first-residual.fits", ptr);
-    } else {
-      residual_images_->Load(ptr.Data(), entry.polarization, ch, false);
-      WSCFitsWriter writer(createWSCFitsWriter(entry, false, false));
-      writer.WriteImage("first-residual.fits", ptr);
-    }
-  }
-}
-
-void WSClean::WriteModelImages(const ImagingTable::Groups& facet_groups) const {
-  Logger::Info << "Writing model image...\n";
-  Image ptr(_settings.trimmedImageWidth, _settings.trimmedImageHeight);
-  for (const ImagingTable::Group& group : facet_groups) {
-    const ImagingTableEntry& entry = *group.front();
-    size_t ch = entry.outputChannelIndex;
-    if (entry.polarization == Polarization::YX) {
-      _modelImages.Load(ptr.Data(), Polarization::XY, ch, true);
-      WSCFitsWriter writer(createWSCFitsWriter(entry, Polarization::XY, true, true));
-      writer.WriteImage("model.fits", ptr);
-    } else {
-      _modelImages.Load(ptr.Data(), entry.polarization, ch, false);
-      WSCFitsWriter writer(createWSCFitsWriter(entry, false, true));
-      writer.WriteImage("model.fits", ptr);
-    }
-  }
-}
-
-void WSClean::partitionModelIntoFacets(const ImagingTable::Groups& facetGroups,
-                                       bool isPredictOnly) {
-  if (_facetCount != 0) {
-    Logger::Info << "Clipping model image into facets...\n";
-    // Allocate full image
-    Image fullImage(_settings.trimmedImageWidth, _settings.trimmedImageHeight);
-    // Initialize FacetImage with properties of stitched image, always
-    // stitch facets for 1 spectral term.
-    schaapcommon::facets::FacetImage facetImage(_settings.trimmedImageWidth,
-                                                _settings.trimmedImageHeight, 1);
-    for (const ImagingTable::Group& facetGroup : facetGroups) {
-      const size_t imageCount = facetGroup.front()->imageCount;
-      _modelImages.Load(fullImage.Data(), facetGroup.front()->polarization,
-                        facetGroup.front()->outputChannelIndex, false);
-      for (size_t imageIndex = 0; imageIndex != imageCount; ++imageIndex) {
-        partitionSingleGroup(facetGroup, imageIndex, _modelImages, fullImage, facetImage,
-                             isPredictOnly);
-      }
-    }
-  }
-}
-
-void WSClean::partitionSingleGroup(const ImagingTable::Group& facetGroup, size_t imageIndex,
-                                   CachedImageSet& imageCache, const Image& fullImage,
-                                   schaapcommon::facets::FacetImage& facetImage,
-                                   bool isPredictOnly) {
-  const bool isImaginary = (imageIndex == 1);
-  for (const std::shared_ptr<ImagingTableEntry>& facetEntry : facetGroup) {
-    const size_t channelIndex = facetEntry->outputChannelIndex;
-    facetImage.SetFacet(*facetEntry->facet, true);
-    facetImage.CopyToFacet({fullImage.Data()});
-    if (!isPredictOnly) {
-      if (_settings.UseFacetCorrections()) {
-        // Before deconvolution, the images are converted to 'flat noise' image
-        // by multiplying them with the sqrt(average squared correction). This
-        // is undone here to convert the model image back to flat gain.
-        const double factor = _infoPerChannel[channelIndex]
-                                  .averageFacetCorrection[facetEntry->facetIndex]
-                                  .GetStokesIValue();
-        facetImage *= 1.0 / std::sqrt(factor);
-      }
-    }
-    imageCache.StoreFacet(facetImage, facetEntry->polarization, channelIndex,
-                          facetEntry->facetIndex, isImaginary);
-  }
-}
-
 void WSClean::initializeModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
                                     PolarizationEnum polarization, size_t maxFacetGroupIndex) {
   _modelImages.SetWSCFitsWriter(createWSCFitsWriter(entry, polarization, false, true));
@@ -1085,7 +1029,7 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     if (resetGridder) {
       // Do not reset model column for a continuedRun
       if (!_settings.continuedRun) {
-        resetModelColumns(entry);
+        ResetModelColumns(*_msHelper, entry);
       }
       job_scheduler_->Finish();
       // Recreating the job scheduler destroys its image caches. This only
@@ -1179,7 +1123,9 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
   const bool gridPolarizationsAtOnce =
       _settings.gridderType == GridderType::IDG && _settings.polarizations.size() != 1;
 
-  ResetModelColumnsIfUsingFacets(group_table.FacetGroups());
+  if (_facetCount != 0) {
+    RunJobAndWait(ResetModelColumnsJob(*_msHelper, group_table.FacetGroups()));
+  }
   _predictingWatch.Start();
 
   const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
@@ -1211,6 +1157,8 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
     // Initialize the model images before entering the gridding loop. This is
     // necessary because in IDG mode, predicting Stokes I will require all
     // model images to have been initialized.
+    // TODO: also read and partition the model images in a job; this needs a way to
+    // re-create the job scheduler, and would lose the overlap with the prediction.
     for (ImagingTable::Group& facet_group : facet_groups) {
       // For facet-based prediction: facet_group contains only a list of facets
       // from the same (full) image. The facet_group data for the full model image can
@@ -1221,7 +1169,11 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
 
       readExistingModelImages(facet_group.size(), *facet_group.front(),
                               facet_group.front()->polarization, group_table.MaxFacetGroupIndex());
-      partitionModelIntoFacets({facet_group}, true);
+      if (_facetCount != 0) {
+        // Partitioned directly instead of in a job, so that it overlaps with the
+        // prediction of the previous facet groups.
+        PartitionModelIntoFacets(_settings, {facet_group}, _modelImages, nullptr);
+      }
     }
 
     ImagingTable::Groups filtered_facet_groups =
@@ -1238,22 +1190,6 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
   Logger::Info << "Inversion: " << _inversionWatch.ToString()
                << ", prediction: " << _predictingWatch.ToString()
                << ", cleaning: " << _deconvolutionWatch.ToString() << '\n';
-}
-
-void WSClean::ResetModelColumnsIfUsingFacets(const ImagingTable::Groups& facet_groups) {
-  assert(!facet_groups.empty());
-  if (_facetCount != 0) {
-    for (const ImagingTable::Group& facet_group : facet_groups) {
-      resetModelColumns(*facet_group.front());
-    }
-  }
-}
-
-void WSClean::resetModelColumns(const ImagingTableEntry& entry) {
-  std::vector<MsListItem> ms_list = _msHelper->InitializeMsList(entry);
-  for (auto& ms : ms_list) {
-    ms.ms_description->GetProvider()->ResetModelColumn();
-  }
 }
 
 void WSClean::runFirstInversions(ImagingTable& groupTable,
@@ -1371,7 +1307,8 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
     bool reachedMajorThreshold = false;
     do {
       _deconvolutionWatch.Start();
-      _deconvolution->Perform(reachedMajorThreshold, _majorIterationNr);
+      reachedMajorThreshold = RunJobAndWait(DeconvolutionJob(*_deconvolution, _majorIterationNr))
+                                  ->another_iteration_required;
       _deconvolutionWatch.Pause();
 #ifdef __GLIBC__
       // The deconvolution threads free many large buffers inside glibc's
@@ -1382,23 +1319,31 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
 #endif
 
       if (_majorIterationNr == 1 && _settings.deconvolutionMGain != 1.0 &&
-          _settings.isFirstResidualSaved)
-        writeFirstResidualImages(tableWithoutDdPsf);
+          _settings.isFirstResidualSaved) {
+        std::vector<const ImagingTableEntry*> entries;
+        for (const ImagingTableEntry& entry : tableWithoutDdPsf) entries.push_back(&entry);
+        RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kFirstResidual, std::move(entries),
+                                     *residual_images_, FitsWriterFactory()));
+      }
 
       const bool is_finished = !reachedMajorThreshold;
       if (is_finished) {
-        WriteModelImages(facet_groups);
+        std::vector<const ImagingTableEntry*> entries;
+        for (const ImagingTable::Group& group : facet_groups)
+          entries.push_back(group.front().get());
+        RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kModel, std::move(entries), _modelImages,
+                                     FitsWriterFactory()));
       }
 
       const bool skip_iteration = is_finished && _settings.skipFinalIteration;
       // The model facets may still be necessary for writing facet-pb corrected
       // images; so even if skip_iteration == true, do the partitioning if facet
       // corrections are used.
-      if (!skip_iteration || _settings.UseFacetCorrections()) {
-        partitionModelIntoFacets(facet_groups, false);
+      if (_facetCount != 0 && (!skip_iteration || _settings.UseFacetCorrections())) {
+        RunJobAndWait(FacetPartitionJob(facet_groups, _modelImages, _infoPerChannel));
       }
       if (_settings.deconvolutionMGain != 1.0 && !skip_iteration) {
-        ResetModelColumnsIfUsingFacets(facet_groups);
+        if (_facetCount != 0) RunJobAndWait(ResetModelColumnsJob(*_msHelper, facet_groups));
 
         if (_settings.request_polarizations_at_once) {
           _predictingWatch.Start();
@@ -1869,28 +1814,26 @@ void WSClean::updateFacetsInImagingTable(
   }
 }
 
+WSCFitsWriterFactory WSClean::FitsWriterFactory() const {
+  return WSCFitsWriterFactory(_settings, _deconvolution, _observationInfo, _l_shift, _m_shift,
+                              _majorIterationNr, _infoPerChannel, _lastStartTime);
+}
+
 WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry,
                                            const OutputChannelInfo& channel_info, bool isImaginary,
                                            bool isModel) const {
-  return WSCFitsWriter(entry, isImaginary, _settings, _deconvolution, _observationInfo, _l_shift,
-                       _m_shift, _majorIterationNr, _settings.CommandLine(), channel_info, isModel,
-                       _lastStartTime);
+  return FitsWriterFactory().Create(entry, entry.polarization, channel_info, isImaginary, isModel);
 }
 
 WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry, bool isImaginary,
                                            bool isModel) const {
-  return WSCFitsWriter(entry, isImaginary, _settings, _deconvolution, _observationInfo, _l_shift,
-                       _m_shift, _majorIterationNr, _settings.CommandLine(),
-                       _infoPerChannel[entry.outputChannelIndex], isModel, _lastStartTime);
+  return FitsWriterFactory().Create(entry, isImaginary, isModel);
 }
 
 WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry,
                                            PolarizationEnum polarization, bool isImaginary,
                                            bool isModel) const {
-  return WSCFitsWriter(entry, polarization, isImaginary, _settings, _deconvolution,
-                       _observationInfo, _l_shift, _m_shift, _majorIterationNr,
-                       _settings.CommandLine(), _infoPerChannel[entry.outputChannelIndex], isModel,
-                       _lastStartTime);
+  return FitsWriterFactory().Create(entry, polarization, isImaginary, isModel);
 }
 
 }  // namespace wsclean

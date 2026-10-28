@@ -2,8 +2,10 @@
 #define WSCLEAN_H
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
+#include <type_traits>
 
 #include <aocommon/image.h>
 #include <aocommon/fits/fitsreader.h>
@@ -35,10 +37,6 @@
 #include "mshelper.h"
 #include "stopwatch.h"
 #include "settings.h"
-
-namespace schaapcommon::facets {
-class FacetImage;
-}  // namespace schaapcommon::facets
 
 namespace wsclean {
 
@@ -83,6 +81,20 @@ class WSClean {
   }
 
  private:
+  /**
+   * Prepares the job scheduler for running top-level jobs, such as
+   * reordering or deconvolution: unlike gridding jobs, these run one at a time.
+   * Called before each top-level job, since the gridding in between starts the
+   * scheduler with a potentially different number of slots.
+   */
+  void StartTopLevelJobs();
+
+  /**
+   * Runs a single top-level job, see StartTopLevelJobs(), and waits for its result.
+   */
+  template <typename JobT>
+  std::unique_ptr<typename std::decay_t<JobT>::Result> RunJobAndWait(JobT&& job);
+
   void runIndependentGroup(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
   void saveRestoredImagesForGroup(const ImagingTable::Group& group,
                                   std::unique_ptr<PrimaryBeam>& primaryBeam) const;
@@ -126,8 +138,6 @@ class WSClean {
   ObservationInfo getObservationInfo() const;
   std::pair<double, double> getLMShift() const;
 
-  void ResetModelColumnsIfUsingFacets(const ImagingTable::Groups& facet_groups);
-  void resetModelColumns(const ImagingTableEntry& entry);
   MSSelection selectInterval(MSSelection& fullSelection, size_t intervalIndex);
 
   void makeImagingTable(size_t outputIntervalIndex);
@@ -184,24 +194,12 @@ class WSClean {
    * @brief Stitch facets for all FacetGroups
    */
   void stitchFacets(const ImagingTable& table, CachedImageSet& image_cache, StitchImageType type);
-  /**
-   * Partition model image into facets and save them into fits files
-   */
-  void partitionModelIntoFacets(const ImagingTable::Groups& facetGroups, bool isPredictOnly);
-
-  /**
-   * Partition image into facets for a single (Facet)Group
-   */
-  void partitionSingleGroup(const ImagingTable::Group& facetGroup, size_t imageIndex,
-                            CachedImageSet& imageCache, const aocommon::Image& fullImage,
-                            schaapcommon::facets::FacetImage& facetImage, bool isPredictOnly);
-
-  void writeFirstResidualImages(const ImagingTable& groupTable) const;
-  void WriteModelImages(const ImagingTable::Groups& facet_groups) const;
-
   double minTheoreticalBeamSize(const ImagingTable& table) const;
 
   void makeBeam();
+
+  // Returns a factory for fits writers with the current state of the run.
+  WSCFitsWriterFactory FitsWriterFactory() const;
 
   WSCFitsWriter createWSCFitsWriter(const ImagingTableEntry& entry,
                                     const OutputChannelInfo& channel_info, bool isImaginary,

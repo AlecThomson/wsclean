@@ -15,6 +15,7 @@ add_custom_target(
     --junitxml=${CMAKE_BINARY_DIR}/check_integration.xml
     ${CMAKE_CURRENT_SOURCE_DIR}/basic_checks.py
     ${CMAKE_CURRENT_SOURCE_DIR}/image_cache_checks.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/mpi_checks.py
     ${CMAKE_CURRENT_SOURCE_DIR}/reuse_reorder_checks.py
     ${CMAKE_CURRENT_SOURCE_DIR}/spectral_imaging_checks.py)
 

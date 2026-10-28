@@ -293,6 +293,12 @@ add_library(
   wgridder/wgridder_double.cpp
   main/commandline.cpp
   main/imageweightinitializer.cpp
+  main/jobs/deconvolutionjob.cpp
+  main/jobs/facetpartitionjob.cpp
+  main/jobs/mfweightsjob.cpp
+  main/jobs/reorderjob.cpp
+  main/jobs/resetmodelcolumnsjob.cpp
+  main/jobs/writeimagesjob.cpp
   main/mshelper.cpp
   main/facetstitching.cpp
   main/settings.cpp

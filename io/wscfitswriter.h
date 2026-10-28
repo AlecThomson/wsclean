@@ -3,6 +3,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <aocommon/fits/fitsreader.h>
 #include <aocommon/fits/fitswriter.h>
@@ -119,6 +120,59 @@ class WSCFitsWriter {
  private:
   aocommon::FitsWriter _writer;
   std::string _filenamePrefix;
+};
+
+/**
+ * Creates WSCFitsWriters for the images of imaging table entries. It holds
+ * the state of the run that goes into the fits headers, so that jobs can write
+ * images with the same FITS keywords as the images written in wsclean.cpp. The
+ * referenced objects must outlive the factory.
+ */
+class WSCFitsWriterFactory {
+ public:
+  WSCFitsWriterFactory(const Settings& settings, const std::optional<radler::Radler>& deconvolution,
+                       const ObservationInfo& observation_info, double l_shift, double m_shift,
+                       size_t major_iteration_nr,
+                       const std::vector<OutputChannelInfo>& info_per_channel, double start_time)
+      : settings_(&settings),
+        deconvolution_(&deconvolution),
+        observation_info_(&observation_info),
+        l_shift_(l_shift),
+        m_shift_(m_shift),
+        major_iteration_nr_(major_iteration_nr),
+        info_per_channel_(&info_per_channel),
+        start_time_(start_time) {}
+
+  // Creates a writer for the polarization of the entry.
+  WSCFitsWriter Create(const ImagingTableEntry& entry, bool is_imaginary, bool is_model) const {
+    return Create(entry, entry.polarization, is_imaginary, is_model);
+  }
+
+  WSCFitsWriter Create(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
+                       bool is_imaginary, bool is_model) const {
+    return Create(entry, polarization, (*info_per_channel_)[entry.outputChannelIndex], is_imaginary,
+                  is_model);
+  }
+
+  // Creates a writer with the given channel info, instead of the info of
+  // the entry's output channel.
+  WSCFitsWriter Create(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
+                       const OutputChannelInfo& channel_info, bool is_imaginary,
+                       bool is_model) const {
+    return WSCFitsWriter(entry, polarization, is_imaginary, *settings_, *deconvolution_,
+                         *observation_info_, l_shift_, m_shift_, major_iteration_nr_,
+                         settings_->CommandLine(), channel_info, is_model, start_time_);
+  }
+
+ private:
+  const Settings* settings_;
+  const std::optional<radler::Radler>* deconvolution_;
+  const ObservationInfo* observation_info_;
+  double l_shift_;
+  double m_shift_;
+  size_t major_iteration_nr_;
+  const std::vector<OutputChannelInfo>* info_per_channel_;
+  double start_time_;
 };
 
 /**
