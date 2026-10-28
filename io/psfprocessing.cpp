@@ -123,4 +123,20 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
   return is_central;
 }
 
+bool ProcessFullPsf(const Settings& settings, const ImagingTableEntry& entry,
+                    const WSCFitsWriterFactory& writer_factory, aocommon::Image& image,
+                    OutputChannelInfo& channel_info) {
+  FullPsfInfo psf;
+  psf.facet_index = entry.facetIndex;
+  psf.facet = entry.facet.get();
+  psf.is_dd_psf = entry.isDdPsf;
+  psf.spectral_index_correction = entry.siCorrection;
+  psf.channel_index = entry.outputChannelIndex;
+  psf.interval_index = entry.outputIntervalIndex;
+  const auto create_writer = [&](const OutputChannelInfo& info) {
+    return writer_factory.Create(entry, entry.polarization, info, false, false);
+  };
+  return ProcessFullPsf(settings, psf, create_writer, image, channel_info);
+}
+
 }  // namespace wsclean

@@ -46,6 +46,15 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
                     const std::function<WSCFitsWriter(const OutputChannelInfo&)>& create_writer,
                     aocommon::Image& image, OutputChannelInfo& channel_info);
 
+/**
+ * Processes the full size PSF of an imaging table entry, see the overload
+ * above. Used for PSFs that are stitched from facets or read from disk.
+ * @param channel_info The info of the entry's output channel.
+ */
+bool ProcessFullPsf(const Settings& settings, const ImagingTableEntry& entry,
+                    const WSCFitsWriterFactory& writer_factory, aocommon::Image& image,
+                    OutputChannelInfo& channel_info);
+
 }  // namespace wsclean
 
 #endif

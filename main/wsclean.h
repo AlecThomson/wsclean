@@ -33,6 +33,8 @@
 
 #include "../msproviders/reorderedmsprovider.h"
 
+#include "jobs/loadexistingimagesjob.h"
+
 #include "stitchingmemory.h"
 #include "mshelper.h"
 #include "stopwatch.h"
@@ -105,8 +107,7 @@ class WSClean {
    * @brief Run first inversion on all entries within a group.
    * @details A group should contain all facets of a single image.
    */
-  void runFirstInversionGroup(ImagingTable::Group& facetGroup,
-                              std::unique_ptr<PrimaryBeam>& primaryBeam);
+  void runFirstInversionGroup(ImagingTable::Group& facetGroup);
   void runMajorIterations(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
 
   /**
@@ -169,7 +170,9 @@ class WSClean {
    * to be reset.
    */
   bool overrideImageSettings(const aocommon::FitsReader& reader);
-  void loadExistingImage(size_t facet_group_size, ImagingTableEntry& entry, bool isPSF);
+  // Loads the PSF or dirty images of an earlier run, see LoadExistingImagesJob.
+  void loadExistingImages(LoadExistingImagesJob::Kind kind,
+                          std::vector<ImagingTableEntry*> entries);
 
   void ImagePsf(ImagingTable::Group&& facet_group);
   void ImagePsfCallback(ImagingTable::Group facet_group, GriddingJobResult& result);
@@ -182,9 +185,6 @@ class WSClean {
 
   void saveUVImage(const aocommon::Image& image, const ImagingTableEntry& entry, bool isImaginary,
                    const std::string& prefix) const;
-
-  // Normalizes and fits a full size PSF and writes it, see ProcessFullPsf().
-  void processFullPSF(aocommon::Image& image, const ImagingTableEntry& entry);
 
   // Merges the channel info in a gridding result into the central channel info
   // (_infoPerChannel).
@@ -241,7 +241,6 @@ class WSClean {
 
   std::vector<OutputChannelInfo> _infoPerChannel;
   OutputChannelInfo _infoForMFS;
-  mutable std::mutex _infoForMFSMutex;
 
   std::unique_ptr<MsHelper> _msHelper;
   std::unique_ptr<GriddingJobFactory> _griddingJobFactory;

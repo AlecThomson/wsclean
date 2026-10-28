@@ -295,12 +295,14 @@ add_library(
   main/imageweightinitializer.cpp
   main/jobs/deconvolutionjob.cpp
   main/jobs/facetpartitionjob.cpp
+  main/jobs/facetstitchjob.cpp
+  main/jobs/loadexistingimagesjob.cpp
   main/jobs/mfweightsjob.cpp
+  main/jobs/primarybeamjob.cpp
   main/jobs/reorderjob.cpp
   main/jobs/resetmodelcolumnsjob.cpp
   main/jobs/writeimagesjob.cpp
   main/mshelper.cpp
-  main/facetstitching.cpp
   main/settings.cpp
   main/stitchingmemory.cpp
   main/stopwatch.cpp

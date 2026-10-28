@@ -6,7 +6,7 @@
 #include <schaapcommon/facets/facet.h>
 #include <schaapcommon/facets/facetimage.h>
 
-#include "../../main/facetstitching.h"
+#include "../../main/jobs/facetstitchjob.h"
 #include "../../math/tophatconvolution.h"
 
 #include <algorithm>

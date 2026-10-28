@@ -1,8 +1,11 @@
-#include "facetstitching.h"
+#include "facetstitchjob.h"
 
-#include "../math/imageoperations.h"
-#include "../math/tophatconvolution.h"
-#include "../structures/resources.h"
+#include "../../io/cachedimageset.h"
+#include "../../io/psfprocessing.h"
+#include "../../math/imageoperations.h"
+#include "../../math/tophatconvolution.h"
+#include "../../structures/resources.h"
+#include "../settings.h"
 
 #include <aocommon/logger.h>
 
@@ -16,6 +19,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -54,6 +58,16 @@ struct StitchExecutionPlan {
   size_t cpu_parallelism = 1;
   size_t image_slot_bytes = sizeof(float);
   size_t total_memory_slots = 1;
+};
+
+// What the stitching of all squared groups shares.
+struct StitchContext {
+  const Settings& settings;
+  std::vector<OutputChannelInfo>& info_per_channel;
+  const WSCFitsWriterFactory& writer_factory;
+  // Protects central_psf_index.
+  std::mutex mutex{};
+  std::optional<size_t> central_psf_index{};
 };
 
 std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
@@ -132,21 +146,19 @@ std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
   return corrected_images;
 }
 
-template <typename ProcessFullPsfFn, typename CreateWriterFn, typename CreateWriterForPolFn>
-void StitchSingleGroup(const ImagingTable::Group& facetGroup, size_t imageIndex,
-                       CachedImageSet& imageCache, StitchImageType type, Image& fullImage,
+void StitchSingleGroup(const ImagingTable::Group& facet_group, size_t image_index,
+                       CachedImageSet& image_cache, StitchImageType type, Image& full_image,
                        std::unique_ptr<Image>& weight_image,
-                       schaapcommon::facets::FacetImage& facetImage, bool apply_scalar,
+                       schaapcommon::facets::FacetImage& facet_image, bool apply_scalar,
                        const std::map<size_t, ImagingTable>& facets_by_index,
-                       const Settings& settings,
-                       const std::vector<OutputChannelInfo>& info_per_channel,
-                       ProcessFullPsfFn&& process_full_psf, CreateWriterFn&& create_writer,
-                       CreateWriterForPolFn&& create_writer_for_pol) {
+                       StitchContext& context) {
+  const Settings& settings = context.settings;
+  const std::vector<OutputChannelInfo>& info_per_channel = context.info_per_channel;
   const size_t feather_size =
       (type == StitchImageType::kFacetPbModel) ? 0 : settings.GetFeatherSize();
-  const bool isImaginary = (imageIndex == 1);
-  const bool apply_matrix = !facets_by_index.empty() && !isImaginary;
-  fullImage = 0.0f;
+  const bool is_imaginary = (image_index == 1);
+  const bool apply_matrix = !facets_by_index.empty() && !is_imaginary;
+  full_image = 0.0f;
   if (feather_size != 0) {
     if (weight_image)
       *weight_image = 0.0f;
@@ -154,83 +166,89 @@ void StitchSingleGroup(const ImagingTable::Group& facetGroup, size_t imageIndex,
       weight_image =
           std::make_unique<Image>(settings.trimmedImageWidth, settings.trimmedImageHeight, 0.0f);
   }
-  for (const std::shared_ptr<ImagingTableEntry>& facetEntry : facetGroup) {
-    facetImage.SetFacet(*facetEntry->facet, true);
+  for (const std::shared_ptr<ImagingTableEntry>& facet_entry : facet_group) {
+    facet_image.SetFacet(*facet_entry->facet, true);
     if (apply_matrix) {
-      const auto facet_iter = facets_by_index.find(facetEntry->facetIndex);
+      const auto facet_iter = facets_by_index.find(facet_entry->facetIndex);
       if (facet_iter == facets_by_index.end()) {
         throw std::runtime_error("Missing facet correction input for stitch task");
       }
       std::map<PolarizationEnum, Image> corrected_images =
-          LoadAndApplyFacetCorrection(facet_iter->second, imageCache, settings, info_per_channel);
-      const auto image_iter = corrected_images.find(facetEntry->polarization);
+          LoadAndApplyFacetCorrection(facet_iter->second, image_cache, settings, info_per_channel);
+      const auto image_iter = corrected_images.find(facet_entry->polarization);
       if (image_iter == corrected_images.end()) {
         throw std::runtime_error("Missing corrected polarization image for stitch task");
       }
-      std::copy(image_iter->second.begin(), image_iter->second.end(), facetImage.Data(0));
+      std::copy(image_iter->second.begin(), image_iter->second.end(), facet_image.Data(0));
     } else {
-      imageCache.LoadFacet(facetImage.Data(0), facetEntry->polarization,
-                           facetEntry->outputChannelIndex, facetEntry->facetIndex,
-                           facetEntry->facet.get(), isImaginary);
+      image_cache.LoadFacet(facet_image.Data(0), facet_entry->polarization,
+                            facet_entry->outputChannelIndex, facet_entry->facetIndex,
+                            facet_entry->facet.get(), is_imaginary);
     }
 
     if (apply_scalar) {
-      const size_t channelIndex = facetEntry->outputChannelIndex;
-      const double factor = info_per_channel[channelIndex]
-                                .averageFacetCorrection[facetEntry->facetIndex]
+      const size_t channel_index = facet_entry->outputChannelIndex;
+      const double factor = info_per_channel[channel_index]
+                                .averageFacetCorrection[facet_entry->facetIndex]
                                 .GetStokesIValue();
-      facetImage *= 1.0 / std::sqrt(factor);
+      facet_image *= 1.0 / std::sqrt(factor);
     }
 
     if (feather_size != 0) {
       const aocommon::Image mask =
-          CreateFeatheredFacetMask(facetImage, *facetEntry->facet, feather_size);
-      facetImage.AddWithMask(fullImage.Data(), weight_image->Data(), mask, 0);
+          CreateFeatheredFacetMask(facet_image, *facet_entry->facet, feather_size);
+      facet_image.AddWithMask(full_image.Data(), weight_image->Data(), mask, 0);
     } else {
-      facetImage.AddToImage({fullImage.Data()});
+      facet_image.AddToImage({full_image.Data()});
     }
   }
   if (weight_image) {
-    for (size_t i = 0; i != fullImage.Size(); ++i) {
+    for (size_t i = 0; i != full_image.Size(); ++i) {
       if ((*weight_image)[i] != 0.0)
-        fullImage[i] /= (*weight_image)[i];
+        full_image[i] /= (*weight_image)[i];
       else
-        fullImage[i] = 0.0;
+        full_image[i] = 0.0;
     }
   }
   if (type == StitchImageType::kDirty) {
     if (settings.isDirtySaved) {
-      WSCFitsWriter writer(create_writer(*facetGroup.front(), isImaginary, false));
+      WSCFitsWriter writer(
+          context.writer_factory.Create(*facet_group.front(), is_imaginary, false));
       Logger::Debug << "Writing dirty image...\n";
-      writer.WriteImage("dirty.fits", fullImage);
+      writer.WriteImage("dirty.fits", full_image);
     }
   }
   if (type == StitchImageType::kFacetPbModel) {
-    WSCFitsWriter writer(create_writer(*facetGroup.front(), isImaginary, false));
+    WSCFitsWriter writer(context.writer_factory.Create(*facet_group.front(), is_imaginary, false));
     Logger::Debug << "Writing facet-corrected primary-beam model image...\n";
-    writer.WriteImage("model-fpb.fits", fullImage);
+    writer.WriteImage("model-fpb.fits", full_image);
   }
 
   if (type == StitchImageType::kPSF) {
-    const ImagingTableEntry& entry = *facetGroup.front();
-    process_full_psf(fullImage, entry);
+    const ImagingTableEntry& entry = *facet_group.front();
+    const bool is_fit_stored = ProcessFullPsf(settings, entry, context.writer_factory, full_image,
+                                              context.info_per_channel[entry.outputChannelIndex]);
+    if (is_fit_stored) {
+      std::lock_guard<std::mutex> lock(context.mutex);
+      context.central_psf_index = entry.facetIndex;
+    }
   }
 
   if (type != StitchImageType::kFacetPbModel) {
-    const size_t channelIndex = facetGroup.front()->outputChannelIndex;
-    const PolarizationEnum polarization = facetGroup.front()->polarization;
+    const size_t channel_index = facet_group.front()->outputChannelIndex;
+    const PolarizationEnum polarization = facet_group.front()->polarization;
     WSCFitsWriter cache_writer =
-        create_writer_for_pol(*facetGroup.front(), polarization, false, false);
-    imageCache.Store(fullImage, cache_writer, polarization, channelIndex, isImaginary);
+        context.writer_factory.Create(*facet_group.front(), polarization, false, false);
+    image_cache.Store(full_image, cache_writer, polarization, channel_index, is_imaginary);
   }
 }
 
 }  // namespace
 
-aocommon::Image CreateFeatheredFacetMask(const schaapcommon::facets::FacetImage& facetImage,
+aocommon::Image CreateFeatheredFacetMask(const schaapcommon::facets::FacetImage& facet_image,
                                          const schaapcommon::facets::Facet& facet,
                                          size_t feather_size) {
-  aocommon::Image mask = facetImage.MakeMask();
+  aocommon::Image mask = facet_image.MakeMask();
   const bool needs_padding = facet.GetConvolutionBox() != facet.GetTrimmedBoundingBox();
   size_t left = 0;
   size_t top = 0;
@@ -271,21 +289,15 @@ aocommon::Image CreateFeatheredFacetMask(const schaapcommon::facets::FacetImage&
   return mask;
 }
 
-void StitchFacets(const ImagingTable& table, CachedImageSet& image_cache, StitchImageType type,
-                  const StitchFacetsConfig& config) {
-  const Settings& settings = *config.settings;
-  const std::vector<OutputChannelInfo>& info_per_channel = *config.info_per_channel;
-
-  if (config.facet_count == 0) return;
+std::unique_ptr<JobResult> FacetStitchJob::Run(JobContext& job_context) {
+  const Settings& settings = job_context.settings;
+  const ImagingTable& table = table_;
+  const StitchImageType type = type_;
+  StitchContext context{.settings = settings,
+                        .info_per_channel = *info_per_channel_,
+                        .writer_factory = writer_factory_};
 
   Logger::Info << "Stitching facets onto full image...\n";
-
-  if (type == StitchImageType::kDirty) {
-    for (const ImagingTable::Group& facet_group : table.FacetGroups()) {
-      config.initialize_model_images(*facet_group.front(), facet_group.front()->polarization,
-                                     table.MaxFacetGroupIndex());
-    }
-  }
 
   StitchExecutionPlan execution_plan;
   const size_t max_parallel_jobs = std::max<size_t>(1, table.SquaredGroupCount());
@@ -300,16 +312,6 @@ void StitchFacets(const ImagingTable& table, CachedImageSet& image_cache, Stitch
       static_cast<int64_t>(execution_plan.image_slot_bytes), available_memory - reserve_memory);
   execution_plan.total_memory_slots = std::max<size_t>(
       1, static_cast<size_t>(usable_stitch_memory / execution_plan.image_slot_bytes));
-  const auto process_full_psf = [&](Image& image, const ImagingTableEntry& entry) {
-    config.process_full_psf(image, entry);
-  };
-  const auto create_writer = [&](const ImagingTableEntry& entry, bool is_imaginary, bool is_model) {
-    return config.create_writer(entry, is_imaginary, is_model);
-  };
-  const auto create_writer_for_pol = [&](const ImagingTableEntry& entry, PolarizationEnum pol,
-                                         bool is_imaginary, bool is_model) {
-    return config.create_writer_for_pol(entry, pol, is_imaginary, is_model);
-  };
 
   execution_plan.jobs.reserve(table.SquaredGroupCount());
   for (size_t sq_group = 0; sq_group != table.SquaredGroupCount(); ++sq_group) {
@@ -366,15 +368,18 @@ void StitchFacets(const ImagingTable& table, CachedImageSet& image_cache, Stitch
             }
             const size_t image_count = facet_group.front()->imageCount;
             for (size_t image_index = 0; image_index != image_count; ++image_index) {
-              StitchSingleGroup(facet_group, image_index, image_cache, job.type,
+              StitchSingleGroup(facet_group, image_index, *image_cache_, job.type,
                                 workspace.full_image, workspace.weight_image, workspace.facet_image,
                                 job.apply_correction && !job.apply_matrix, facets_by_index,
-                                settings, info_per_channel, process_full_psf, create_writer,
-                                create_writer_for_pol);
+                                context);
             }
           }
         }
       });
+
+  auto result = std::make_unique<Result>();
+  result->central_psf_index = context.central_psf_index;
+  return result;
 }
 
 }  // namespace wsclean
