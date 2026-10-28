@@ -98,8 +98,6 @@ class WSClean {
   std::unique_ptr<typename std::decay_t<JobT>::Result> RunJobAndWait(JobT&& job);
 
   void runIndependentGroup(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
-  void saveRestoredImagesForGroup(const ImagingTable::Group& group,
-                                  std::unique_ptr<PrimaryBeam>& primaryBeam) const;
   void predictGroup(const ImagingTable& groupTable);
 
   void runFirstInversions(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
@@ -110,30 +108,12 @@ class WSClean {
   void runFirstInversionGroup(ImagingTable::Group& facetGroup);
   void runMajorIterations(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
 
-  /**
-   * Returns true when gridding is done with a-terms. This can either
-   * be enabled by setting the gridWithBeam setting to true or by providing
-   * an aterm config file. */
-  bool griddingUsesATerms() const {
-    return _settings.gridWithBeam || !_settings.atermConfigFilename.empty();
-  }
-
-  /**
-   * True when the imaging uses any of the methods to apply a beam.
-   * A beam can be applied through facetting (with solutions or beam),
-   * through gridding with the beam using IDG or by correcting for the beam
-   * in image space after imaging.
-   */
-  bool usesBeam() const {
-    return _settings.applyPrimaryBeam || _settings.applyFacetBeam ||
-           !_settings.facetSolutionFiles.empty() || griddingUsesATerms();
-  }
-
   std::string PredictModelFileSuffix() const {
     return _settings.applyFacetBeam
                ? "-model-fpb.fits"
-               : ((_settings.UseFacetCorrections() || griddingUsesATerms()) ? "-model-pb.fits"
-                                                                            : "-model.fits");
+               : ((_settings.UseFacetCorrections() || _settings.GriddingUsesATerms())
+                      ? "-model-pb.fits"
+                      : "-model.fits");
   }
 
   ObservationInfo getObservationInfo() const;
@@ -182,9 +162,6 @@ class WSClean {
                          bool is_first_inversion);
 
   void Predict(const ImagingTable::Group& facet_group);
-
-  void saveUVImage(const aocommon::Image& image, const ImagingTableEntry& entry, bool isImaginary,
-                   const std::string& prefix) const;
 
   // Merges the channel info in a gridding result into the central channel info
   // (_infoPerChannel).

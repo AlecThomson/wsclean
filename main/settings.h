@@ -296,6 +296,23 @@ class Settings {
   bool UseFacetCorrections() const { return applyFacetBeam || !facetSolutionFiles.empty(); }
 
   /**
+   * True when gridding is done with a-terms. This can either be enabled by
+   * setting gridWithBeam to true or by providing an aterm config file.
+   */
+  bool GriddingUsesATerms() const { return gridWithBeam || !atermConfigFilename.empty(); }
+
+  /**
+   * True when the imaging uses any of the methods to apply a beam.
+   * A beam can be applied through facetting (with solutions or beam),
+   * through gridding with the beam using IDG or by correcting for the beam
+   * in image space after imaging.
+   */
+  bool UsesBeam() const {
+    return applyPrimaryBeam || applyFacetBeam || !facetSolutionFiles.empty() ||
+           GriddingUsesATerms();
+  }
+
+  /**
    * Stores a copy of the command line used to launch WSClean.
    *
    * This is intended purely for informational purposes, such as writing

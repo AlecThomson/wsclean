@@ -1,13 +1,9 @@
 #include "wsclean.h"
 
-#include "../math/imageoperations.h"
-
-#include "../io/componentlistwriter.h"
 #include "../io/facetreader.h"
 #include "../io/imagecaches.h"
 #include "../io/imagefilename.h"
 #include "../io/imageweightcache.h"
-#include "../io/psfprocessing.h"
 #include "../io/wscfitswriter.h"
 
 #include "../scheduling/jobscheduler.h"
@@ -16,10 +12,13 @@
 #include "jobs/facetpartitionjob.h"
 #include "jobs/facetstitchjob.h"
 #include "jobs/loadexistingimagesjob.h"
+#include "jobs/mfsimagesjob.h"
 #include "jobs/mfweightsjob.h"
 #include "jobs/primarybeamjob.h"
 #include "jobs/reorderjob.h"
 #include "jobs/resetmodelcolumnsjob.h"
+#include "jobs/restoreimagesjob.h"
+#include "jobs/sourcelistjob.h"
 #include "jobs/writeimagesjob.h"
 
 #include "../system/application.h"
@@ -48,7 +47,6 @@
 #include <aocommon/uvector.h>
 #include <aocommon/units/angle.h>
 
-#include <schaapcommon/math/restoreimage.h>
 #include <schaapcommon/fitters/nlplfitter.h>
 
 #include <fftw3.h>
@@ -250,7 +248,7 @@ void WSClean::stitchFacets(const ImagingTable& table, CachedImageSet& image_cach
 void WSClean::ImageMain(ImagingTable::Group& facet_group, bool isFirstInversion,
                         bool updateBeamInfo) {
   std::vector<std::unique_ptr<AverageBeam>> average_beams;
-  if (!isFirstInversion && griddingUsesATerms()) {
+  if (!isFirstInversion && _settings.GriddingUsesATerms()) {
     average_beams.reserve(facet_group.size());
     for (const std::shared_ptr<ImagingTableEntry>& entry : facet_group) {
       average_beams.push_back(
@@ -306,7 +304,7 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResu
 
     storeAverageBeam(entry, facet_result.averageBeam);
 
-    if (isFirstInversion && griddingUsesATerms()) {
+    if (isFirstInversion && _settings.GriddingUsesATerms()) {
       Logger::Info << "Writing IDG beam image...\n";
       ImageFilename imageName(entry.outputChannelIndex, entry.outputIntervalIndex);
       if (!facet_result.averageBeam || facet_result.averageBeam->Empty()) {
@@ -510,6 +508,12 @@ void WSClean::RunClean() {
       runIndependentGroup(group, primaryBeam);
     }
 
+    if (_settings.channelsOut > 1) {
+      _infoForMFS =
+          RunJobAndWait(MfsImagesJob(intervalIndex, _infoPerChannel, _infoForMFS, _ddPsfCount))
+              ->info_for_mfs;
+    }
+
     // The PSF and residual caches are owned by the job scheduler.
     psf_images_ = nullptr;
     residual_images_ = nullptr;
@@ -518,101 +522,6 @@ void WSClean::RunClean() {
     // Resetting the MsHelper will destroy its reordered ms handles and
     // thereby clear the temporary files if -save-reordered is not present.
     _msHelper.reset();
-
-    if (_settings.channelsOut > 1) {
-      for (PolarizationEnum pol : _settings.polarizations) {
-        bool psfWasMade = (_settings.deconvolutionIterationCount > 0 || _settings.makePSF ||
-                           _settings.makePSFOnly) &&
-                          pol == *_settings.polarizations.begin();
-
-        if (psfWasMade) {
-          const size_t n_directions = _ddPsfCount ? _ddPsfCount : 1;
-          Logger::Debug << "Using PSF index " << _infoForMFS.centralPsfIndex
-                        << " for MF restoring beam fitting.\n";
-          for (size_t direction = 0; direction != n_directions; ++direction) {
-            std::optional<size_t> dd_psf_dir =
-                _ddPsfCount ? std::optional<size_t>(direction) : std::nullopt;
-            OutputChannelInfo mfs_info = _infoForMFS;
-            math::MakeMFSImage(_settings, _infoPerChannel, mfs_info, "psf", intervalIndex, pol,
-                               ImageFilenameType::Psf, dd_psf_dir);
-            if (_settings.savePsfPb)
-              math::MakeMFSImage(_settings, _infoPerChannel, mfs_info, "psf-pb", intervalIndex, pol,
-                                 ImageFilenameType::Psf, dd_psf_dir);
-            if (direction == _infoForMFS.centralPsfIndex || _ddPsfCount == 0) {
-              _infoForMFS = mfs_info;
-            }
-          }
-        }
-        if (griddingUsesATerms()) {
-          math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "", intervalIndex, pol,
-                             ImageFilenameType::Beam);
-          // When faceting without beam, no beam images are stored, so skip
-          // making the MFS beams in this case. In all other cases with beam, do
-          // make them:
-        } else if (usesBeam() &&
-                   (_settings.facetSolutionFiles.empty() || _settings.applyFacetBeam)) {
-          // The (complex valued but Hermitian) Mueller matrices are stored with
-          // 16 elements:
-          constexpr size_t n_matrix_elements = 16;
-          for (size_t beam_index = 0; beam_index != n_matrix_elements; ++beam_index) {
-            math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, std::to_string(beam_index),
-                               intervalIndex, pol, ImageFilenameType::Beam);
-          }
-        }
-
-        if (!(pol == Polarization::YX && _settings.polarizations.count(Polarization::XY) != 0) &&
-            !_settings.makePSFOnly) {
-          if (_settings.isDirtySaved)
-            math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "dirty", intervalIndex, pol,
-                               ImageFilenameType::Normal);
-          if (_settings.deconvolutionIterationCount == 0) {
-            math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "image", intervalIndex, pol,
-                               ImageFilenameType::Normal);
-            if (usesBeam())
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "image-pb", intervalIndex,
-                                 pol, ImageFilenameType::Normal);
-          } else {
-            math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "residual", intervalIndex,
-                               pol, ImageFilenameType::Normal);
-            math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "model", intervalIndex, pol,
-                               ImageFilenameType::Normal);
-            math::RenderMFSImage(_settings, _infoForMFS, intervalIndex, pol, false, false);
-            if (usesBeam()) {
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "residual-pb",
-                                 intervalIndex, pol, ImageFilenameType::Normal);
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "model-pb", intervalIndex,
-                                 pol, ImageFilenameType::Normal);
-              math::RenderMFSImage(_settings, _infoForMFS, intervalIndex, pol, false, true);
-            }
-          }
-          if (Polarization::IsComplex(pol)) {
-            if (_settings.isDirtySaved)
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "dirty", intervalIndex,
-                                 pol, ImageFilenameType::Imaginary);
-            if (_settings.deconvolutionIterationCount == 0) {
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "image", intervalIndex,
-                                 pol, ImageFilenameType::Imaginary);
-              if (usesBeam())
-                math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "image-pb",
-                                   intervalIndex, pol, ImageFilenameType::Imaginary);
-            } else {
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "residual", intervalIndex,
-                                 pol, ImageFilenameType::Imaginary);
-              math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "model", intervalIndex,
-                                 pol, ImageFilenameType::Imaginary);
-              math::RenderMFSImage(_settings, _infoForMFS, intervalIndex, pol, true, false);
-              if (usesBeam()) {
-                math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "residual-pb",
-                                   intervalIndex, pol, ImageFilenameType::Imaginary);
-                math::MakeMFSImage(_settings, _infoPerChannel, _infoForMFS, "model-pb",
-                                   intervalIndex, pol, ImageFilenameType::Imaginary);
-                math::RenderMFSImage(_settings, _infoForMFS, intervalIndex, pol, true, true);
-              }
-            }
-          }
-        }
-      }
-    }
   }
 }
 
@@ -832,86 +741,6 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
   Logger::Info << "Inversion: " << _inversionWatch.ToString()
                << ", prediction: " << _predictingWatch.ToString()
                << ", deconvolution: " << _deconvolutionWatch.ToString() << '\n';
-}
-
-void WSClean::saveRestoredImagesForGroup(const ImagingTable::Group& group,
-                                         std::unique_ptr<PrimaryBeam>& primaryBeam) const {
-  const ImagingTableEntry& tableEntry = *group.front();
-  assert(tableEntry.facetIndex == 0);
-
-  // Restore model to residual and save image
-  const size_t channel_index = tableEntry.outputChannelIndex;
-  const OutputChannelInfo& channel_info = _infoPerChannel[channel_index];
-
-  PolarizationEnum curPol = tableEntry.polarization;
-  for (size_t imageIter = 0; imageIter != tableEntry.imageCount; ++imageIter) {
-    bool isImaginary = (imageIter == 1);
-    WSCFitsWriter writer(createWSCFitsWriter(tableEntry, isImaginary, false));
-    Image restoredImage(_settings.trimmedImageWidth, _settings.trimmedImageHeight);
-    residual_images_->Load(restoredImage.Data(), curPol, channel_index, isImaginary);
-
-    if (_settings.deconvolutionIterationCount != 0)
-      writer.WriteImage("residual.fits", restoredImage);
-
-    if (_settings.isUVImageSaved) saveUVImage(restoredImage, tableEntry, isImaginary, "uv");
-
-    Image modelImage(_settings.trimmedImageWidth, _settings.trimmedImageHeight);
-    _modelImages.Load(modelImage.Data(), curPol, channel_index, isImaginary);
-    double beamMaj = channel_info.beamMaj;
-    double beamMin, beamPA;
-    std::string beamStr;
-    if (std::isfinite(beamMaj)) {
-      beamMin = channel_info.beamMin;
-      beamPA = channel_info.beamPA;
-      beamStr = "(beam=" + Angle::ToNiceString(beamMin) + "-" + Angle::ToNiceString(beamMaj) +
-                ", PA=" + Angle::ToNiceString(beamPA) + ")";
-    } else {
-      beamStr = "(beam is neither fitted nor estimated -- using delta scales!)";
-      beamMaj = 0.0;
-      beamMin = 0.0;
-      beamPA = 0.0;
-    }
-    Logger::Info << "Rendering sources to restored image " + beamStr + "... ";
-    Logger::Info.Flush();
-    schaapcommon::math::RestoreImage(restoredImage.Data(), modelImage.Data(),
-                                     _settings.trimmedImageWidth, _settings.trimmedImageHeight,
-                                     beamMaj, beamMin, beamPA, _settings.pixelScaleX,
-                                     _settings.pixelScaleY);
-    Logger::Info << "DONE\n";
-    modelImage.Reset();
-
-    Logger::Info << "Writing restored image... ";
-    Logger::Info.Flush();
-    writer.WriteImage("image.fits", restoredImage);
-    Logger::Info << "DONE\n";
-    restoredImage.Reset();
-
-    const bool has_facet_solutions = !_settings.facetSolutionFiles.empty();
-    ImageFilename imageName = ImageFilename(channel_index, tableEntry.outputIntervalIndex);
-
-    // Checking for the _last_ polarization ensures that all images are
-    // available before applying the primarybeam
-    if (curPol == *_settings.polarizations.rbegin()) {
-      if (griddingUsesATerms()) {
-        IdgMsGridder::SavePBCorrectedImages(writer.Writer(), imageName, "image", _settings);
-        if (_settings.savePsfPb)
-          IdgMsGridder::SavePBCorrectedImages(writer.Writer(), imageName, "psf", _settings);
-        if (_settings.deconvolutionIterationCount != 0) {
-          IdgMsGridder::SavePBCorrectedImages(writer.Writer(), imageName, "residual", _settings);
-          IdgMsGridder::SavePBCorrectedImages(writer.Writer(), imageName, "model", _settings);
-        }
-      } else if (_settings.applyPrimaryBeam || _settings.applyFacetBeam || has_facet_solutions) {
-        if (has_facet_solutions)
-          primaryBeam->CorrectBeamForFacetGain(imageName, group, channel_info);
-        primaryBeam->CorrectImages(writer.Writer(), imageName, "image");
-        if (_settings.savePsfPb) primaryBeam->CorrectImages(writer.Writer(), imageName, "psf");
-        if (_settings.deconvolutionIterationCount != 0) {
-          primaryBeam->CorrectImages(writer.Writer(), imageName, "residual");
-          primaryBeam->CorrectImages(writer.Writer(), imageName, "model");
-        }
-      }
-    }
-  }
 }
 
 void WSClean::initializeModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
@@ -1342,31 +1171,13 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
     stitchFacets(tableWithoutDdPsf, _modelImages, StitchImageType::kFacetPbModel);
   }
 
-  for (const ImagingTable::Group& facet_group : facet_groups) {
-    saveRestoredImagesForGroup(facet_group, primaryBeam);
-  }
+  RunJobAndWait(RestoreImagesJob(facet_groups, *residual_images_, _modelImages, _infoPerChannel,
+                                 primaryBeam.get(), FitsWriterFactory()));
 
   if (_settings.saveSourceList) {
-    std::unique_ptr<radler::WorkTable> deconvolution_table =
-        tableWithoutDdPsf.CreateDeconvolutionTable(_settings.deconvolutionChannelCount,
-                                                   *psf_images_, _modelImages, *residual_images_);
-    ComponentListWriter componentListWriter(_settings, std::move(deconvolution_table));
-    componentListWriter.SaveSourceList(*_deconvolution, _observationInfo.phaseCentreRA,
-                                       _observationInfo.phaseCentreDec, _l_shift, _m_shift);
-    if (usesBeam()) {
-      componentListWriter.SavePbCorrectedSourceList(*_deconvolution, _observationInfo.phaseCentreRA,
-                                                    _observationInfo.phaseCentreDec, _l_shift,
-                                                    _m_shift);
-      if (_settings.UseFacetCorrections()) {
-        const std::vector<std::vector<double>> corrections =
-            GetFacetPbCorrectionMap(_infoPerChannel);
-        std::vector<double> weights(_infoPerChannel.size());
-        for (size_t i = 0; i != _infoPerChannel.size(); ++i) weights[i] = _infoPerChannel[i].weight;
-        componentListWriter.SaveFacetPbCorrectedSourceList(
-            *_deconvolution, corrections, weights, _imagingTable, _observationInfo.phaseCentreRA,
-            _observationInfo.phaseCentreDec, _l_shift, _m_shift);
-      }
-    }
+    RunJobAndWait(SourceListJob(tableWithoutDdPsf, _imagingTable, *psf_images_, _modelImages,
+                                *residual_images_, *_deconvolution, _infoPerChannel,
+                                _observationInfo, _l_shift, _m_shift));
   }
 
   _deconvolution->FreeDeconvolutionAlgorithms();
@@ -1425,12 +1236,6 @@ MSSelection WSClean::selectInterval(MSSelection& fullSelection, size_t intervalI
         start_index + (end_index - start_index) * (intervalIndex + 1) / _settings.intervalsOut);
     return newSelection;
   }
-}
-
-void WSClean::saveUVImage(const Image& image, const ImagingTableEntry& entry, bool isImaginary,
-                          const std::string& prefix) const {
-  WSCFitsWriter writer(createWSCFitsWriter(entry, isImaginary, false));
-  SaveUvImage(image, _infoPerChannel[entry.outputChannelIndex].normalizationFactor, prefix, writer);
 }
 
 void WSClean::makeImagingTable(size_t outputIntervalIndex) {

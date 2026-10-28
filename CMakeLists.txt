@@ -297,10 +297,13 @@ add_library(
   main/jobs/facetpartitionjob.cpp
   main/jobs/facetstitchjob.cpp
   main/jobs/loadexistingimagesjob.cpp
+  main/jobs/mfsimagesjob.cpp
   main/jobs/mfweightsjob.cpp
   main/jobs/primarybeamjob.cpp
   main/jobs/reorderjob.cpp
   main/jobs/resetmodelcolumnsjob.cpp
+  main/jobs/restoreimagesjob.cpp
+  main/jobs/sourcelistjob.cpp
   main/jobs/writeimagesjob.cpp
   main/mshelper.cpp
   main/settings.cpp

@@ -91,7 +91,7 @@ void ComponentListWriter::SavePbCorrectedSourceList(const radler::Radler& deconv
 }
 
 std::vector<std::vector<double>> GetFacetPbCorrectionMap(
-    std::span<OutputChannelInfo> channel_infos) {
+    std::span<const OutputChannelInfo> channel_infos) {
   std::vector<std::vector<double>> result;
   for (const OutputChannelInfo& channel_info : channel_infos) {
     std::vector<double>& channel_values = result.emplace_back();

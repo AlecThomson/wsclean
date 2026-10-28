@@ -61,7 +61,7 @@ class ComponentListWriter {
  * Returns a vector such that vector[channel][facet] returns the Stokes I correction factor.
  */
 std::vector<std::vector<double>> GetFacetPbCorrectionMap(
-    std::span<OutputChannelInfo> channel_infos);
+    std::span<const OutputChannelInfo> channel_infos);
 
 }  // namespace wsclean
 
