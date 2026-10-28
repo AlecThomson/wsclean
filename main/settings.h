@@ -122,6 +122,8 @@ class Settings {
   std::string reusePsfPrefix, reuseDirtyPrefix;
   bool writeImagingWeightSpectrumColumn = false;
   std::string temporaryDirectory;
+  // See -node-local-temp-dir. If empty, the files are stored next to the other temporary images.
+  std::string node_local_temporary_directory;
   bool forceReorder = false;
   bool forceNoReorder = false;
   bool doReorder = true;
