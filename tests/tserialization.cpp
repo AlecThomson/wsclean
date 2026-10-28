@@ -112,6 +112,7 @@ BOOST_AUTO_TEST_CASE(gridding_job_result) {
   a.channel_info.visibilityCount = 5;
   a.overrides_beam_info = true;
   a.has_channel_info = true;
+  a.error = "Gridding failed";
 
   SerialOStream ostr;
   SerializeJobResult(a, ostr);
@@ -121,6 +122,7 @@ BOOST_AUTO_TEST_CASE(gridding_job_result) {
   GriddingJobResult& b = static_cast<GriddingJobResult&>(*result);
 
   BOOST_CHECK_EQUAL(b.unique_id, a.unique_id);
+  BOOST_CHECK_EQUAL(b.error, a.error);
   BOOST_CHECK_EQUAL(b.start_time, a.start_time);
   BOOST_REQUIRE_EQUAL(b.facets.size(), 2u);
   BOOST_CHECK(!b.facets[0].cache);

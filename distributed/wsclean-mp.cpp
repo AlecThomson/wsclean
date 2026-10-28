@@ -8,8 +8,10 @@
 #include <aocommon/checkblas.h>
 #include <aocommon/logger.h>
 
+#include <chrono>
 #include <exception>
 #include <iostream>
+#include <thread>
 
 #include <mpi.h>
 
@@ -22,6 +24,9 @@ using wsclean::Worker;
 using wsclean::WSClean;
 
 namespace {
+// Gives the main node an opportunity to log errors before any worker aborts all processes.
+constexpr std::chrono::minutes kStartupAbortDelay(2);
+
 void SetMpiSettings(Settings& settings, size_t n_nodes) {
   settings.nMpiNodes = n_nodes;
 
@@ -63,6 +68,8 @@ int main(int argc, char* argv[]) {
   // bad parameters. This variable is used to keep track if full errors
   // should be reported
   bool shortException = false;
+  // True once this process has finished its startup; see MPI_Abort() below.
+  bool is_running = false;
   try {
     bool parseResult = false;
     shortException = !main;
@@ -76,6 +83,7 @@ int main(int argc, char* argv[]) {
       SetMpiSettings(settings, world_size);
       CommandLine::Validate(wsclean);
       shortException = false;
+      is_running = true;
       if (main) {
         CommandLine::Run(wsclean);
         const JobMessage message(JobMessage::Type::kFinish, 0);
@@ -107,6 +115,11 @@ int main(int argc, char* argv[]) {
       Logger::Error << "+ + + + + + + + + + + + + + + + + + +\n";
     }
     result = -1;
+    // A failing process aborts all processes, because otherwise the other processes would stall
+    // waiting for the failed node forever. During startup, a worker should first wait, see
+    // kStartupAbortDelay.
+    if (!main && !is_running) std::this_thread::sleep_for(kStartupAbortDelay);
+    MPI_Abort(MPI_COMM_WORLD, result);
   }
   MPI_Finalize();
   return result;

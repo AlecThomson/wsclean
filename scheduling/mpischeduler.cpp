@@ -27,10 +27,14 @@ namespace wsclean {
 namespace {
 constexpr int kMainNode = 0;
 constexpr int kTag = 0;
+// If true, the local scheduler passes results and errors on to this scheduler, see
+// ThreadedScheduler().
+constexpr bool kForwardResults = true;
 }  // namespace
 
 MPIScheduler::MPIScheduler(const Settings& settings)
-    : JobScheduler(settings), local_scheduler_(settings.parallelGridding, settings) {
+    : JobScheduler(settings),
+      local_scheduler_(settings.parallelGridding, settings, kForwardResults) {
   int world_size;
   MPI_Comm_size(MPI_COMM_WORLD, &world_size);
 
@@ -59,6 +63,14 @@ MPIScheduler::MPIScheduler(const Settings& settings)
 }
 
 void MPIScheduler::RunJob(std::unique_ptr<Job> job, JobCallback finish_callback) {
+  bool a_job_failed;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    a_job_failed = !job_error_.empty();
+  }
+  // After a failure, no new jobs are started. Finish() lets the running jobs
+  // complete, so that their results are stored, and then throws.
+  if (a_job_failed) Finish();
   if (!is_running_) {
     is_finishing_ = false;
     if (available_room_.size() > 1) receive_thread_ = std::thread([&]() { ReceiveLoop(); });
@@ -83,6 +95,15 @@ void MPIScheduler::RunJob(std::unique_ptr<Job> job, JobCallback finish_callback)
 
   std::lock_guard<std::mutex> lock(mutex_);
   ProcessReadyList_UNSYNCHRONIZED();
+}
+
+void MPIScheduler::ThrowIfAJobFailed() {
+  std::string error;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::swap(error, job_error_);
+  }
+  if (!error.empty()) throw std::runtime_error(error);
 }
 
 void MPIScheduler::Finish() {
@@ -122,6 +143,7 @@ void MPIScheduler::Finish() {
     // A lock is no longer required, because all threads have stopped.
     ProcessReadyList_UNSYNCHRONIZED();
   }
+  ThrowIfAJobFailed();
 }
 
 void MPIScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
@@ -209,8 +231,9 @@ size_t MPIScheduler::GetNode(const Job& job, JobCallback&& finish_callback) {
   }
 
   // Store the callback function.
-  assert(callbacks_.count(job.unique_id) == 0);
-  callbacks_.emplace(job.unique_id, std::move(finish_callback));
+  assert(pending_jobs_.count(job.unique_id) == 0);
+  pending_jobs_.emplace(job.unique_id,
+                        PendingJob{std::move(finish_callback), job.Description(), node});
 
   return node;
 }
@@ -252,8 +275,16 @@ void MPIScheduler::ProcessReadyList_UNSYNCHRONIZED() {
     const uint32_t job_id = ready_list_.back().first;
     std::unique_ptr<JobResult> result = std::move(ready_list_.back().second);
     ready_list_.pop_back();
-    callbacks_[job_id](std::move(result));
-    callbacks_.erase(job_id);
+    assert(result);
+    PendingJob& pending_job = pending_jobs_[job_id];
+    if (result->error.empty()) {
+      pending_job.callback(std::move(result));
+    } else if (job_error_.empty()) {
+      // The error is thrown by ThrowIfAJobFailed(), from the main thread.
+      job_error_ = "The " + pending_job.description + " with id " + std::to_string(job_id) +
+                   " failed on node " + std::to_string(pending_job.node) + ":\n" + result->error;
+    }
+    pending_jobs_.erase(job_id);
   }
 }
 

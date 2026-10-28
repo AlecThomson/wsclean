@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 
 #include <aocommon/queue.h>
@@ -90,6 +91,10 @@ class MPIScheduler final : public JobScheduler {
   bool AWorkerIsRunning_UNSYNCHRONIZED();
 
   void ProcessJobResult(size_t node, size_t body_size);
+
+  // Throws if a job failed on any node, see JobResult::error. Since jobs
+  // that failed are not passed to their callback, the run can not continue.
+  void ThrowIfAJobFailed();
   /**
    * Stores 'result' in ready_list_ and updates the available slots of 'node'.
    */
@@ -102,8 +107,20 @@ class MPIScheduler final : public JobScheduler {
   std::thread receive_thread_;
   /** Stores results of ready jobs. */
   std::vector<std::pair<uint32_t, std::unique_ptr<JobResult>>> ready_list_;
-  /** Stores callbacks, indexed by job id. */
-  std::map<size_t, JobCallback> callbacks_;
+  // A job that has been sent to a node, and of which the result is awaited.
+  struct PendingJob {
+    JobCallback callback;
+    // For error messages, see Job::Description().
+    std::string description;
+    size_t node;
+  };
+  /** Stores the pending jobs, indexed by job id. */
+  std::map<size_t, PendingJob> pending_jobs_;
+  /**
+   * Describes the first job that failed, if any. Results with an error are
+   * not passed to their callback.
+   */
+  std::string job_error_;
 
   /**
    * Available execution room for jobs for each node.

@@ -33,12 +33,28 @@ class JobResult {
   // The unique_id of the Job that produced the result.
   uint32_t unique_id = 0;
 
+  // Empty, unless the job failed: then it describes the error. Errors of jobs
+  // that run in MPI mode are passed to the main node this way, which then
+  // throws.
+  std::string error;
+
  protected:
   JobResult() = default;
   JobResult(const JobResult&) = delete;
   JobResult(JobResult&&) noexcept = default;
   JobResult& operator=(const JobResult&) = delete;
   JobResult& operator=(JobResult&&) noexcept = default;
+};
+
+/**
+ * The result of a job that failed before it produced a result of its own type.
+ * It only holds the error.
+ */
+class FailedJobResult final : public JobResult {
+ public:
+  FailedJobResult() = default;
+  void Serialize(aocommon::SerialOStream& stream) const override {}
+  void Unserialize(aocommon::SerialIStream& stream) override {}
 };
 
 // What a job can use while it runs.

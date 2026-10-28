@@ -18,6 +18,8 @@ namespace {
 // type with these values.
 enum class JobType : uint32_t {
   kGridding,
+  // The result of a job that failed before it produced a result of its own type.
+  kFailed,
 };
 
 JobType GetJobType(const Job& job) {
@@ -27,6 +29,7 @@ JobType GetJobType(const Job& job) {
 
 JobType GetResultType(const JobResult& result) {
   if (dynamic_cast<const GriddingJobResult*>(&result)) return JobType::kGridding;
+  if (dynamic_cast<const FailedJobResult*>(&result)) return JobType::kFailed;
   throw std::runtime_error("This type of job result can not be sent to another node");
 }
 
@@ -34,6 +37,9 @@ std::unique_ptr<Job> MakeJob(uint32_t type) {
   switch (static_cast<JobType>(type)) {
     case JobType::kGridding:
       return std::make_unique<GriddingJob>();
+    case JobType::kFailed:
+      // A failed result has no job.
+      break;
   }
   throw std::runtime_error("Received a job of unknown type " + std::to_string(type));
 }
@@ -42,6 +48,8 @@ std::unique_ptr<JobResult> MakeResult(uint32_t type) {
   switch (static_cast<JobType>(type)) {
     case JobType::kGridding:
       return std::make_unique<GriddingJobResult>();
+    case JobType::kFailed:
+      return std::make_unique<FailedJobResult>();
   }
   throw std::runtime_error("Received a job result of unknown type " + std::to_string(type));
 }
@@ -60,13 +68,15 @@ std::unique_ptr<Job> UnserializeJob(aocommon::SerialIStream& stream) {
 }
 
 void SerializeJobResult(const JobResult& result, aocommon::SerialOStream& stream) {
-  stream.UInt32(static_cast<uint32_t>(GetResultType(result))).UInt32(result.unique_id);
+  stream.UInt32(static_cast<uint32_t>(GetResultType(result)))
+      .UInt32(result.unique_id)
+      .String(result.error);
   result.Serialize(stream);
 }
 
 std::unique_ptr<JobResult> UnserializeJobResult(aocommon::SerialIStream& stream) {
   std::unique_ptr<JobResult> result = MakeResult(stream.UInt32());
-  stream.UInt32(result->unique_id);
+  stream.UInt32(result->unique_id).String(result->error);
   result->Unserialize(stream);
   return result;
 }

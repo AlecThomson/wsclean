@@ -12,8 +12,9 @@ using aocommon::Logger;
 
 namespace wsclean {
 
-ThreadedScheduler::ThreadedScheduler(size_t n_parallel_jobs, const Settings& settings)
-    : JobScheduler{settings} {
+ThreadedScheduler::ThreadedScheduler(size_t n_parallel_jobs, const Settings& settings,
+                                     bool forward_results)
+    : JobScheduler{settings}, forward_results_(forward_results) {
   Start(0, n_parallel_jobs);
 }
 
@@ -152,9 +153,15 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
       std::lock_guard<std::mutex> result_lock(job_data.result_mutex);
       job_data.result = std::move(result);
     }
-  } catch (std::exception&) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    latest_exception_ = std::current_exception();
+  } catch (std::exception& e) {
+    if (forward_results_) {
+      // The error is passed on with the result, e.g. to the main node.
+      std::lock_guard<std::mutex> result_lock(job_data.result_mutex);
+      if (job_data.error.empty()) job_data.error = e.what();
+    } else {
+      std::lock_guard<std::mutex> lock(mutex_);
+      latest_exception_ = std::current_exception();
+    }
   }
 
   // Prevent further stealing from this point.
@@ -180,12 +187,18 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
     std::lock_guard<std::mutex> result_lock(job_data.result_mutex);
     job_data.finished_part_count += facet_indexes.size();
     process = (job_data.finished_part_count == job_data.part_count);
-    // A job that failed may not have a result. Its exception is rethrown by
-    // ProcessReadyList().
-    if (process && job_data.result) job_data.result->unique_id = job_id;
+    if (process) {
+      if (!job_data.error.empty()) {
+        if (!job_data.result) job_data.result = std::make_unique<FailedJobResult>();
+        job_data.result->error = job_data.error;
+      }
+      // Without forward_results_, a job that failed may not have a result. Its
+      // exception is rethrown by ProcessReadyList().
+      if (job_data.result) job_data.result->unique_id = job_id;
+    }
   }
   if (process) {
-    if (GetSettings().UseMpi()) {
+    if (forward_results_) {
       // Execute callback immediately, from the processing thread.
       // The MPIScheduler stores the result at the main node.
       // The MPIWorkerScheduler sends the result to the main node.

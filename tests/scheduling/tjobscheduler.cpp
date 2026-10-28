@@ -230,6 +230,41 @@ BOOST_AUTO_TEST_CASE(ids_are_unique_during_the_run) {
   BOOST_CHECK_GT(second_id, first_id);
 }
 
+BOOST_AUTO_TEST_CASE(jobs_in_mpi_mode) {
+  // In MPI mode, the ThreadedScheduler is the local scheduler of a node. It
+  // calls callbacks from its own thread, and reports errors in the result.
+  Settings settings;
+  settings.nMpiNodes = 2;
+  constexpr bool kForwardResults = true;
+  ThreadedScheduler scheduler(1, settings, kForwardResults);
+  std::mutex mutex;
+  std::vector<std::unique_ptr<JobResult>> results;
+  const auto store = [&](std::unique_ptr<JobResult> result) {
+    std::lock_guard<std::mutex> lock(mutex);
+    results.emplace_back(std::move(result));
+  };
+  const std::thread::id main_thread = std::this_thread::get_id();
+  scheduler.Run(std::make_unique<MockJob>(3), store);
+  scheduler.Run(std::make_unique<MockJob>(4, true), store);
+  // Errors are not thrown, but passed on with the result.
+  BOOST_CHECK_NO_THROW(scheduler.Finish());
+
+  BOOST_REQUIRE_EQUAL(results.size(), 2u);
+  for (const std::unique_ptr<JobResult>& result : results) {
+    BOOST_REQUIRE(result);
+    BOOST_CHECK_NE(result->unique_id, Job::kUnassignedId);
+    if (const MockJobResult* mock_result = dynamic_cast<const MockJobResult*>(result.get())) {
+      BOOST_CHECK(result->error.empty());
+      BOOST_CHECK_EQUAL(mock_result->output, 6);
+      BOOST_CHECK(mock_result->thread_id != main_thread);
+    } else {
+      // The failed job produced no result of its own type.
+      BOOST_CHECK(dynamic_cast<const FailedJobResult*>(result.get()));
+      BOOST_CHECK_EQUAL(result->error, "Mock job failed");
+    }
+  }
+}
+
 BOOST_AUTO_TEST_CASE(placement_per_node) {
   Settings settings;
   settings.channelsOut = 5;
@@ -257,6 +292,19 @@ BOOST_AUTO_TEST_CASE(unknown_job_types_are_rejected) {
   ostream.UInt32(1000).UInt32(1);
   aocommon::SerialIStream istream(std::move(ostream));
   BOOST_CHECK_THROW(UnserializeJob(istream), std::runtime_error);
+}
+
+BOOST_AUTO_TEST_CASE(failed_job_result_serialization) {
+  FailedJobResult failed;
+  failed.unique_id = 12;
+  failed.error = "Something went wrong";
+  aocommon::SerialOStream ostream;
+  SerializeJobResult(failed, ostream);
+  aocommon::SerialIStream istream(std::move(ostream));
+  const std::unique_ptr<JobResult> result = UnserializeJobResult(istream);
+  BOOST_REQUIRE(dynamic_cast<const FailedJobResult*>(result.get()));
+  BOOST_CHECK_EQUAL(result->unique_id, 12u);
+  BOOST_CHECK_EQUAL(result->error, "Something went wrong");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

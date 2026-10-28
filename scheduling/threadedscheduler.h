@@ -4,6 +4,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 
 #include <aocommon/taskqueue.h>
@@ -17,7 +18,14 @@ namespace wsclean {
 
 class ThreadedScheduler final : public JobScheduler {
  public:
-  ThreadedScheduler(size_t n_parallel_jobs, const class Settings& settings);
+  /**
+   * @param forward_results If set, the callback of a job is called from the thread that ran it, as
+   * soon as it finishes, and an error of a job is passed in its result instead of being thrown. The
+   * MPI schedulers use this to forward the results. Otherwise, callbacks are called by Run() and
+   * Finish() in the calling thread, which also throw the errors of jobs.
+   */
+  ThreadedScheduler(size_t n_parallel_jobs, const class Settings& settings,
+                    bool forward_results = false);
   ~ThreadedScheduler();
 
   void Finish() override;
@@ -52,8 +60,10 @@ class ThreadedScheduler final : public JobScheduler {
   struct JobData {
     std::unique_ptr<Job> job;
     std::unique_ptr<JobResult> result;
-    /// Protects result and finished_part_count.
+    /// Protects result, error and finished_part_count.
     std::mutex result_mutex;
+    /// The error of the first part of the job that failed, in MPI mode.
+    std::string error;
     /// The number of parts (facets, for gridding jobs) that the queue entries
     /// of the job cover, and how many of them have finished.
     std::size_t part_count = 0;
@@ -109,6 +119,7 @@ class ThreadedScheduler final : public JobScheduler {
 
   Resources resources_per_job_;
   size_t n_parallel_jobs_ = 0;
+  const bool forward_results_;
 };
 
 }  // namespace wsclean
