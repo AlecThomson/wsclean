@@ -16,8 +16,9 @@
 #include "../structures/mslistitem.h"
 #include "../structures/observationinfo.h"
 #include "../structures/outputchannelinfo.h"
-#include "../system/completionsignal.h"
 
+#include "griddingjobresult.h"
+#include "job.h"
 #include "metadatacache.h"
 
 namespace schaapcommon {
@@ -30,23 +31,32 @@ namespace wsclean {
 
 class AverageBeam;
 
-class GriddingJob {
+/**
+ * Grids (inverts) or degrids (predicts) the visibilities of a group of facets
+ * of one output channel. The schedulers run the facets of a gridding job as
+ * separate parts, or all facets at once with shared reads and writes.
+ */
+class GriddingJob final : public DistributableJob {
  public:
+  using Result = GriddingJobResult;
+
   GriddingJob() = default;
+  explicit GriddingJob(JobDistribution distribution) : DistributableJob(distribution) {}
   GriddingJob(const GriddingJob&) = delete;
   GriddingJob(GriddingJob&& source) noexcept = default;
-  ~GriddingJob() noexcept = default;
+  ~GriddingJob() noexcept override = default;
   GriddingJob& operator=(const GriddingJob& source) = delete;
   GriddingJob& operator=(GriddingJob&& source) noexcept = default;
 
-  /// Describes the kind of job in log messages.
-  std::string Description() const { return "gridding job"; }
+  /// Throws: the schedulers run gridding jobs through
+  /// JobScheduler::RunDirect(), so that they can split or batch the facets.
+  std::unique_ptr<JobResult> Run(JobContext& context) override;
+
+  std::string Description() const override { return "gridding job"; }
 
   enum Operation { Invert, Predict } operation;
 
   aocommon::PolarizationEnum polarization;
-
-  uint32_t unique_id;
 
   /// Only used for the FITS headers of the images.
   /// @{
@@ -119,13 +129,11 @@ class GriddingJob {
   std::vector<FacetData> facets;
   size_t facetGroupIndex;
 
-  void Serialize(aocommon::SerialOStream& stream) const;
-  void Unserialize(aocommon::SerialIStream& stream);
+  void Serialize(aocommon::SerialOStream& stream) const override;
+  void Unserialize(aocommon::SerialIStream& stream) override;
 
-  // Below members are used only when doing shared reads
-  std::shared_ptr<CompletionSignal> lock_excess_scheduler_jobs_;
-  // Number of parallel gridders that we are allowed to launch. NB! This is not
-  // necessarilly the same as the global number.
+  // Number of parallel gridders that we are allowed to launch, when doing
+  // shared reads. NB! This is not necessarilly the same as the global number.
   size_t num_parallel_gridders_ = 1;
 };
 

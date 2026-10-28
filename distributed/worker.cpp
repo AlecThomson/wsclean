@@ -6,7 +6,7 @@
 #include <aocommon/io/serialostream.h>
 #include <aocommon/logger.h>
 
-#include "../scheduling/griddingjob.h"
+#include "../scheduling/jobserialization.h"
 
 #include "jobmessage.h"
 #include "mpibig.h"
@@ -40,16 +40,14 @@ void Worker::Run() {
         // The do..while loop will exit, too.
         break;
 
-      case JobMessage::Type::kGriddingRequest: {
+      case JobMessage::Type::kJobRequest: {
         buffer.resize(message.body_size);
         MPI_Recv_Big(buffer.data(), message.body_size, kMainNode, kTag, MPI_COMM_WORLD, &status,
                      maximum_message_size);
         aocommon::SerialIStream stream(std::move(buffer));
         stream.UInt64();  // skip the nr of packages
 
-        GriddingJob job;
-        job.Unserialize(stream);
-        scheduler_.Run(std::move(job), [](GriddingJobResult&) {});
+        scheduler_.Run(UnserializeJob(stream), {});
         break;
       }
 

@@ -11,20 +11,25 @@
 #include "jobscheduler.h"
 
 #include "../structures/resources.h"
+#include "../system/completionsignal.h"
 
 namespace wsclean {
 
 class ThreadedScheduler final : public JobScheduler {
  public:
-  ThreadedScheduler(size_t num_parallel_jobs, const class Settings& settings);
+  ThreadedScheduler(size_t n_parallel_jobs, const class Settings& settings);
   ~ThreadedScheduler();
 
-  void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finishCallback) override;
   void Finish() override;
 
   void Start(size_t n_writer_groups, size_t n_parallel_jobs) override;
 
   std::unique_ptr<WriterLock> GetLock(size_t writer_group_index) override;
+
+ protected:
+  /// Gridding jobs are queued as a job per facet, or as one job that grids all
+  /// facets with shared reads and writes. Other jobs are queued as they are.
+  void RunJob(std::unique_ptr<Job> job, JobCallback finish_callback) override;
 
  private:
   class ThreadedWriterLock final : public WriterLock {
@@ -43,13 +48,20 @@ class ThreadedScheduler final : public JobScheduler {
 
   friend class ThreadedWriterLock;
 
-  /// Contains all data for a single task.
+  /// Contains all data for a single job.
   struct JobData {
-    GriddingJob job;
-    GriddingJobResult result;
+    std::unique_ptr<Job> job;
+    std::unique_ptr<JobResult> result;
+    /// Protects result and finished_part_count.
     std::mutex result_mutex;
-    std::atomic<std::size_t> finished_facet_count;
-    std::function<void(GriddingJobResult&)> callback;
+    /// The number of parts (facets, for gridding jobs) that the queue entries
+    /// of the job cover, and how many of them have finished.
+    std::size_t part_count = 0;
+    std::atomic<std::size_t> finished_part_count = 0;
+    JobCallback callback;
+    /// Used when a job is stolen by a batch gridding job that finishes, see
+    /// TryStealJob().
+    std::shared_ptr<CompletionSignal> lock_excess_scheduler_jobs;
   };
 
   /// Process all jobs from the queue as they become available.
@@ -96,7 +108,7 @@ class ThreadedScheduler final : public JobScheduler {
   std::vector<std::mutex> writer_group_locks_;
 
   Resources resources_per_job_;
-  size_t num_parallel_jobs_ = 0;
+  size_t n_parallel_jobs_ = 0;
 };
 
 }  // namespace wsclean

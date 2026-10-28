@@ -1,6 +1,7 @@
 #include "griddingjob.h"
 
 #include <limits>
+#include <stdexcept>
 
 #include "../idg/averagebeam.h"
 
@@ -10,9 +11,12 @@
 
 namespace wsclean {
 
+std::unique_ptr<JobResult> GriddingJob::Run(JobContext&) {
+  throw std::runtime_error("Gridding jobs are run by the schedulers, not by GriddingJob::Run()");
+}
+
 void GriddingJob::Serialize(aocommon::SerialOStream& stream) const {
-  stream.UInt32(unique_id)
-      .UInt32(operation)
+  stream.UInt32(operation)
       .Bool(image_psf)
       .Bool(subtractModel)
       .UInt32(polarization)
@@ -41,7 +45,6 @@ void GriddingJob::Serialize(aocommon::SerialOStream& stream) const {
 }
 
 void GriddingJob::Unserialize(aocommon::SerialIStream& stream) {
-  stream.UInt32(unique_id);
   operation = static_cast<Operation>(stream.UInt32());
   stream.Bool(image_psf).Bool(subtractModel);
   polarization = static_cast<aocommon::PolarizationEnum>(stream.UInt32());

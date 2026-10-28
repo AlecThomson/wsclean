@@ -8,6 +8,8 @@
 #include <aocommon/io/serialistream.h>
 #include <aocommon/logger.h>
 
+#include "jobserialization.h"
+
 #include "../distributed/jobmessage.h"
 #include "../distributed/mpibig.h"
 
@@ -24,29 +26,29 @@ MpiWorkerScheduler::MpiWorkerScheduler(const Settings& settings)
   local_scheduler_.SetWriterLockManager(*this);
 }
 
-void MpiWorkerScheduler::Run(
-    GriddingJob&& job, [[maybe_unused]] std::function<void(GriddingJobResult&)> ignored_callback) {
-  const std::string description = job.Description();
+void MpiWorkerScheduler::RunJob(std::unique_ptr<Job> job, JobCallback ignored_callback) {
+  const uint32_t job_id = job->unique_id;
+  const std::string description = job->Description();
   aocommon::Logger::Info << "Worker node " + std::to_string(rank_) + " is starting " + description +
-                                " " + std::to_string(job.unique_id) + ".\n";
-  local_scheduler_.Run(std::move(job), [this, description](GriddingJobResult& result) {
-    aocommon::Logger::Info << "Worker node " + std::to_string(rank_) + " has finished " +
-                                  description + " " + std::to_string(result.unique_id) + ".\n";
+                                " " + std::to_string(job_id) + ".\n";
+  local_scheduler_.Run(
+      std::move(job), [this, job_id, description](std::unique_ptr<JobResult> result) {
+        aocommon::Logger::Info << "Worker node " + std::to_string(rank_) + " has finished " +
+                                      description + " " + std::to_string(job_id) + ".\n";
+        aocommon::SerialOStream resStream;
+        resStream.UInt64(0);  // reserve nr of packages for MPI_Send_Big
+        SerializeJobResult(*result, resStream);
 
-    aocommon::SerialOStream resStream;
-    resStream.UInt64(0);  // reserve nr of packages for MPI_Send_Big
-    result.Serialize(resStream);
+        const JobMessage message(JobMessage::Type::kJobResult, resStream.size());
+        aocommon::SerialOStream msgStream;
+        message.Serialize(msgStream);
+        assert(msgStream.size() == JobMessage::kSerializedSize);
 
-    const JobMessage message(JobMessage::Type::kGriddingResult, resStream.size());
-    aocommon::SerialOStream msgStream;
-    message.Serialize(msgStream);
-    assert(msgStream.size() == JobMessage::kSerializedSize);
-
-    std::lock_guard<std::mutex> lock(mutex_);
-    MPI_Send(msgStream.data(), msgStream.size(), MPI_BYTE, kMainNode, kTag, MPI_COMM_WORLD);
-    MPI_Send_Big(resStream.data(), resStream.size(), kMainNode, kTag, MPI_COMM_WORLD,
-                 GetSettings().maxMpiMessageSize);
-  });
+        std::lock_guard<std::mutex> lock(mutex_);
+        MPI_Send(msgStream.data(), msgStream.size(), MPI_BYTE, kMainNode, kTag, MPI_COMM_WORLD);
+        MPI_Send_Big(resStream.data(), resStream.size(), kMainNode, kTag, MPI_COMM_WORLD,
+                     GetSettings().maxMpiMessageSize);
+      });
 }
 
 }  // namespace wsclean

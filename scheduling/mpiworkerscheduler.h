@@ -10,8 +10,6 @@
 
 #include "../main/settings.h"
 
-#include "griddingjobresult.h"
-
 namespace wsclean {
 
 class MpiWorkerScheduler final : public JobScheduler {
@@ -28,13 +26,6 @@ class MpiWorkerScheduler final : public JobScheduler {
 
   void Finish() override {}
 
-  /**
-   * Run function for use in Worker.
-   * Runs the job using the local scheduler.
-   * Note: MpiWorkerScheduler ignores the callback function.
-   */
-  void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> ignored_callback) override;
-
   std::unique_ptr<WriterLock> GetLock(size_t writer_group_index) override {
     // Since WSClean uses a static outputchannel-to-node mapping,
     // synchronisation of writes only needs to happen within a node.
@@ -42,6 +33,14 @@ class MpiWorkerScheduler final : public JobScheduler {
   }
 
   void GrantLock(size_t writer_group_index);
+
+ protected:
+  /**
+   * Run function for use in Worker.
+   * Runs the job using the local scheduler.
+   * Note: MpiWorkerScheduler ignores the callback function.
+   */
+  void RunJob(std::unique_ptr<Job> job, JobCallback ignored_callback) override;
 
  private:
   /** MPI rank / node index. */

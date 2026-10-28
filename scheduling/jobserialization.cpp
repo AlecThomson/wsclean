@@ -1,0 +1,74 @@
+#include "jobserialization.h"
+
+#include <cstdint>
+#include <stdexcept>
+#include <string>
+
+#include <aocommon/io/serialistream.h>
+#include <aocommon/io/serialostream.h>
+
+#include "griddingjob.h"
+#include "griddingjobresult.h"
+
+namespace wsclean {
+
+namespace {
+// The types of the jobs and results that can be sent between MPI nodes. A worker that
+// receives a job or result must create an object of its type; the messages identify the
+// type with these values.
+enum class JobType : uint32_t {
+  kGridding,
+};
+
+JobType GetJobType(const Job& job) {
+  if (dynamic_cast<const GriddingJob*>(&job)) return JobType::kGridding;
+  throw std::runtime_error("This type of job can not be sent to another node");
+}
+
+JobType GetResultType(const JobResult& result) {
+  if (dynamic_cast<const GriddingJobResult*>(&result)) return JobType::kGridding;
+  throw std::runtime_error("This type of job result can not be sent to another node");
+}
+
+std::unique_ptr<Job> MakeJob(uint32_t type) {
+  switch (static_cast<JobType>(type)) {
+    case JobType::kGridding:
+      return std::make_unique<GriddingJob>();
+  }
+  throw std::runtime_error("Received a job of unknown type " + std::to_string(type));
+}
+
+std::unique_ptr<JobResult> MakeResult(uint32_t type) {
+  switch (static_cast<JobType>(type)) {
+    case JobType::kGridding:
+      return std::make_unique<GriddingJobResult>();
+  }
+  throw std::runtime_error("Received a job result of unknown type " + std::to_string(type));
+}
+}  // namespace
+
+void SerializeJob(const Job& job, aocommon::SerialOStream& stream) {
+  stream.UInt32(static_cast<uint32_t>(GetJobType(job))).UInt32(job.unique_id);
+  job.Serialize(stream);
+}
+
+std::unique_ptr<Job> UnserializeJob(aocommon::SerialIStream& stream) {
+  std::unique_ptr<Job> job = MakeJob(stream.UInt32());
+  stream.UInt32(job->unique_id);
+  job->Unserialize(stream);
+  return job;
+}
+
+void SerializeJobResult(const JobResult& result, aocommon::SerialOStream& stream) {
+  stream.UInt32(static_cast<uint32_t>(GetResultType(result))).UInt32(result.unique_id);
+  result.Serialize(stream);
+}
+
+std::unique_ptr<JobResult> UnserializeJobResult(aocommon::SerialIStream& stream) {
+  std::unique_ptr<JobResult> result = MakeResult(stream.UInt32());
+  stream.UInt32(result->unique_id);
+  result->Unserialize(stream);
+  return result;
+}
+
+}  // namespace wsclean

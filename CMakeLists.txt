@@ -352,6 +352,7 @@ add_library(
   scheduling/griddingjobfactory.cpp
   scheduling/griddingjobresult.cpp
   scheduling/jobscheduler.cpp
+  scheduling/jobserialization.cpp
   scheduling/metadatacache.cpp
   scheduling/threadedscheduler.cpp
   structures/facetutil.cpp

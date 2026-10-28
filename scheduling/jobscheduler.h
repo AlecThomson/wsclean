@@ -1,15 +1,22 @@
 #ifndef SCHEDULING_JOB_SCHEDULER_H_
 #define SCHEDULING_JOB_SCHEDULER_H_
 
+#include <atomic>
+#include <cassert>
+#include <concepts>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "griddingjob.h"
 #include "griddingjobresult.h"
+#include "job.h"
 
 #include "../gridding/h5solutiondata.h"
 #include "../io/imagecaches.h"
@@ -20,6 +27,10 @@ namespace wsclean {
 
 class MSGridderManagerScheduler;
 
+/**
+ * Runs jobs, on this node or, with MPI, distributed over nodes. See the Job class for
+ * how jobs relate to the tasks that they may be divided into.
+ */
 class JobScheduler {
  public:
   class WriterLock {
@@ -78,15 +89,37 @@ class JobScheduler {
     return nullptr;
   }
 
+  // Receives the result of a job, see Run().
+  using JobCallback = std::function<void(std::unique_ptr<JobResult>)>;
+
   /**
    * Add the given job to the queue of jobs to be run. After finishing
-   * the job, the callback is called with the results. The callback will
+   * the job, the callback is called with the result. The callback will
    * always run in the thread of the caller.
    * Depending on the type of job scheduler, this call might block.
    *
-   * This implementation runs the job directly and blocks until done.
+   * A job without an id (Job::kUnassignedId) gets a new id. Ids are unique
+   * and increasing during the whole run, also when schedulers are replaced.
    */
-  virtual void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finishCallback) = 0;
+  void Run(std::unique_ptr<Job> job, JobCallback finish_callback) {
+    if (job->unique_id == Job::kUnassignedId) job->unique_id = next_job_id_++;
+    RunJob(std::move(job), std::move(finish_callback));
+  }
+
+  /**
+   * Typed version of Run(): runs a job of type JobT, of which the callback
+   * receives the result as JobT::Result&.
+   */
+  template <typename JobT, typename Callback>
+    requires std::derived_from<std::decay_t<JobT>, Job>
+  void Run(JobT&& job, Callback finish_callback) {
+    using ResultT = typename std::decay_t<JobT>::Result;
+    Run(std::make_unique<std::decay_t<JobT>>(std::forward<JobT>(job)),
+        [finish_callback = std::move(finish_callback)](std::unique_ptr<JobResult> result) mutable {
+          assert(dynamic_cast<ResultT*>(result.get()));
+          finish_callback(static_cast<ResultT&>(*result));
+        });
+  }
 
   /**
    * Block until all jobs have finished.
@@ -100,6 +133,9 @@ class JobScheduler {
 
  protected:
   Resources GetResources() const;
+
+  // Schedules a job, which has an id, see Run().
+  virtual void RunJob(std::unique_ptr<Job> job, JobCallback finish_callback) = 0;
 
   /**
    * Run the provided job with the specified resources.
@@ -153,6 +189,10 @@ class JobScheduler {
    */
   std::mutex scheduler_creation_mutex_;
   std::map<size_t, std::deque<std::unique_ptr<MSGridderManagerScheduler>>> scheduler_cache_;
+
+  // The id for the next job that is submitted without one. It is shared by
+  // all schedulers, so that ids are unique during the whole run.
+  inline static std::atomic<uint32_t> next_job_id_ = Job::kUnassignedId + 1;
 };
 
 }  // namespace wsclean

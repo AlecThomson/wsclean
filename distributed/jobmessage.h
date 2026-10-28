@@ -20,13 +20,16 @@ struct JobMessage {
      * work is done and the workers can exit.
      */
     kFinish,
-    /** Message from the main node to a worker, containing a gridding job. */
-    kGriddingRequest,
     /**
-     * Message from a worker to the main node, containing the result of a
-     * gridding job.
+     * Message from the main node to a worker, containing a job, see
+     * SerializeJob().
      */
-    kGriddingResult,
+    kJobRequest,
+    /**
+     * Message from a worker to the main node, containing the result of a job,
+     * see SerializeJobResult().
+     */
+    kJobResult,
   } type;
   union {
     // For kStart type.
@@ -34,7 +37,7 @@ struct JobMessage {
       uint32_t n_writer_groups;
       uint32_t n_parallel_jobs;
     };
-    // For kGridding* types.
+    // For kJob* types.
     uint64_t body_size;
   };
   static_assert(sizeof(body_size) == (sizeof(uint32_t) * 2));

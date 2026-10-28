@@ -12,9 +12,9 @@ using aocommon::Logger;
 
 namespace wsclean {
 
-ThreadedScheduler::ThreadedScheduler(size_t num_parallel_jobs, const Settings& settings)
+ThreadedScheduler::ThreadedScheduler(size_t n_parallel_jobs, const Settings& settings)
     : JobScheduler{settings} {
-  Start(0, num_parallel_jobs);
+  Start(0, n_parallel_jobs);
 }
 
 ThreadedScheduler::~ThreadedScheduler() {
@@ -36,10 +36,8 @@ void ThreadedScheduler::FinishJobQueue() {
   for (std::thread& thread : thread_list_) thread.join();
 }
 
-void ThreadedScheduler::Run(GriddingJob&& job,
-                            std::function<void(GriddingJobResult&)> finish_callback) {
-  const std::size_t job_id = job.unique_id;
-  const std::size_t facet_count = job.facets.size();
+void ThreadedScheduler::RunJob(std::unique_ptr<Job> job, JobCallback finish_callback) {
+  const std::size_t job_id = job->unique_id;
   JobData* job_data;
 
   // Add an entry in job_data_map_ for the job.
@@ -48,11 +46,25 @@ void ThreadedScheduler::Run(GriddingJob&& job,
     assert(job_data_map_.count(job_id) == 0);
     job_data = &job_data_map_[job_id];
   }
-  job_data->job = std::move(job);
-  job_data->result.facets.resize(facet_count);
   job_data->callback = std::move(finish_callback);
 
-  if (!IsGriddingBatched(GetSettings(), job.operation)) {
+  GriddingJob* gridding_job = dynamic_cast<GriddingJob*>(job.get());
+  if (!gridding_job) {
+    job_data->part_count = 1;
+    job_data->job = std::move(job);
+    job_queue_->Emplace(job_id, std::vector<size_t>{0});
+    ProcessReadyList();
+    return;
+  }
+
+  const std::size_t facet_count = gridding_job->facets.size();
+  auto result = std::make_unique<GriddingJobResult>();
+  result->facets.resize(facet_count);
+  job_data->result = std::move(result);
+  job_data->part_count = facet_count;
+
+  if (!IsGriddingBatched(GetSettings(), gridding_job->operation)) {
+    job_data->job = std::move(job);
     // Queue a job for each facet.
     for (std::size_t facet_index = 0; facet_index < facet_count; ++facet_index) {
       job_queue_->Emplace(job_id, std::vector<size_t>{facet_index});
@@ -60,11 +72,12 @@ void ThreadedScheduler::Run(GriddingJob&& job,
   } else {
     assert(facet_count > 1);
     // Set the amount of parallel gridders for this job
-    job_data->job.num_parallel_gridders_ = NParallelGridders(GetSettings(), facet_count);
+    gridding_job->num_parallel_gridders_ = NParallelGridders(GetSettings(), facet_count);
+    job_data->job = std::move(job);
 
     // The whole facet group is queued as a single job, which splits the
     // resources between facets internally.
-    job_data->job.lock_excess_scheduler_jobs_ = std::make_shared<CompletionSignal>();
+    job_data->lock_excess_scheduler_jobs = std::make_shared<CompletionSignal>();
     std::vector<size_t> facet_indexes(facet_count);
     std::iota(facet_indexes.begin(), facet_indexes.end(), 0);
     assert(!facet_indexes.empty());
@@ -93,11 +106,11 @@ bool ThreadedScheduler::TryStealJob(std::shared_ptr<CompletionSignal>& parent_jo
     JobData& job_data = job_data_map_[job_id];
 
     Logger::Debug << "[JobSteal] Success.\n";
-    job_data.job.lock_excess_scheduler_jobs_ = parent_job_completion_signal;
+    job_data.lock_excess_scheduler_jobs = parent_job_completion_signal;
     parent_job_completion_signal.reset();
-    signal_stolen_job_completion = job_data.job.lock_excess_scheduler_jobs_;
+    signal_stolen_job_completion = job_data.lock_excess_scheduler_jobs;
     std::thread([&, facet_indexes, job_id, scheduler = std::move(scheduler)]() mutable {
-      ProcessJob(job_id, facet_indexes, job_data, job_data.job.lock_excess_scheduler_jobs_,
+      ProcessJob(job_id, facet_indexes, job_data, job_data.lock_excess_scheduler_jobs,
                  std::move(scheduler));
     }).detach();
     return true;
@@ -118,13 +131,27 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
     // Every job uses the resources of one slot. A batched gridding job divides
     // these over its gridders.
     const Resources job_resources = resources_per_job_;
-    RunDirect(
-        job_data.job, facet_indexes, job_resources, job_data.result, job_data.result_mutex,
-        [&](std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler) {
-          TryStealJob(signal_job_completion, signal_stolen_job_completion, parent_scheduler,
-                      thread_list_.size());
-        },
-        std::move(scheduler));
+    GriddingJob* gridding_job = dynamic_cast<GriddingJob*>(job_data.job.get());
+    if (gridding_job) {
+      RunDirect(
+          *gridding_job, facet_indexes, job_resources,
+          static_cast<GriddingJobResult&>(*job_data.result), job_data.result_mutex,
+          [&](std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler) {
+            TryStealJob(signal_job_completion, signal_stolen_job_completion, parent_scheduler,
+                        thread_list_.size());
+          },
+          std::move(scheduler));
+    } else {
+      // If this job was stolen by a finishing batch gridding job (see
+      // TryStealJob()), 'scheduler' holds the gridder manager scheduler of
+      // that job. Only gridding uses it, so it is destroyed when this
+      // function returns, instead of being reused. That only costs creating a
+      // new one later.
+      JobContext context{GetSettings(), job_resources, *this};
+      std::unique_ptr<JobResult> result = job_data.job->Run(context);
+      std::lock_guard<std::mutex> result_lock(job_data.result_mutex);
+      job_data.result = std::move(result);
+    }
   } catch (std::exception&) {
     std::lock_guard<std::mutex> lock(mutex_);
     latest_exception_ = std::current_exception();
@@ -144,22 +171,25 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
     }
   }
 
-  // Extract the new value from task_data.finished_facet_count directly.
+  // Extract the new value from job_data.finished_part_count directly.
   // When extracting the new value later, another thread may also have
   // incremented the atomic value in the mean time, and multiple threads
-  // will think they have processed the last facet.
+  // will think they have processed the last part.
   bool process = false;
   {
     std::lock_guard<std::mutex> result_lock(job_data.result_mutex);
-    job_data.finished_facet_count += facet_indexes.size();
-    process = (job_data.finished_facet_count == job_data.job.facets.size());
+    job_data.finished_part_count += facet_indexes.size();
+    process = (job_data.finished_part_count == job_data.part_count);
+    // A job that failed may not have a result. Its exception is rethrown by
+    // ProcessReadyList().
+    if (process && job_data.result) job_data.result->unique_id = job_id;
   }
   if (process) {
     if (GetSettings().UseMpi()) {
       // Execute callback immediately, from the processing thread.
       // The MPIScheduler stores the result at the main node.
       // The MPIWorkerScheduler sends the result to the main node.
-      job_data.callback(job_data.result);
+      job_data.callback(std::move(job_data.result));
       std::lock_guard<std::mutex> lock(mutex_);
       job_data_map_.erase(job_id);
     } else {
@@ -196,8 +226,7 @@ void ThreadedScheduler::ProcessQueue() {
       std::lock_guard<std::mutex> lock(mutex_);
       job_data = &job_data_map_[job_id];
     }
-    std::shared_ptr<CompletionSignal>& signal_job_completion =
-        job_data->job.lock_excess_scheduler_jobs_;
+    std::shared_ptr<CompletionSignal>& signal_job_completion = job_data->lock_excess_scheduler_jobs;
     ProcessJob(job_id, facet_indexes, *job_data, signal_job_completion);
   }
 }
@@ -209,8 +238,8 @@ void ThreadedScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
   }
 
   // Reset the job queue and resources to the new work size.
-  if (num_parallel_jobs_ != n_parallel_jobs) {
-    num_parallel_jobs_ = n_parallel_jobs;
+  if (n_parallel_jobs_ != n_parallel_jobs) {
+    n_parallel_jobs_ = n_parallel_jobs;
     resources_per_job_ = GetResources().GetPart(n_parallel_jobs);
     Logger::Debug << "[ThreadedScheduler] Using " + std::to_string(n_parallel_jobs) +
                          " workers with " + std::to_string(resources_per_job_.NCpus()) +
@@ -219,8 +248,8 @@ void ThreadedScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
       FinishJobQueue();
       thread_list_.clear();
     }
-    job_queue_ = std::make_shared<JobQueueType>(num_parallel_jobs_);
-    for (size_t i = 0; i < num_parallel_jobs_; ++i) {
+    job_queue_ = std::make_shared<JobQueueType>(n_parallel_jobs_);
+    for (size_t i = 0; i < n_parallel_jobs_; ++i) {
       thread_list_.emplace_back(&ThreadedScheduler::ProcessQueue, this);
     }
   }
@@ -264,7 +293,7 @@ void ThreadedScheduler::ProcessReadyList() {
       std::lock_guard<std::mutex> lock{mutex_};
       job_data = &job_data_map_.find(job_id)->second;
     }
-    job_data->callback(job_data->result);
+    job_data->callback(std::move(job_data->result));
   }
 
   // Remove the finished jobs from job_data_map_.

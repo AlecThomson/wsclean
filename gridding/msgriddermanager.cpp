@@ -1356,7 +1356,7 @@ void MSGridderManager::ProcessResults(GriddingJob& job, std::mutex& result_mutex
 
   if (store_common_info) {
     std::lock_guard<std::mutex> lock(result_mutex);
-    result.startTime = ms_provider_collection_.StartTime();
+    result.start_time = ms_provider_collection_.StartTime();
   }
 
   if (job.operation != GriddingJob::Invert) return;

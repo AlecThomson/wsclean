@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cassert>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
-#include "griddingjobresult.h"
+#include "job.h"
+#include "jobserialization.h"
 
 #include "../main/settings.h"
 
@@ -56,16 +58,16 @@ MPIScheduler::MPIScheduler(const Settings& settings)
   });
 }
 
-void MPIScheduler::Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finish_callback) {
+void MPIScheduler::RunJob(std::unique_ptr<Job> job, JobCallback finish_callback) {
   if (!is_running_) {
     is_finishing_ = false;
     if (available_room_.size() > 1) receive_thread_ = std::thread([&]() { ReceiveLoop(); });
     is_running_ = true;
   }
-  const size_t node = GetNode(job, std::move(finish_callback));
+  const size_t node = GetNode(*job, std::move(finish_callback));
   // Use shared_ptr to work around std::function restriction on moveable types.
   // With C++23 this can become std::move_only_function instead.
-  std::shared_ptr<GriddingJob> shared_job = std::make_shared<GriddingJob>(std::move(job));
+  auto shared_job = std::make_shared<std::unique_ptr<Job>>(std::move(job));
   {
     std::unique_lock<std::mutex> lock(mutex_);
     while (node_is_sending_[node] == true) {
@@ -73,7 +75,7 @@ void MPIScheduler::Run(GriddingJob&& job, std::function<void(GriddingJobResult&)
     }
     node_is_sending_[node] = true;
     send_task_queue_.Emplace([=, this]() {
-      SendToNode(node, std::move(shared_job));
+      SendToNode(node, std::move(*shared_job));
       node_is_sending_[node] = false;
       notify_.notify_all();
     });
@@ -149,31 +151,32 @@ void MPIScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
   }
 }
 
-void MPIScheduler::SendToNode(size_t node, std::shared_ptr<GriddingJob> wrapped_job) {
-  GriddingJob& job = *wrapped_job;
-  const std::string description = job.Description();
+void MPIScheduler::SendToNode(size_t node, std::unique_ptr<Job> job) {
+  const uint32_t job_id = job->unique_id;
+  const std::string description = job->Description();
 
   if (node == 0) {
-    Logger::Info << "Running " + description + " " + std::to_string(job.unique_id) +
-                        " at main node.\n";
+    Logger::Info << "Running " + description + " " + std::to_string(job_id) + " at main node.\n";
 
-    local_scheduler_.Run(std::move(job), [this, description](GriddingJobResult& result) {
-      Logger::Info << "Main node has finished " + description + " " +
-                          std::to_string(result.unique_id) + ".\n";
-      StoreResult(std::move(result), 0);
-    });
+    local_scheduler_.Run(std::move(job),
+                         [this, job_id, description](std::unique_ptr<JobResult> result) {
+                           Logger::Info << "Main node has finished " + description + " " +
+                                               std::to_string(job_id) + ".\n";
+                           StoreResult(job_id, std::move(result), 0);
+                         });
   } else {
+    assert(dynamic_cast<const DistributableJob*>(job.get()));
     aocommon::SerialOStream payload_stream;
     // To use MPI_Send_Big, a uint64_t need to be reserved
     payload_stream.UInt64(0);
-    job.Serialize(payload_stream);
+    SerializeJob(*job, payload_stream);
 
-    const JobMessage message(JobMessage::Type::kGriddingRequest, payload_stream.size());
+    const JobMessage message(JobMessage::Type::kJobRequest, payload_stream.size());
     aocommon::SerialOStream message_stream;
     message.Serialize(message_stream);
     assert(message_stream.size() == JobMessage::kSerializedSize);
 
-    Logger::Info << "Sending " + description + " " + std::to_string(job.unique_id) + " to node " +
+    Logger::Info << "Sending " + description + " " + std::to_string(job_id) + " to node " +
                         std::to_string(node) + " (size: " + std::to_string(payload_stream.size()) +
                         ").\n";
     MPI_Send(message_stream.data(), message_stream.size(), MPI_BYTE, node, 0, MPI_COMM_WORLD);
@@ -182,23 +185,32 @@ void MPIScheduler::SendToNode(size_t node, std::shared_ptr<GriddingJob> wrapped_
   }
 }
 
-size_t MPIScheduler::GetNode(const GriddingJob& job,
-                             std::function<void(GriddingJobResult&)>&& callback) {
-  // Determine the target node using the channel to node mapping.
-  const size_t node = GetSettings().channelToNode[job.output_channel_index];
-
-  // Wait until available_room_[node] becomes larger than 0.
+size_t MPIScheduler::GetNode(const Job& job, JobCallback&& finish_callback) {
   std::unique_lock<std::mutex> lock(mutex_);
-  while (available_room_[node] <= 0) {
-    notify_.wait(lock);
+  size_t node = 0;
+  if (const auto* distributable_job = dynamic_cast<const DistributableJob*>(&job)) {
+    if (!distributable_job->Distribution()) {
+      throw std::logic_error("The " + job.Description() + " has no distribution");
+    }
+    node = distributable_job->Distribution()->Node(GetSettings());
+
+    // Wait until available_room_[node] becomes larger than 0.
+    while (available_room_[node] <= 0) {
+      notify_.wait(lock);
+    }
+    available_room_[node] -= 1;
+    job_size_[job.unique_id] = 1;
+    notify_.notify_all();  // Notify receiveLoop(). It should stop waiting.
+  } else {
+    // Jobs that are not distributable run on the main node, also when the
+    // main node does not do gridding work, so they are not limited by the
+    // room of the main node.
+    job_size_[job.unique_id] = 0;
   }
-  available_room_[node] -= 1;
-  job_size_[job.unique_id] = 1;
-  notify_.notify_all();  // Notify receiveLoop(). It should stop waiting.
 
   // Store the callback function.
   assert(callbacks_.count(job.unique_id) == 0);
-  callbacks_.emplace(job.unique_id, std::move(callback));
+  callbacks_.emplace(job.unique_id, std::move(finish_callback));
 
   return node;
 }
@@ -221,8 +233,8 @@ void MPIScheduler::ReceiveLoop() {
 
       const int node = status.MPI_SOURCE;
       switch (message.type) {
-        case JobMessage::Type::kGriddingResult:
-          ProcessGriddingResult(node, message.body_size);
+        case JobMessage::Type::kJobResult:
+          ProcessJobResult(node, message.body_size);
           break;
         default:
           throw std::runtime_error("Invalid message sent by node " + std::to_string(node));
@@ -231,17 +243,16 @@ void MPIScheduler::ReceiveLoop() {
       lock.lock();
     }
   }
-  Logger::Info << "All worker nodes have finished their gridding jobs.\n";
+  Logger::Info << "All worker nodes have finished their jobs.\n";
 }
 
 void MPIScheduler::ProcessReadyList_UNSYNCHRONIZED() {
   while (!ready_list_.empty()) {
-    // Call the callback for this finished task
-    GriddingJobResult& result = ready_list_.back();
-    // Copy the job id, since callbacks may adjust the result.
-    const size_t job_id = result.unique_id;
-    callbacks_[job_id](result);
+    // Call the callback for this finished job
+    const uint32_t job_id = ready_list_.back().first;
+    std::unique_ptr<JobResult> result = std::move(ready_list_.back().second);
     ready_list_.pop_back();
+    callbacks_[job_id](std::move(result));
     callbacks_.erase(job_id);
   }
 }
@@ -255,24 +266,24 @@ bool MPIScheduler::AWorkerIsRunning_UNSYNCHRONIZED() {
   return false;
 }
 
-void MPIScheduler::ProcessGriddingResult(size_t node, size_t body_size) {
+void MPIScheduler::ProcessJobResult(size_t node, size_t body_size) {
   aocommon::UVector<unsigned char> buffer(body_size);
   MPI_Status status;
   MPI_Recv_Big(buffer.data(), body_size, node, 0, MPI_COMM_WORLD, &status,
                GetSettings().maxMpiMessageSize);
-  GriddingJobResult result;
   aocommon::SerialIStream stream(std::move(buffer));
   stream.UInt64();  // storage for MPI_Recv_Big
-  result.Unserialize(stream);
-  StoreResult(std::move(result), node);
+  std::unique_ptr<JobResult> result = UnserializeJobResult(stream);
+  const uint32_t job_id = result->unique_id;
+  StoreResult(job_id, std::move(result), node);
 }
 
-void MPIScheduler::StoreResult(GriddingJobResult&& result, int node) {
+void MPIScheduler::StoreResult(uint32_t job_id, std::unique_ptr<JobResult> result, int node) {
+  assert(result);
   std::lock_guard<std::mutex> lock(mutex_);
-  const size_t job_id = result.unique_id;
   available_room_[node] += job_size_[job_id];
   job_size_.erase(job_id);
-  ready_list_.emplace_back(std::move(result));
+  ready_list_.emplace_back(job_id, std::move(result));
   notify_.notify_all();
 }
 

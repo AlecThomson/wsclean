@@ -3,6 +3,7 @@
 #include "../idg/averagebeam.h"
 #include "../scheduling/griddingjob.h"
 #include "../scheduling/griddingjobresult.h"
+#include "../scheduling/jobserialization.h"
 
 #include <aocommon/image.h>
 #include <aocommon/io/serialostream.h>
@@ -61,10 +62,11 @@ BOOST_AUTO_TEST_CASE(gridding_job) {
   a.facets.emplace_back();
 
   SerialOStream ostr;
-  a.Serialize(ostr);
-  GriddingJob b;
+  SerializeJob(a, ostr);
   SerialIStream istr(std::move(ostr));
-  b.Unserialize(istr);
+  const std::unique_ptr<Job> job = UnserializeJob(istr);
+  BOOST_REQUIRE(dynamic_cast<GriddingJob*>(job.get()));
+  const GriddingJob& b = static_cast<GriddingJob&>(*job);
 
   BOOST_CHECK(b.operation == a.operation);
   BOOST_CHECK(b.polarization == a.polarization);
@@ -96,7 +98,7 @@ BOOST_AUTO_TEST_CASE(gridding_job) {
 BOOST_AUTO_TEST_CASE(gridding_job_result) {
   GriddingJobResult a;
   a.unique_id = 42;
-  a.startTime = 1234.5;
+  a.start_time = 1234.5;
   a.facets.resize(2);
   a.facets[1].cache = std::make_unique<MetaDataCache>();
   a.facets[1].cache->msDataVector.push_back({1.0, 17.0, 18.0, 19.0, 20.0, 21.0});
@@ -112,13 +114,14 @@ BOOST_AUTO_TEST_CASE(gridding_job_result) {
   a.has_channel_info = true;
 
   SerialOStream ostr;
-  a.Serialize(ostr);
-  GriddingJobResult b;
+  SerializeJobResult(a, ostr);
   SerialIStream istr(std::move(ostr));
-  b.Unserialize(istr);
+  std::unique_ptr<JobResult> result = UnserializeJobResult(istr);
+  BOOST_REQUIRE(dynamic_cast<GriddingJobResult*>(result.get()));
+  GriddingJobResult& b = static_cast<GriddingJobResult&>(*result);
 
   BOOST_CHECK_EQUAL(b.unique_id, a.unique_id);
-  BOOST_CHECK_EQUAL(b.startTime, a.startTime);
+  BOOST_CHECK_EQUAL(b.start_time, a.start_time);
   BOOST_REQUIRE_EQUAL(b.facets.size(), 2u);
   BOOST_CHECK(!b.facets[0].cache);
   BOOST_REQUIRE(b.facets[1].cache);

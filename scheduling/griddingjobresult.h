@@ -10,24 +10,23 @@
 #include "../gridding/averagecorrection.h"
 #include "../structures/outputchannelinfo.h"
 
+#include "job.h"
 #include "metadatacache.h"
 
 namespace wsclean {
 
 class AverageBeam;
 
-struct GriddingJobResult {
-  GriddingJobResult() {}
+struct GriddingJobResult final : public JobResult {
+  GriddingJobResult() = default;
   GriddingJobResult(const GriddingJobResult& source) = delete;
   GriddingJobResult(GriddingJobResult&& source) noexcept;
-  ~GriddingJobResult();
+  ~GriddingJobResult() override;
   GriddingJobResult& operator=(const GriddingJobResult& rhs) = delete;
   GriddingJobResult& operator=(GriddingJobResult&& rhs) noexcept;
 
-  // The unique_id of the GriddingJob that produced the result.
-  uint32_t unique_id = 0;
   // These values are equal for all facets.
-  double startTime = 0.0;
+  double start_time = 0.0;
 
   /// FacetData holds values that differ between facets.
   struct FacetData {
@@ -58,8 +57,12 @@ struct GriddingJobResult {
   // different facets of the same job; not serialized.
   bool has_channel_info = false;
 
-  void Serialize(aocommon::SerialOStream& stream) const;
-  void Unserialize(aocommon::SerialIStream& stream);
+  void Serialize(aocommon::SerialOStream& stream) const override;
+  void Unserialize(aocommon::SerialIStream& stream) override;
+
+ private:
+  template <typename Self, typename Stream>
+  static void SerializeImpl(Self&& self, Stream& stream);
 };
 
 }  // namespace wsclean

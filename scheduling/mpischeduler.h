@@ -6,6 +6,9 @@
 #include <mutex>
 #include <thread>
 #include <condition_variable>
+#include <cstdint>
+#include <memory>
+#include <utility>
 
 #include <aocommon/queue.h>
 #include <aocommon/uvector.h>
@@ -26,12 +29,6 @@ class MPIScheduler final : public JobScheduler {
     send_thread_pool_.FinishParallelExecution();
   }
 
-  /**
-   * Main Run function.
-   * Either sends the job to another MPI node or runs it locally.
-   */
-  void Run(GriddingJob&& job, std::function<void(GriddingJobResult&)> finish_callback) final;
-
   void Finish() final;
 
   void Start(size_t n_writer_groups, size_t n_parallel_jobs) final;
@@ -42,11 +39,17 @@ class MPIScheduler final : public JobScheduler {
     return local_scheduler_.GetLock(writer_group_index);
   }
 
+ protected:
+  /**
+   * Either sends the job to another MPI node or runs it locally.
+   */
+  void RunJob(std::unique_ptr<Job> job, JobCallback finish_callback) final;
+
  private:
   /**
    * Send a job to a worker node or run it on the main node
    */
-  void SendToNode(size_t node, std::shared_ptr<GriddingJob> job);
+  void SendToNode(size_t node, std::unique_ptr<Job> job);
 
   /**
    * Wait until results are available and push these to the 'ready list'.
@@ -62,7 +65,7 @@ class MPIScheduler final : public JobScheduler {
    * the callback function.
    * @return The index of the node executing the job.
    */
-  size_t GetNode(const GriddingJob& job, std::function<void(GriddingJobResult&)>&& callback);
+  size_t GetNode(const Job& job, JobCallback&& finish_callback);
 
   /**
    * If any results are available, call the callback functions and remove these
@@ -86,11 +89,11 @@ class MPIScheduler final : public JobScheduler {
    */
   bool AWorkerIsRunning_UNSYNCHRONIZED();
 
-  void ProcessGriddingResult(size_t node, size_t body_size);
+  void ProcessJobResult(size_t node, size_t body_size);
   /**
-   * Stores 'result' in _readyList and updates the available slots of 'node'.
+   * Stores 'result' in ready_list_ and updates the available slots of 'node'.
    */
-  void StoreResult(GriddingJobResult&& result, int node);
+  void StoreResult(uint32_t job_id, std::unique_ptr<JobResult> result, int node);
 
   bool is_running_ = false;
   bool is_finishing_ = false;
@@ -98,9 +101,9 @@ class MPIScheduler final : public JobScheduler {
   std::mutex mutex_;
   std::thread receive_thread_;
   /** Stores results of ready jobs. */
-  std::vector<GriddingJobResult> ready_list_;
-  /** Stores callbacks, indexed by task id. */
-  std::map<size_t, std::function<void(GriddingJobResult&)>> callbacks_;
+  std::vector<std::pair<uint32_t, std::unique_ptr<JobResult>>> ready_list_;
+  /** Stores callbacks, indexed by job id. */
+  std::map<size_t, JobCallback> callbacks_;
 
   /**
    * Available execution room for jobs for each node.
@@ -110,7 +113,10 @@ class MPIScheduler final : public JobScheduler {
    */
   std::vector<int> available_room_;
   int room_per_node_;
-  /** Stores the room that each job takes, indexed by job id. */
+  /**
+   * The room that each job takes, indexed by job id: 1 for distributable
+   * jobs, 0 for jobs that are not limited by the room.
+   */
   std::map<size_t, size_t> job_size_;
 
   /**

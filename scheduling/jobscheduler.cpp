@@ -98,9 +98,6 @@ void JobScheduler::RunDirect(
     }
   }
   const bool store_common_info = (facet_indices.front() == 0);
-  if (store_common_info) {
-    result.unique_id = job.unique_id;
-  }
   manager.ProcessResults(job, result_mutex, result, store_common_info);
 
   // We are done with this scheduler.

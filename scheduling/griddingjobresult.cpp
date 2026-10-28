@@ -11,20 +11,20 @@ GriddingJobResult::GriddingJobResult(GriddingJobResult&& source) noexcept = defa
 GriddingJobResult::~GriddingJobResult() = default;
 GriddingJobResult& GriddingJobResult::operator=(GriddingJobResult&& rhs) noexcept = default;
 
+template <typename Self, typename Stream>
+void GriddingJobResult::SerializeImpl(Self&& self, Stream& stream) {
+  stream.Double(self.start_time)
+      .ObjectVector(self.facets)
+      .Object(self.channel_info)
+      .Bool(self.overrides_beam_info);
+}
+
 void GriddingJobResult::Serialize(aocommon::SerialOStream& stream) const {
-  stream.UInt32(unique_id)
-      .Double(startTime)
-      .ObjectVector(facets)
-      .Object(channel_info)
-      .Bool(overrides_beam_info);
+  SerializeImpl(*this, stream);
 }
 
 void GriddingJobResult::Unserialize(aocommon::SerialIStream& stream) {
-  stream.UInt32(unique_id)
-      .Double(startTime)
-      .ObjectVector(facets)
-      .Object(channel_info)
-      .Bool(overrides_beam_info);
+  SerializeImpl(*this, stream);
 }
 
 void GriddingJobResult::FacetData::Serialize(aocommon::SerialOStream& stream) const {

@@ -1,7 +1,5 @@
 #include "griddingjobfactory.h"
 
-#include <limits>
-
 #include "../idg/averagebeam.h"
 #include "../io/imagefilename.h"
 
@@ -45,10 +43,9 @@ aocommon::PolarizationEnum GriddingJobFactory::DeterminePolarization(
 GriddingJob GriddingJobFactory::CreateBase(const ImagingTableEntry& entry,
                                            ImageWeightCache& image_weight_cache, bool is_first_job,
                                            size_t major_iteration) {
-  GriddingJob job;
+  // On the node of its channel, which holds the facet images of the channel.
+  GriddingJob job(JobDistribution::ByChannel(entry.outputChannelIndex));
 
-  assert(entry.index <= std::numeric_limits<decltype(job.unique_id)>::max());
-  job.unique_id = entry.index;
   job.major_iteration = major_iteration;
   job.user_l_shift = l_shift_;
   job.user_m_shift = m_shift_;

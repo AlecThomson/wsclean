@@ -225,7 +225,7 @@ void WSClean::ImagePsfCallback(ImagingTable::Group facet_group, GriddingJobResul
 
   MergeChannelInfo(facet_group, result);
   const OutputChannelInfo& channel_info = _infoPerChannel[facet_group.front()->outputChannelIndex];
-  _lastStartTime = result.startTime;
+  _lastStartTime = result.start_time;
 
   if (result.overrides_beam_info) {
     std::lock_guard<std::mutex> lock(_infoForMFSMutex);
@@ -341,7 +341,7 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResu
   assert(facet_group.size() == result.facets.size());
 
   MergeChannelInfo(facet_group, result);
-  _lastStartTime = result.startTime;
+  _lastStartTime = result.start_time;
 
   for (size_t i = 0; i < facet_group.size(); ++i) {
     ImagingTableEntry& entry = *facet_group[i];
