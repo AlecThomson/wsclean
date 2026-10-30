@@ -1592,6 +1592,12 @@ void CommandLine::InitializeLibraries(const Settings& settings) {
   // Implicitly initialise cfitsio to prevent a race condition that can
   // otherwise occur inside `fits_open_file` and other functions.
   fits_init_cfitsio();
+  // Without a reentrant cfitsio, all FITS reads and writes are serialized, see io::FitsIOMutex().
+  if (!fits_is_reentrant()) {
+    Logger::Warn << "Warning: The cfitsio library is not reentrant, so FITS files are read and "
+                    "written one at a time. Compile cfitsio with --enable-reentrant to remove this "
+                    "warning and read and write them in parallel.\n";
+  }
   schaapcommon::ThreadPool::GetInstance().SetNThreads(settings.threadCount);
   // FFTW plans are made from several threads, e.g. by gridders that run in parallel.
   fftw_make_planner_thread_safe();

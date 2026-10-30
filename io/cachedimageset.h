@@ -91,7 +91,7 @@ class CachedImageSet {
     const std::string filename = name(polarization, freqIndex, isImaginary);
     aocommon::Logger::Debug << "Loading " + filename + "\n";
     {
-      std::lock_guard<std::mutex> fits_lock(io::FitsIOMutex());
+      std::lock_guard fits_lock(io::FitsIOMutex());
       aocommon::FitsReader reader(filename);
       reader.Read(image);
     }
@@ -107,7 +107,7 @@ class CachedImageSet {
       // No need to check width and height here, because we do not cache
       const std::string filename = FacetFilename(polarization, freqIndex, facetIndex, isImaginary);
       aocommon::Logger::Debug << "Loading " + filename + "\n";
-      std::lock_guard<std::mutex> fits_lock(io::FitsIOMutex());
+      std::lock_guard fits_lock(io::FitsIOMutex());
       aocommon::FitsReader reader(filename);
       reader.Read(image);
     }
@@ -147,7 +147,7 @@ class CachedImageSet {
       const std::string filename = name(polarization, freqIndex, isImaginary);
       aocommon::Logger::Debug << "Storing " + filename + "\n";
       {
-        std::lock_guard<std::mutex> fits_lock(io::FitsIOMutex());
+        std::lock_guard fits_lock(io::FitsIOMutex());
         writer.Writer().Write(filename, image);
       }
       AddStoredName(filename);
