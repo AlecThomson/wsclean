@@ -79,6 +79,9 @@ class MSDataDescription {
 
   std::unique_ptr<MSProvider> GetProvider() const;
 
+  // True if the data is read from reordered files, which hold the data of one output channel.
+  bool IsReordered() const { return _isReordered; }
+
   /**
    * A MSSelection object that identifies the data range of the
    * measurement set that is selected.

@@ -7,6 +7,7 @@
 #include <aocommon/io/serialistream.h>
 #include <aocommon/io/serialostream.h>
 
+#include "../main/jobs/channelresetmodelcolumnsjob.h"
 #include "griddingjob.h"
 #include "griddingjobresult.h"
 
@@ -18,17 +19,22 @@ namespace {
 // type with these values.
 enum class JobType : uint32_t {
   kGridding,
+  kChannelResetModelColumns,
   // The result of a job that failed before it produced a result of its own type.
   kFailed,
 };
 
 JobType GetJobType(const Job& job) {
   if (dynamic_cast<const GriddingJob*>(&job)) return JobType::kGridding;
+  if (dynamic_cast<const ChannelResetModelColumnsJob*>(&job))
+    return JobType::kChannelResetModelColumns;
   throw std::runtime_error("This type of job can not be sent to another node");
 }
 
 JobType GetResultType(const JobResult& result) {
   if (dynamic_cast<const GriddingJobResult*>(&result)) return JobType::kGridding;
+  if (dynamic_cast<const ChannelResetModelColumnsJobResult*>(&result))
+    return JobType::kChannelResetModelColumns;
   if (dynamic_cast<const FailedJobResult*>(&result)) return JobType::kFailed;
   throw std::runtime_error("This type of job result can not be sent to another node");
 }
@@ -37,6 +43,8 @@ std::unique_ptr<Job> MakeJob(uint32_t type) {
   switch (static_cast<JobType>(type)) {
     case JobType::kGridding:
       return std::make_unique<GriddingJob>();
+    case JobType::kChannelResetModelColumns:
+      return std::make_unique<ChannelResetModelColumnsJob>();
     case JobType::kFailed:
       // A failed result has no job.
       break;
@@ -48,6 +56,8 @@ std::unique_ptr<JobResult> MakeResult(uint32_t type) {
   switch (static_cast<JobType>(type)) {
     case JobType::kGridding:
       return std::make_unique<GriddingJobResult>();
+    case JobType::kChannelResetModelColumns:
+      return std::make_unique<ChannelResetModelColumnsJobResult>();
     case JobType::kFailed:
       return std::make_unique<FailedJobResult>();
   }

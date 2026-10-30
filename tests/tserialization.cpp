@@ -1,6 +1,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include "../idg/averagebeam.h"
+#include "../main/jobs/channelresetmodelcolumnsjob.h"
+#include "../msproviders/msdatadescription.h"
 #include "../scheduling/griddingjob.h"
 #include "../scheduling/griddingjobresult.h"
 #include "../scheduling/jobserialization.h"
@@ -148,6 +150,23 @@ BOOST_AUTO_TEST_CASE(gridding_job_result) {
   SerialIStream istr2(std::move(ostr2));
   b.Unserialize(istr2);
   BOOST_CHECK(!b.overrides_beam_info);
+}
+
+BOOST_AUTO_TEST_CASE(channel_reset_model_columns_job) {
+  std::vector<MsListItem> ms_list(1);
+  ms_list[0].ms_description = MSDataDescription::ForContiguous(
+      "test.ms", "DATA", "MODEL_DATA", false, schaapcommon::reordering::StorageManagerType::Default,
+      {}, {}, aocommon::Polarization::StokesI, true);
+  ms_list[0].ms_index = 3;
+  ChannelResetModelColumnsJob a(JobDistribution::OnMainNode(), std::move(ms_list));
+  a.unique_id = 7;
+
+  SerialOStream ostr;
+  SerializeJob(a, ostr);
+  SerialIStream istr(std::move(ostr));
+  const std::unique_ptr<Job> job = UnserializeJob(istr);
+  BOOST_REQUIRE(dynamic_cast<ChannelResetModelColumnsJob*>(job.get()));
+  BOOST_CHECK_EQUAL(job->unique_id, 7u);
 }
 
 BOOST_AUTO_TEST_CASE(image_weights) {

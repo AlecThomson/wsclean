@@ -8,6 +8,7 @@
 
 #include "../scheduling/jobscheduler.h"
 
+#include "jobs/channelresetmodelcolumnsjob.h"
 #include "jobs/deconvolutionjob.h"
 #include "jobs/facetpartitionjob.h"
 #include "jobs/facetstitchjob.h"
@@ -143,6 +144,19 @@ std::unique_ptr<typename std::decay_t<JobT>::Result> WSClean::RunJobAndWait(JobT
   job_scheduler_->Finish();
   assert(dynamic_cast<ResultT*>(result.get()));
   return std::unique_ptr<ResultT>(static_cast<ResultT*>(result.release()));
+}
+
+void WSClean::ResetModelColumns(const ImagingTable::Groups& facet_groups) {
+  if (!ChannelResetModelColumnsJob::IsPossible(*_msHelper, facet_groups)) {
+    RunJobAndWait(ResetModelColumnsJob(*_msHelper, facet_groups));
+    return;
+  }
+  StartTopLevelJobs();
+  for (ChannelResetModelColumnsJob& job :
+       ChannelResetModelColumnsJob::Make(*_msHelper, facet_groups)) {
+    job_scheduler_->Run(std::move(job), [](ChannelResetModelColumnsJob::Result&) {});
+  }
+  job_scheduler_->Finish();
 }
 
 void WSClean::loadExistingImages(LoadExistingImagesJob::Kind kind,
@@ -781,7 +795,7 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     if (resetGridder) {
       // Do not reset model column for a continuedRun
       if (!_settings.continuedRun) {
-        ResetModelColumns(*_msHelper, entry);
+        wsclean::ResetModelColumns(*_msHelper, entry);
       }
       job_scheduler_->Finish();
       // Recreating the job scheduler destroys its image caches. This only
@@ -876,7 +890,7 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
       _settings.gridderType == GridderType::IDG && _settings.polarizations.size() != 1;
 
   if (_facetCount != 0) {
-    RunJobAndWait(ResetModelColumnsJob(*_msHelper, group_table.FacetGroups()));
+    ResetModelColumns(group_table.FacetGroups());
   }
   _predictingWatch.Start();
 
@@ -1082,7 +1096,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
         RunJobAndWait(FacetPartitionJob(facet_groups, _modelImages, _infoPerChannel));
       }
       if (_settings.deconvolutionMGain != 1.0 && !skip_iteration) {
-        if (_facetCount != 0) RunJobAndWait(ResetModelColumnsJob(*_msHelper, facet_groups));
+        if (_facetCount != 0) ResetModelColumns(facet_groups);
 
         if (_settings.request_polarizations_at_once) {
           _predictingWatch.Start();
