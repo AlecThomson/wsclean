@@ -308,7 +308,7 @@ template <typename NumT>
 std::vector<float> WGridder<NumT>::RealImage() {
   const size_t dx = (width_ - trimmed_width_) / 2;
   const size_t dy = (height_ - trimmed_height_) / 2;
-  std::vector<float> image(width_ * height_, std::numeric_limits<float>::quiet_NaN());
+  std::vector<float> image(width_ * height_, 0.0f);
   for (size_t i = 0; i < trimmed_width_; ++i)
     for (size_t j = 0; j < trimmed_height_; ++j)
       image[(i + dx) + (j + dy) * width_] = image_[i * trimmed_height_ + j];
