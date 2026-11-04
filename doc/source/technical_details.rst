@@ -19,5 +19,6 @@ Contents:
     time_frequency_smearing
     technical_bda_details
     skymodel_resampling
+    in_memory_interface
     
-    
+
