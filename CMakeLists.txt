@@ -6,7 +6,7 @@ include(ExternalProject)
 include(FetchContent)
 include(CMakeVersionInfo.txt)
 
-set(AOCOMMON_COMMIT 97bbc3e3b6dcd9b392271ec45d0c528a62e530ab)
+set(AOCOMMON_COMMIT a2c8c7e5cfac9490940724c9c25b068dad611316)
 set(SCHAAPCOMMON_COMMIT 5be414b11d8e70e3cc078c643f858c9603217034)
 set(RADLER_COMMIT a9b41375b85908c732ccebb715f10c707a125979)
 

@@ -9,7 +9,6 @@
 #include <idg-api.h>
 
 #include <aocommon/image.h>
-#include <aocommon/lane.h>
 #include <aocommon/uvector.h>
 #include <aocommon/fits/fitswriter.h>
 

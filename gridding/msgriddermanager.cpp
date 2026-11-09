@@ -612,7 +612,7 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
   }
 
   // Allow reading to get a bit ahead of processing but not by too much.
-  aocommon::Lane<BatchRowData> task_lane(available_cores_ * 2);
+  aocommon::OneByOneLane<BatchRowData> task_lane(available_cores_ * 2);
 
   // Calculate maximum timesteps for beam cache allocation.
   // A PreallocatedVector is used to prevent race conditions, and it is over allocated (@sa
@@ -878,7 +878,7 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
   Logger::Info << "Done gridding facet " + std::to_string(facet_index) + "\n";
 }
 
-void MSGridderManager::ReadChunksForInvert(aocommon::Lane<InversionChunkData>& task_lane,
+void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunkData>& task_lane,
                                            size_t n_max_rows_in_memory, bool apply_corrections,
                                            MsProviderCollection::MsData& ms_data,
                                            MsGridderData& shared_data,
@@ -939,7 +939,7 @@ void MSGridderManager::ReadChunksForInvert(aocommon::Lane<InversionChunkData>& t
 }
 
 void MSGridderManager::GridChunks(
-    aocommon::Lane<InversionChunkData>& task_lane, bool apply_corrections,
+    aocommon::OneByOneLane<InversionChunkData>& task_lane, bool apply_corrections,
     const aocommon::UVector<double>& frequencies, const aocommon::MultiBandData& bands,
     MsProviderCollection::MsData& ms_data, size_t n_vis_polarizations, const size_t& n_chunks,
     std::function<void()> signal_last_gridder_of_last_chunk_has_started) {
@@ -1056,7 +1056,7 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
 
       // Iterate over data in chunks until all visibilities
       // have been gridded.
-      aocommon::Lane<InversionChunkData> task_lane(1);
+      aocommon::OneByOneLane<InversionChunkData> task_lane(1);
       size_t n_total_chunks = 0;
       std::thread read_chunks_thread([&]() {
         ReadChunksForInvert(task_lane, n_max_rows_in_memory, apply_corrections, ms_data,
@@ -1134,9 +1134,10 @@ size_t MSGridderManager::PredictChunk(const PredictionChunkData& chunk_data,
 }
 
 void MSGridderManager::PredictChunks(
-    aocommon::Lane<PredictionChunkData>& task_lane, const aocommon::UVector<double>& frequencies,
-    MsProviderCollection::MsData& ms_data, size_t n_vis_polarizations, bool add_assign_model,
-    const size_t& n_chunks, std::function<void()> signal_last_predict_of_last_chunk_has_started) {
+    aocommon::OneByOneLane<PredictionChunkData>& task_lane,
+    const aocommon::UVector<double>& frequencies, MsProviderCollection::MsData& ms_data,
+    size_t n_vis_polarizations, bool add_assign_model, const size_t& n_chunks,
+    std::function<void()> signal_last_predict_of_last_chunk_has_started) {
   // TODO
   if (!ms_data.ms_provider->IsRegular())
     throw std::runtime_error("Can't use bulk inversion with BDA yet");
@@ -1193,7 +1194,7 @@ void MSGridderManager::PredictChunks(
 }
 
 void MSGridderManager::ReadChunksForPredict(
-    aocommon::Lane<PredictionChunkData>& task_lane, size_t n_max_rows_in_memory,
+    aocommon::OneByOneLane<PredictionChunkData>& task_lane, size_t n_max_rows_in_memory,
     MsProviderCollection::MsData& ms_data, MsGridderData& shared_data,
     const std::vector<MsGridder*>& gridders, const aocommon::BandData band,
     size_t n_vis_polarizations, const bool* selected_buffer, size_t& n_total_chunks) {
@@ -1316,7 +1317,7 @@ void MSGridderManager::BatchPredict(std::function<void()> signal_last_predict_wo
       aocommon::UVector<bool> selected_buffer(n_channels, true);
 
       // Iterate over data in chunks until all visibilities have been predicted.
-      aocommon::Lane<PredictionChunkData> task_lane(1);
+      aocommon::OneByOneLane<PredictionChunkData> task_lane(1);
       size_t n_total_chunks = 0;
       std::thread read_chunks_thread([&] {
         ReadChunksForPredict(task_lane, n_max_rows_in_memory, ms_data, shared_data, gridders, band,

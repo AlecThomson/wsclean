@@ -37,7 +37,7 @@ class DirectMSGridder final : public MsGridder {
   aocommon::Image _image;
   aocommon::ImageBase<num_t> _sqrtLMTable;
   std::vector<aocommon::ImageBase<num_t>> _layers;
-  aocommon::Lane<InversionSample> _inversionLane;
+  aocommon::OneByOneLane<InversionSample> _inversionLane;
 
   void InvertMeasurementSet(const MsProviderCollection::MsData& ms_data, size_t ms_index);
   void gridSample(const InversionSample& sample, size_t layer);

@@ -339,7 +339,7 @@ class MSGridderManager {
    * @ref InversionChunkData until all data has been consumed. See @ref
    * ReadChunkForInvert for more information.
    */
-  void ReadChunksForInvert(aocommon::Lane<InversionChunkData>& task_lane,
+  void ReadChunksForInvert(aocommon::OneByOneLane<InversionChunkData>& task_lane,
                            size_t n_max_rows_in_memory, bool apply_corrections,
                            MsProviderCollection::MsData& ms_data, MsGridderData& shared_data,
                            const std::vector<MsGridder*>& gridders, size_t n_vis_polarizations,
@@ -372,7 +372,7 @@ class MSGridderManager {
    * GridChunk() sequentailly on each chunk, as they become available in the
    * task_lane, until all chunks have been processed.
    */
-  void GridChunks(aocommon::Lane<InversionChunkData>& task_lane, bool apply_corrections,
+  void GridChunks(aocommon::OneByOneLane<InversionChunkData>& task_lane, bool apply_corrections,
                   const aocommon::UVector<double>& frequencies,
                   const aocommon::MultiBandData& bands, MsProviderCollection::MsData& ms_data,
                   size_t n_vis_polarizations, const size_t& n_chunks,
@@ -384,7 +384,7 @@ class MSGridderManager {
    * processing and then continue reading a new @ref PredictionChunkData until
    * all data has been consumed.
    */
-  void ReadChunksForPredict(aocommon::Lane<PredictionChunkData>& task_lane,
+  void ReadChunksForPredict(aocommon::OneByOneLane<PredictionChunkData>& task_lane,
                             size_t n_max_rows_in_memory, MsProviderCollection::MsData& ms_data,
                             MsGridderData& shared_data, const std::vector<MsGridder*>& gridders,
                             const aocommon::BandData band, size_t n_vis_polarizations,
@@ -406,7 +406,7 @@ class MSGridderManager {
    * PredictChunk() sequentially on each chunk, as they become available in the
    * task_lane, until all chunks have been processed.
    */
-  void PredictChunks(aocommon::Lane<PredictionChunkData>& task_lane,
+  void PredictChunks(aocommon::OneByOneLane<PredictionChunkData>& task_lane,
                      const aocommon::UVector<double>& frequencies,
                      MsProviderCollection::MsData& ms_data, size_t n_vis_polarizations,
                      bool add_assign_model, const size_t& n_total_chunks,

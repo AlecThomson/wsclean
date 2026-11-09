@@ -87,7 +87,7 @@ std::vector<float> GetSpectralTerms(const ModelComponent& component,
 
 // This function waits for sources to be placed in the source lane, and renders
 // these to the image. It runs until the lane receives a write_end() call.
-void RenderSourceTasks(aocommon::Lane<ModelSource>& source_lane, std::vector<Image>& images,
+void RenderSourceTasks(aocommon::OneByOneLane<ModelSource>& source_lane, std::vector<Image>& images,
                        size_t window_size, size_t n_terms, const RenderingInfo& settings) {
   const double pixel_size = settings.coordinate_system.dl;
   FourierDomainRenderer fd_renderer(window_size, pixel_size);
@@ -231,7 +231,7 @@ std::vector<aocommon::Image> RenderSubPixelModel(
   images.resize(n_threads);
   const RenderingInfo settings(frequency, frequency - bandwidth * 0.5, frequency + bandwidth * 0.5,
                                coordinate_system, images);
-  aocommon::Lane<ModelSource> source_lane(n_threads);
+  aocommon::OneByOneLane<ModelSource> source_lane(n_threads);
   for (size_t i = 0; i != n_threads; ++i) {
     for (size_t t = 0; t != n_terms; ++t) {
       images[i].emplace_back(coordinate_system.width, coordinate_system.height, 0.0f);
