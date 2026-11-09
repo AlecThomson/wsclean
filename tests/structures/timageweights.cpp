@@ -13,7 +13,7 @@ namespace wsclean {
 namespace {
 constexpr size_t kWidth = 64;
 constexpr size_t kHeight = 32;
-constexpr double kPixelScale = 1e-3;
+constexpr double kPixelScale = 1.0e-3;
 
 ImageWeights MakeWeights() {
   return ImageWeights(WeightMode(WeightClass::Uniform), kWidth, kHeight, kPixelScale, kPixelScale,
@@ -34,7 +34,8 @@ BOOST_AUTO_TEST_CASE(grid_ms_provider) {
   data.info = std::make_shared<InMemoryInfo>();
   data.is_regular = true;
   data.polarization = aocommon::PolarizationEnum::DiagonalInstrumental;
-  const std::vector<aocommon::ChannelInfo> channels{{100e6, 1e6}, {120e6, 1e6}, {140e6, 1e6}};
+  const std::vector<aocommon::ChannelInfo> channels{
+      {100.0e6, 1.0e6}, {120.0e6, 1.0e6}, {140.0e6, 1.0e6}};
   data.selected_bands.SetBand(0, aocommon::BandData(channels, channels[0].Frequency()));
   data.meta_data = std::make_shared<std::vector<MSProvider::MetaData>>();
   // The second row has a negative v, the third row is partly outside the grid.
