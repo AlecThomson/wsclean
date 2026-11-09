@@ -86,6 +86,8 @@ void ImageWeights::GridRows(MSReader& reader, const aocommon::MultiBandData& ban
     }
   }
   aocommon::UVector<float> weight_buffer(bands.MaxBandChannels() * num_polarizations);
+  // Signed, because cells outside the grid are -1, and 64 bit, because x + y * width overflows an
+  // int for padded images above about 65500 x 65500 pixels (the grid holds half the height).
   aocommon::UVector<int64_t> cell_buffer(bands.MaxBandChannels());
   const double width = _imageWidth;
   const double height = _imageHeight;
@@ -118,8 +120,10 @@ void ImageWeights::GridRows(MSReader& reader, const aocommon::MultiBandData& ban
     for (size_t channel = 0; channel != num_channels; ++channel) {
       const double u = u_in_m / wavelength[channel];
       const double v = v_in_m / wavelength[channel];
-      const int64_t x = int(std::floor(u * width * _pixelScaleX + half_width));
-      const int64_t y = int(std::floor(v * height * _pixelScaleY));
+      // Converted to int first, as uvToXY() does: with AVX2, GCC can only vectorise a conversion
+      // from double to a 32 bit int, not to int64_t (that needs AVX-512).
+      const int64_t x = static_cast<int>(std::floor(u * width * _pixelScaleX + half_width));
+      const int64_t y = static_cast<int>(std::floor(v * height * _pixelScaleY));
       const bool is_inside = x >= 0 && x < int_width && y < half_height;
       cell[channel] = is_inside ? x + y * int_width : -1;
     }
