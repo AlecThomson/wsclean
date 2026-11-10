@@ -863,10 +863,8 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
   std::shared_ptr<BeamResponseCacheChunk> beam_response =
       gridder.GetVisibilityModifier().TakeCachedBeamResponseChunk(chunk_index);
 
-  gridder.gridded_visibility_count_ = chunk_data.gridded_visibility_count;
-  gridder.visibility_weight_sum_ = chunk_data.visibility_weight_sum;
-  gridder.max_gridded_weight_ = chunk_data.max_gridded_weight;
-  gridder.total_weight_ = chunk_data.total_weight;
+  gridder.AddVisibilityCounts(chunk_data.gridded_visibility_count, chunk_data.total_weight,
+                              chunk_data.max_gridded_weight, chunk_data.visibility_weight_sum);
 
   gridder.GridSharedMeasurementSetChunk(
       apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.uvw.data(),
@@ -915,6 +913,9 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
       chunk_data.time_offsets.push_back(0);
     }
 
+    // Count the visibilities of this chunk only. Each gridder adds the counts of all chunks of all
+    // measurement sets.
+    shared_data.ResetVisibilityCounters();
     const size_t n_rows =
         ReadChunkForInvert(shared_data.GetGainMode(), apply_corrections, gridders, ms_data,
                            target_chunk_size, *ms_reader, selected_buffer, chunk_data, shared_data);

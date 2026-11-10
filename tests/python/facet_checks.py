@@ -793,7 +793,12 @@ class TestFacets:
             [tcf.MOCK_SOLTAB_2POL, tcf.MOCK_SOLTAB_2POL],
         ],
     )
-    def test_multi_ms(self, beam, h5file, tmp_path, tmp_mwa_mock_full):
+    @pytest.mark.parametrize(
+        "shared_reads", ["without_shared_reads", "with_shared_reads"]
+    )
+    def test_multi_ms(
+        self, beam, h5file, shared_reads, tmp_path, tmp_mwa_mock_full
+    ):
         """
         Check that identical images are obtained in case multiple (identical) MSets and H5Parm
         files are provided compared to imaging one MSet
@@ -815,6 +820,11 @@ class TestFacets:
             commands = [
                 "-mwa-path . -apply-facet-beam " + command
                 for command in commands
+            ]
+
+        if shared_reads == "with_shared_reads":
+            commands = [
+                "-shared-facet-reads " + command for command in commands
             ]
 
         if h5file != "no_h5file":

@@ -70,6 +70,7 @@ struct InversionChunkData {
   // and applied during @ref LoadAndApplyCorrections()<kApply>
   std::vector<size_t> time_offsets;
 
+  // Visibility counts of this chunk only
   size_t gridded_visibility_count;
   double visibility_weight_sum;
   double max_gridded_weight;
