@@ -196,11 +196,12 @@ void VisibilityModifier::InitializeCacheParmResponse(const std::vector<std::stri
                                                  data_desc_id);
       }
     }
-
-    if (channel_interpolation_table_.Empty()) {
-      channel_interpolation_table_ = MakeChannelInterpolationTable(selected_bands);
-      n_full_resolution_channels_ = selected_bands.MaxBandChannels();
-    }
+  }
+  // A call to ResetBeamCache() will have cleared the channel_interpolation_table_, but not
+  // _cachedParmResponse. Therefore, we have to check if we have to rebuild the table:
+  if (channel_interpolation_table_.Empty()) {
+    channel_interpolation_table_ = MakeChannelInterpolationTable(selected_bands);
+    n_full_resolution_channels_ = selected_bands.MaxBandChannels();
   }
 }
 

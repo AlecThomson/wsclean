@@ -240,18 +240,15 @@ class VisibilityModifier {
     current_beam_cache_chunk_ = nullptr;
     previous_beam_cache_chunk_ = nullptr;
 #endif
+    channel_interpolation_table_.Clear();
+    n_full_resolution_channels_ = 0;
   }
 
   void ResetCache(size_t n_measurement_sets) {
     _cachedParmResponse.clear();
     _cachedMSTimes.clear();
     time_offsets_.clear();
-#ifdef HAVE_EVERYBEAM
-    std::lock_guard<std::mutex> lock(beam_cache_chunks_mutex_);
-    beam_cache_chunks_.clear();
-    current_beam_cache_chunk_ = nullptr;
-    previous_beam_cache_chunk_ = nullptr;
-#endif
+    ResetBeamCache();
   }
 
   /**
