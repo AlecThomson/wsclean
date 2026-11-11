@@ -124,7 +124,7 @@ casacore::MPosition ArrayCentroid(casacore::MeasurementSet& set) {
   double x = 0.0, y = 0.0, z = 0.0;
   for (size_t row = 0; row != aTable.nrow(); ++row) {
     casacore::MPosition antPos = antPosColumn(row);
-    casacore::Vector<casacore::Double> vec = antPos.getValue().getVector();
+    casacore::Vector<double> vec = antPos.getValue().getVector();
     x += vec[0];
     y += vec[1];
     z += vec[2];
@@ -549,7 +549,7 @@ void readAntennas(casacore::MeasurementSet& set, std::vector<MPosition>& antenna
 
 MDirection MinWDirection(casacore::MeasurementSet& set) {
   MPosition centroid = ArrayCentroid(set);
-  casacore::Vector<casacore::Double> cvec = centroid.getValue().getVector();
+  casacore::Vector<double> cvec = centroid.getValue().getVector();
   double cx = cvec[0], cy = cvec[1], cz = cvec[2];
 
   casacore::MSAntenna aTable = set.antenna();
@@ -560,7 +560,7 @@ MDirection MinWDirection(casacore::MeasurementSet& set) {
 
   for (size_t row = 0; row != aTable.nrow(); ++row) {
     MPosition pos = antPosColumn(row);
-    casacore::Vector<casacore::Double> vec = pos.getValue().getVector();
+    casacore::Vector<double> vec = pos.getValue().getVector();
     a[row] = vec[0] - cx, a[row + m] = vec[1] - cy, a[row + 2 * m] = vec[2] - cz;
   }
 
