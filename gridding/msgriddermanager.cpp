@@ -1231,6 +1231,7 @@ void MSGridderManager::ReadChunksForPredict(
       chunk_data.field_ids[chunk_data.n_rows] = metadata.field_id;
       chunk_data.data_desc_ids[chunk_data.n_rows] = metadata.data_desc_id;
       chunk_data.times[chunk_data.n_rows] = metadata.time;
+      chunk_data.intervals[chunk_data.n_rows] = metadata.interval;
       chunk_data.n_rows++;
       ms_reader->NextInputRow();
     }

@@ -30,6 +30,12 @@ BOOST_AUTO_TEST_CASE(MultipleChunks) {
   VerifyTotal(sizes, 10000);
 }
 
+BOOST_AUTO_TEST_CASE(EmptySelection) {
+  // A selection without rows must give no chunks, so that callers skip their chunk loop.
+  const std::vector<size_t> sizes = CalculateChunkSizes(0, 1000, 1.5f);
+  BOOST_CHECK(sizes.empty());
+}
+
 BOOST_AUTO_TEST_CASE(VariousScenarios) {
   const std::vector<std::tuple<size_t, size_t, float>> test_cases = {
       {1000, 1000, 1.5f}, {5000, 2000, 1.5f}, {1000, 1000, 2.0f}, {500, 10000, 1.5f}};
