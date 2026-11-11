@@ -86,6 +86,12 @@ void Settings::Validate() const {
     }
   }
 
+  if (facetRegionFilename.empty() && applyTimeFrequencySmearing) {
+    throw std::runtime_error(
+        "Time and frequency smearing corrections can only be applied when using facets: specify "
+        "-facet-regions.");
+  }
+
   const bool uses_dd_psf = !(ddPsfGridWidth == 1 && ddPsfGridHeight == 1);
   const bool apply_facet_solutions = !facetSolutionFiles.empty();
   if (facetRegionFilename.empty() && !uses_dd_psf) {
