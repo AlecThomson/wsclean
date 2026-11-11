@@ -129,6 +129,12 @@ class MsGridderData {
     }
     return false;
   }
+  /**
+   * Whether the psf visibilities of this gridder have to be rotated or smeared
+   * per facet when gridding a buffer for shared reads, which the correction
+   * callback does. This needs the integration time of each row.
+   */
+  bool NeedsPsfCallback() const { return GetPsfMode() == PsfMode::kDirectionDependent; }
   bool WillApplyBeam() const {
 #ifdef HAVE_EVERYBEAM
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
@@ -839,8 +845,8 @@ class MsGridderData {
    *
    * Subtracts model from visibilities if appropriate.
    *
-   * When `SharedReads` is true direction dependent rotation will not be done
-   * here and must instead be applied later during the gridding process;
+   * When `SharedReads` is true direction dependent rotation and smearing will
+   * not be done here and must instead be applied later during the gridding process;
    * See @ref VisibilityCallbackBuffer for this.
    */
   template <size_t PolarizationCount, bool SharedReads>
@@ -874,19 +880,19 @@ class MsGridderData {
         l_shift = LShift();
         m_shift = MShift();
       }
-      if (settings_.applyTimeFrequencySmearing) {
-        // Corrections such as solutions and beam are performed later, but
-        // smearing is normally not corrected for in the imaging direction
-        // (only during prediction). However, when using DD PSFs, the PSFs
-        // should reflect the smearing, so do this here.
-        visibility_modifier_.ApplyTimeFrequencySmearing(visibilities, uvws, interval, band,
-                                                        n_vis_polarizations_);
-      }
       // When using a shared visibility buffer for shared reads we need to delay
-      // direction dependent visibility rotation to inside the same callback
-      // where we handle corrections.
-      const bool delay_rotation = SharedReads && psf_mode == PsfMode::kDirectionDependent;
-      if (!delay_rotation) {
+      // the direction dependent rotation and smearing to inside the same
+      // callback where we handle corrections, because they differ per facet.
+      const bool delay_to_callback = SharedReads && psf_mode == PsfMode::kDirectionDependent;
+      if (!delay_to_callback) {
+        if (settings_.applyTimeFrequencySmearing) {
+          // Corrections such as solutions and beam are performed later, but
+          // smearing is normally not corrected for in the imaging direction
+          // (only during prediction). However, when using DD PSFs, the PSFs
+          // should reflect the smearing, so do this here.
+          visibility_modifier_.ApplyTimeFrequencySmearing(visibilities, uvws, interval, band,
+                                                          n_vis_polarizations_);
+        }
         RotateVisibilitiesToPhaseCenter<PolarizationCount>(l_shift, m_shift, band, uvws,
                                                            visibilities);
       }

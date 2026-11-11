@@ -24,6 +24,7 @@ struct VisibilityCallbackData {
   const std::complex<float> *visibilities;
   const double *uvws;
   const size_t *time_offsets;
+  const double *intervals;
   MsGridder *gridder;
   size_t n_antennas;
   const std::complex<float> *parm_response;

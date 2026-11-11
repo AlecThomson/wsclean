@@ -169,6 +169,7 @@ size_t WSMSGridder::GridMeasurementSet(const MsProviderCollection::MsData& ms_da
         row_data.uvw[0] = u_in_m;
         row_data.uvw[1] = v_in_m;
         row_data.uvw[2] = w_in_m;
+        row_data.interval = metadata.interval;
 
         // Any visibilities that are not gridded in this pass
         // should not contribute to the weight sum

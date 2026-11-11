@@ -145,20 +145,29 @@ void WGriddingMSGridder::GridSharedMeasurementSetChunk(
     bool apply_corrections, size_t n_polarizations, size_t n_rows, const double* uvws,
     const double* frequencies, const aocommon::BandData& selected_band, size_t data_desc_id,
     const std::pair<size_t, size_t>* antennas, const std::complex<float>* visibilities,
-    const size_t* time_offsets, size_t n_antennas,
+    const size_t* time_offsets, const double* intervals, size_t n_antennas,
     const std::vector<std::complex<float>>& parm_response,
     const BeamResponseCacheChunk& beam_response) {
-  // If there are no corrections to apply then we can bypass needing a callback
-  // and just use the shared buffer directly
-  if (!apply_corrections) {
+  // If there are no corrections to apply and the psf needs no rotation or
+  // smearing per facet, then we can bypass needing a callback and just use the
+  // shared buffer directly
+  if (!apply_corrections && !NeedsPsfCallback()) {
     gridder_->AddInversionData(n_rows, selected_band.ChannelCount(), uvws, frequencies,
                                visibilities);
   } else {
     VisibilityCallbackData data(selected_band.ChannelCount(), selected_band, data_desc_id, antennas,
-                                visibilities, uvws, time_offsets, this, n_antennas,
+                                visibilities, uvws, time_offsets, intervals, this, n_antennas,
                                 parm_response.data(), beam_response);
-    gridder_->AddInversionDataWithCorrectionCallback(GetGainMode(), n_polarizations, n_rows, uvws,
-                                                     frequencies, data);
+    if (apply_corrections) {
+      gridder_->AddInversionDataWithCorrectionCallback(GetGainMode(), n_polarizations, n_rows, uvws,
+                                                       frequencies, data);
+    } else {
+      // Without corrections, the shared buffer holds one collapsed visibility
+      // of this gridder's polarization, which needs the gain mode for a single
+      // visibility.
+      gridder_->AddInversionDataWithCorrectionCallback(SelectGainMode(Polarization(), 1), 1, n_rows,
+                                                       uvws, frequencies, data);
+    }
   }
 }
 
@@ -207,6 +216,7 @@ size_t WGriddingMSGridder::GridRegularMeasurementSet(const MsProviderCollection:
       row_data.uvw[0] = metadata.u_in_m;
       row_data.uvw[1] = metadata.v_in_m;
       row_data.uvw[2] = metadata.w_in_m;
+      row_data.interval = metadata.interval;
 
       if (n_parms == 2) {
         GetCollapsedVisibilities<2>(*ms_reader, ms_data.antenna_names.size(), row_data,
@@ -281,6 +291,7 @@ size_t WGriddingMSGridder::GridIrregularMeasurementSet(
       row_data.uvw[0] = metadata.u_in_m;
       row_data.uvw[1] = metadata.v_in_m;
       row_data.uvw[2] = metadata.w_in_m;
+      row_data.interval = metadata.interval;
       data_desc_ids.push_back(metadata.data_desc_id);
       const aocommon::BandData& band = selected_bands[metadata.data_desc_id];
       if (visibility_buffer.size() + band.ChannelCount() >= max_vis_per_chunk) break;

@@ -151,6 +151,7 @@ size_t WTowersMsGridder::GridMeasurementSet(const MsProviderCollection::MsData& 
       row_data.uvw[0] = metadata.u_in_m;
       row_data.uvw[1] = metadata.v_in_m;
       row_data.uvw[2] = metadata.w_in_m;
+      row_data.interval = metadata.interval;
 
       if (n_parms == 2) {
         GetCollapsedVisibilities<2>(*ms_reader, ms_data.antenna_names.size(), row_data,

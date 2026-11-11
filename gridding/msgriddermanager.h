@@ -48,11 +48,17 @@ class JobScheduler;
  * n_vis_polarizations)`. The slight overallocation is used to allow
  * collapsing to be done in place without a copy.
  *   time_offsets: `0`
+ *
+ * The intervals are only stored when the gridders need them for the psf, see
+ * @ref MsGridderData::NeedsPsfCallback(): `max_n_rows`, otherwise `0`.
  */
 struct InversionChunkData {
   InversionChunkData(size_t n_rows, size_t n_channels, size_t n_vis_polarisations,
-                     bool apply_corrections, size_t chunk_index)
-      : antennas(apply_corrections ? n_rows : 0), uvw(n_rows * 3), index(chunk_index) {
+                     bool apply_corrections, bool store_intervals, size_t chunk_index)
+      : antennas(apply_corrections ? n_rows : 0),
+        uvw(n_rows * 3),
+        intervals(store_intervals ? n_rows : 0),
+        index(chunk_index) {
     // If we don't apply corrections then we collapse the visibilities when
     // storing them to save memory. In order to be able to collapse the
     // already copied data in place we have to slightly overallocate the
@@ -65,6 +71,8 @@ struct InversionChunkData {
   InversionChunkData() = default;
   aocommon::UVector<std::pair<size_t, size_t>> antennas;
   aocommon::UVector<double> uvw;
+  // Integration time of each row, for the smearing of direction-dependent psfs.
+  aocommon::UVector<double> intervals;
   aocommon::UVector<std::complex<float>> visibilities;
   // per row time offset computed during @ref LoadAndApplyCorrections()<kSum>
   // and applied during @ref LoadAndApplyCorrections()<kApply>

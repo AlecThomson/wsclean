@@ -25,7 +25,8 @@ class WGriddingMSGridder final : public MsGridder {
                                      const aocommon::BandData& selected_band, size_t data_desc_id,
                                      const std::pair<size_t, size_t>* antennas,
                                      const std::complex<float>* visibilities,
-                                     const size_t* time_offsets, size_t n_antennas,
+                                     const size_t* time_offsets, const double* intervals,
+                                     size_t n_antennas,
                                      const std::vector<std::complex<float>>& parm_response,
                                      const BeamResponseCacheChunk& beam_response) final;
   void FinishInversion() final;

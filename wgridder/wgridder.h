@@ -25,7 +25,8 @@ class VisibilityCallbackBuffer : public TInfo {
       std::function<std::complex<float>(
           size_t, size_t, size_t, MsGridder *, const std::complex<float> *, const double *uvws,
           const aocommon::BandData &selected_band, size_t data_desc_id, const std::complex<float> *,
-          const BeamResponseCacheChunk &, const size_t *, const std::pair<size_t, size_t> *)>
+          const BeamResponseCacheChunk &, const size_t *, const double *,
+          const std::pair<size_t, size_t> *)>
           visibility_callback)
       : TInfo({n_rows * data.n_channels}),
         n_antennas_(data.n_antennas),
@@ -36,6 +37,7 @@ class VisibilityCallbackBuffer : public TInfo {
         visibilities_(data.visibilities),
         uvws_(data.uvws),
         time_offsets_(data.time_offsets),
+        intervals_(data.intervals),
         gridder_(data.gridder),
         parm_response_(data.parm_response),
         beam_response_(data.beam_response),
@@ -45,7 +47,7 @@ class VisibilityCallbackBuffer : public TInfo {
   const TVisibility raw(Index index) const {
     return visibility_callback_(index, n_channels_, n_antennas_, gridder_, visibilities_, uvws_,
                                 selected_band_, data_desc_id_, parm_response_, beam_response_,
-                                time_offsets_, antennas_);
+                                time_offsets_, intervals_, antennas_);
   }
   template <typename... Params>
   const TVisibility operator()(Params... params) const {
@@ -81,13 +83,16 @@ class VisibilityCallbackBuffer : public TInfo {
    * corrections.
    */
   const size_t *time_offsets_;
+  // Integration time of each row, for the smearing of direction-dependent psfs.
+  const double *intervals_;
   MsGridder *gridder_;
   const std::complex<float> *parm_response_;
   const BeamResponseCacheChunk &beam_response_;
   std::function<std::complex<float>(
       size_t, size_t, size_t, MsGridder *, const std::complex<float> *, const double *uvws,
       const aocommon::BandData &selected_band, size_t data_desc_id, const std::complex<float> *,
-      const BeamResponseCacheChunk &, const size_t *, const std::pair<size_t, size_t> *)>
+      const BeamResponseCacheChunk &, const size_t *, const double *,
+      const std::pair<size_t, size_t> *)>
       visibility_callback_;
 };
 
@@ -115,33 +120,41 @@ const std::complex<float> VisibilityCallback(
     const std::complex<float> *visibilities, const double *uvws,
     const aocommon::BandData &selected_band, size_t data_desc_id,
     const std::complex<float> *parm_response, const BeamResponseCacheChunk &beam_response,
-    const size_t *time_offsets, const std::pair<size_t, size_t> *antennas) {
+    const size_t *time_offsets, const double *intervals,
+    const std::pair<size_t, size_t> *antennas) {
   // Calculate offsets
   const size_t row = index / n_channels;
   size_t channel = index % n_channels;
-  // Retrieve value for offsets
-  const std::pair<size_t, size_t> &antenna_pair = antennas[row];
-  const size_t &time_offset = time_offsets[row];
   std::complex<float> visibilities_temp[NPolarizations];
   std::copy_n(&visibilities[(row * n_channels * NPolarizations) + (channel * NPolarizations)],
               NPolarizations, visibilities_temp);
 
-  // Apply rotation for direction dependent PSF
+  // Apply rotation and smearing for direction dependent PSF. These depend on
+  // the direction of the psf, so they can not be applied to the shared buffer.
   if constexpr (ApplyRotation) {
     double dl = gridder->LShift();
     double dm = gridder->MShift();
     gridder->RotateSingleVisibilityToPhaseCenter<NPolarizations>(
         dl, dm, channel, selected_band, uvws + (row * 3), &visibilities_temp[0]);
+    const float smearing_factor = gridder->GetVisibilityModifier().TimeFrequencySmearingFactor(
+        uvws + (row * 3), intervals[row], selected_band, channel);
+    for (std::complex<float> &visibility : visibilities_temp) visibility *= smearing_factor;
   }
 
-  // Apply correction
-  const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> empty_beam_response;
-  const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> &cached_beam_response =
-      ApplyBeam ? beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
-  gridder->FindAndApplySingleCorrection<Mode, NParms, ModifierBehaviour::kApply, ApplyBeam,
-                                        ApplyForward, HasH5Parm>(
-      parm_response, channel, n_channels, data_desc_id, n_antennas, visibilities_temp, nullptr,
-      antenna_pair.first, antenna_pair.second, time_offset, nullptr, cached_beam_response);
+  // Apply correction. A psf without corrections only uses this callback for its
+  // rotation and smearing, and then has no antennas or time offsets.
+  if constexpr (ApplyBeam || HasH5Parm) {
+    // Retrieve value for offsets
+    const std::pair<size_t, size_t> &antenna_pair = antennas[row];
+    const size_t &time_offset = time_offsets[row];
+    const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> empty_beam_response;
+    const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> &cached_beam_response =
+        ApplyBeam ? beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
+    gridder->FindAndApplySingleCorrection<Mode, NParms, ModifierBehaviour::kApply, ApplyBeam,
+                                          ApplyForward, HasH5Parm>(
+        parm_response, channel, n_channels, data_desc_id, n_antennas, visibilities_temp, nullptr,
+        antenna_pair.first, antenna_pair.second, time_offset, nullptr, cached_beam_response);
+  }
   if constexpr (NPolarizations > 1) {
     internal::CollapseData<NPolarizations>(1, visibilities_temp, gridder->Polarization());
   }

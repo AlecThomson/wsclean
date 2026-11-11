@@ -218,6 +218,7 @@ size_t IdgMsGridder::GridMeasurementSet(const MsProviderCollection::MsData& ms_d
     row_data.uvw[0] = metadata.u_in_m;
     row_data.uvw[1] = metadata.v_in_m;
     row_data.uvw[2] = metadata.w_in_m;
+    row_data.interval = metadata.interval;
 
     row_data.antenna1 = metadata.antenna1;
     row_data.antenna2 = metadata.antenna2;

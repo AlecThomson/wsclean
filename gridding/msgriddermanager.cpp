@@ -197,6 +197,9 @@ struct InversionChunkView {
       : data_(data),
         time_offsets_(data->time_offsets.data() + rows.time_offsets_out_offset),
         uvws_(data->uvw.data() + rows.uvws_out_offset),
+        intervals_(data->intervals.empty()
+                       ? nullptr
+                       : data->intervals.data() + rows.uvws_out_offset / uvws_stride),
         visibilities_(data->visibilities.data() + rows.visibilities_out_offset),
         uvws_stride_(uvws_stride),
         visibilities_stride_(visibilies_stride) {}
@@ -204,6 +207,7 @@ struct InversionChunkView {
     if constexpr (ApplyCorrections) {
       ++time_offsets_;
     }
+    if (intervals_) ++intervals_;
     uvws_ += uvws_stride_;
     visibilities_ += visibilities_stride_;
   }
@@ -211,6 +215,7 @@ struct InversionChunkView {
   InversionChunkData* data_;
   size_t* time_offsets_;
   double* uvws_;
+  double* intervals_;
   std::complex<float>* visibilities_;
 
  private:
@@ -721,6 +726,9 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
           chunk_view_out.uvws_[0] = row_view_in.metadata_->u_in_m;
           chunk_view_out.uvws_[1] = row_view_in.metadata_->v_in_m;
           chunk_view_out.uvws_[2] = row_view_in.metadata_->w_in_m;
+          if (chunk_view_out.intervals_) {
+            *chunk_view_out.intervals_ = row_view_in.metadata_->interval;
+          }
 
           shared_data.ModifyVisibilities<true>(row_view_in.visibilities_, chunk_view_out.uvws_,
                                                row_view_in.metadata_->interval, band,
@@ -870,7 +878,7 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
       apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.uvw.data(),
       frequencies.data(), band, data_desc_id, chunk_data.antennas.data(),
       chunk_data.visibilities.data(),
-      apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr,
+      apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr, chunk_data.intervals.data(),
       ms_data.antenna_names.size(), parm_response, *beam_response.get());
 
   Logger::Info << "Done gridding facet " + std::to_string(facet_index) + "\n";
@@ -907,7 +915,7 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
                         std::to_string(chunk_index + 1) + ".\n";
 
     InversionChunkData chunk_data(target_chunk_size, band.ChannelCount(), n_vis_polarizations,
-                                  apply_corrections, chunk_index);
+                                  apply_corrections, gridders[0]->NeedsPsfCallback(), chunk_index);
     if (apply_corrections) {
       chunk_data.time_offsets.reserve(target_chunk_size + 1);
       chunk_data.time_offsets.push_back(0);
@@ -1036,6 +1044,10 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
         // For each row we have to store an antenna pair and a solution time
         // offset
         additional_per_vis_row_mem = sizeof(size_t) * 3;
+      }
+      if (gridders[0]->NeedsPsfCallback()) {
+        // The integration time of each row, for the smearing of the psf
+        additional_per_vis_row_mem += sizeof(double);
       }
       // Per visibility memory is only calculated once as its shared across
       // gridders.

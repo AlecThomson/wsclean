@@ -137,12 +137,14 @@ class MsGridder : public MsGridderData {
    * as calculated by @ref CacheParmResponse() for the corresponding visibility
    * row when applying @ref ApplyCorrections<ModifierBehaviour::kSum>() on it
    * For further explanation see @ref VisibilityCallbackBuffer::time_offsets_
+   * @param intervals Pointer to n_rows integration times in seconds, used for
+   * the smearing of direction-dependent psfs. Only set when applying corrections.
    */
   virtual void GridSharedMeasurementSetChunk(
       bool apply_corrections, size_t n_polarizations, size_t n_rows, const double* uvws,
       const double* frequencies, const aocommon::BandData& selected_band, size_t data_desc_id,
       const std::pair<size_t, size_t>* antennas, const std::complex<float>* visibilities,
-      const size_t* time_offsets, size_t n_antennas,
+      const size_t* time_offsets, const double* intervals, size_t n_antennas,
       const std::vector<std::complex<float>>& parm_response,
       const BeamResponseCacheChunk& beam_response) {
     throw std::runtime_error("Gridder does not yet support shared reading");
