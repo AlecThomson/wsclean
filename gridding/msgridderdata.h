@@ -137,12 +137,17 @@ class MsGridderData {
   /**
    * Whether the psf visibilities of this gridder have to be rotated or smeared
    * per facet when gridding a buffer for shared reads, which the correction
-   * callback does. This needs the integration time of each row.
+   * callback does.
    */
   bool NeedsPsfCallback() const {
-    const PsfMode psf_mode = GetPsfMode();
-    return psf_mode == PsfMode::kDirectionDependent ||
-           (psf_mode != PsfMode::kNone && settings_.applyTimeFrequencySmearing);
+    return GetPsfMode() == PsfMode::kDirectionDependent || SmearsPsf();
+  }
+  /**
+   * Whether this gridder smears its psf visibilities, which needs the
+   * integration time of each row.
+   */
+  bool SmearsPsf() const {
+    return GetPsfMode() != PsfMode::kNone && settings_.applyTimeFrequencySmearing;
   }
   // Whether this gridder applies the facet beam to its visibilities. It is false in single psf
   // mode, where the psf is made without the beam, even when the facet images do apply it.

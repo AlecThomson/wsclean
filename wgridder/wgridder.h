@@ -4,6 +4,10 @@
 #include "wgridderbase.h"
 
 namespace wsclean {
+// A plain function pointer: a std::function costs an extra call per visibility.
+using VisibilityCallbackFunction = const std::complex<float>(size_t,
+                                                             const VisibilityCallbackData &);
+
 /**
  * VisibilityCallbackBuffer implements a virtual buffer replacement to the
  * `cmav` that would ordinarily be used to pass visibility data into DUCC.
@@ -20,34 +24,13 @@ namespace wsclean {
 template <typename TVisibility, typename TInfo = ducc0::detail_mav::mav_info<1>>
 class VisibilityCallbackBuffer : public TInfo {
  public:
-  VisibilityCallbackBuffer(
-      size_t n_rows, VisibilityCallbackData &data,
-      std::function<std::complex<float>(
-          size_t, size_t, size_t, MsGridder *, const std::complex<float> *, const double *uvws,
-          const aocommon::BandData &selected_band, size_t data_desc_id, const std::complex<float> *,
-          const BeamResponseCacheChunk &, const size_t *, const double *,
-          const std::pair<size_t, size_t> *)>
-          visibility_callback)
-      : TInfo({n_rows * data.n_channels}),
-        n_antennas_(data.n_antennas),
-        n_channels_(data.n_channels),
-        selected_band_(data.selected_band),
-        data_desc_id_(data.data_desc_id),
-        antennas_(data.antennas),
-        visibilities_(data.visibilities),
-        uvws_(data.uvws),
-        time_offsets_(data.time_offsets),
-        intervals_(data.intervals),
-        gridder_(data.gridder),
-        parm_response_(data.parm_response),
-        beam_response_(data.beam_response),
-        visibility_callback_(std::move(visibility_callback)) {}
+  VisibilityCallbackBuffer(size_t n_rows, const VisibilityCallbackData &data,
+                           VisibilityCallbackFunction *visibility_callback)
+      : TInfo({n_rows * data.n_channels}), data_(data), visibility_callback_(visibility_callback) {}
 
   template <typename Index>
   const TVisibility raw(Index index) const {
-    return visibility_callback_(index, n_channels_, n_antennas_, gridder_, visibilities_, uvws_,
-                                selected_band_, data_desc_id_, parm_response_, beam_response_,
-                                time_offsets_, intervals_, antennas_);
+    return visibility_callback_(index, data_);
   }
   template <typename... Params>
   const TVisibility operator()(Params... params) const {
@@ -65,35 +48,11 @@ class VisibilityCallbackBuffer : public TInfo {
   void prefetch_r(Params...) const {}
 
  private:
-  size_t n_antennas_;
-  // Number of channels per row of visibilities
-  size_t n_channels_;
-  const aocommon::BandData &selected_band_;
-  size_t data_desc_id_;
-  const std::pair<size_t, size_t> *antennas_;
-  const std::complex<float> *visibilities_;
-  const double *uvws_;
-  /**
-   * When applying corrections sequentially a time_offset is calculated by @ref
-   * CacheParmResponse() for each row, used for applying the corrections, and
-   * then the time_offset for the next row calculated on top of it.
-   * As the time_offset is needed when we apply the corrections, and we can't
-   * compute it again here without sequentially going through every single row,
-   * we have to store all of them in a buffer to be used when we apply the
-   * corrections.
-   */
-  const size_t *time_offsets_;
-  // Integration time of each row, for the smearing of direction-dependent psfs.
-  const double *intervals_;
-  MsGridder *gridder_;
-  const std::complex<float> *parm_response_;
-  const BeamResponseCacheChunk &beam_response_;
-  std::function<std::complex<float>(
-      size_t, size_t, size_t, MsGridder *, const std::complex<float> *, const double *uvws,
-      const aocommon::BandData &selected_band, size_t data_desc_id, const std::complex<float> *,
-      const BeamResponseCacheChunk &, const size_t *, const double *,
-      const std::pair<size_t, size_t> *)>
-      visibility_callback_;
+  // The callback gets all data of the chunk as one reference, which is
+  // cheaper than passing each item as a separate argument for every
+  // visibility.
+  const VisibilityCallbackData &data_;
+  VisibilityCallbackFunction *visibility_callback_;
 };
 
 namespace internal {
@@ -101,7 +60,7 @@ namespace internal {
  * VisibilityCallback implements the logic required by @ref
  * VisibilityCallbackBuffer::raw This is deliberately isolated into a standalone
  * function that can be passed into @ref VisibilityCallbackBuffer as a
- * std::function in order to break coupling with DUCC.
+ * function pointer in order to break coupling with DUCC.
  * @ref VisibilityCallbackBuffer is passed into DUCC as a template paramater and
  * therefore for each different instance/type of @ref VisibilityCallbackBuffer a
  * new/different instantiation of DUCC is created. This leads to longer compile
@@ -114,33 +73,31 @@ namespace internal {
  * about 5%
  */
 template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-          bool HasH5Parm, bool IsPsf>
-const std::complex<float> VisibilityCallback(
-    size_t index, size_t n_channels, size_t n_antennas, MsGridder *gridder,
-    const std::complex<float> *visibilities, const double *uvws,
-    const aocommon::BandData &selected_band, size_t data_desc_id,
-    const std::complex<float> *parm_response, const BeamResponseCacheChunk &beam_response,
-    const size_t *time_offsets, const double *intervals,
-    const std::pair<size_t, size_t> *antennas) {
+          bool HasH5Parm, bool RotateDdPsf, bool SmearPsf>
+const std::complex<float> VisibilityCallback(size_t index, const VisibilityCallbackData &data) {
+  const size_t n_channels = data.n_channels;
+  MsGridder *gridder = data.gridder;
+  const double *uvws = data.uvws;
+  const aocommon::BandData &selected_band = data.selected_band;
   // Calculate offsets
   const size_t row = index / n_channels;
   size_t channel = index % n_channels;
   std::complex<float> visibilities_temp[NPolarizations];
-  std::copy_n(&visibilities[(row * n_channels * NPolarizations) + (channel * NPolarizations)],
+  std::copy_n(&data.visibilities[(row * n_channels * NPolarizations) + (channel * NPolarizations)],
               NPolarizations, visibilities_temp);
 
-  // Apply the rotation of a direction-dependent PSF and the smearing of any
-  // PSF. These depend on the direction of the facet, so they can not be
-  // applied to the shared buffer.
-  if constexpr (IsPsf) {
-    if (gridder->GetPsfMode() == PsfMode::kDirectionDependent) {
-      double dl = gridder->LShift();
-      double dm = gridder->MShift();
-      gridder->RotateSingleVisibilityToPhaseCenter<NPolarizations>(
-          dl, dm, channel, selected_band, uvws + (row * 3), &visibilities_temp[0]);
-    }
+  // Apply the rotation of a direction-dependent PSF and the smearing of a PSF.
+  // These depend on the direction of the facet, so they can not be applied to
+  // the shared buffer.
+  if constexpr (RotateDdPsf) {
+    double dl = gridder->LShift();
+    double dm = gridder->MShift();
+    gridder->RotateSingleVisibilityToPhaseCenter<NPolarizations>(
+        dl, dm, channel, selected_band, uvws + (row * 3), &visibilities_temp[0]);
+  }
+  if constexpr (SmearPsf) {
     const float smearing_factor = gridder->GetVisibilityModifier().TimeFrequencySmearingFactor(
-        uvws + (row * 3), intervals[row], selected_band, channel);
+        uvws + (row * 3), data.intervals[row], selected_band, channel);
     for (std::complex<float> &visibility : visibilities_temp) visibility *= smearing_factor;
   }
 
@@ -148,15 +105,16 @@ const std::complex<float> VisibilityCallback(
   // rotation and smearing, and then has no antennas or time offsets.
   if constexpr (ApplyBeam || HasH5Parm) {
     // Retrieve value for offsets
-    const std::pair<size_t, size_t> &antenna_pair = antennas[row];
-    const size_t &time_offset = time_offsets[row];
+    const std::pair<size_t, size_t> &antenna_pair = data.antennas[row];
+    const size_t &time_offset = data.time_offsets[row];
     const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> empty_beam_response;
     const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> &cached_beam_response =
-        ApplyBeam ? beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
+        ApplyBeam ? data.beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
     gridder->FindAndApplySingleCorrection<Mode, NParms, ModifierBehaviour::kApply, ApplyBeam,
                                           ApplyForward, HasH5Parm>(
-        parm_response, channel, n_channels, data_desc_id, n_antennas, visibilities_temp, nullptr,
-        antenna_pair.first, antenna_pair.second, time_offset, nullptr, cached_beam_response);
+        data.parm_response, channel, n_channels, data.data_desc_id, data.n_antennas,
+        visibilities_temp, nullptr, antenna_pair.first, antenna_pair.second, time_offset, nullptr,
+        cached_beam_response);
   }
   if constexpr (NPolarizations > 1) {
     internal::CollapseData<NPolarizations>(1, visibilities_temp, gridder->Polarization());
@@ -398,7 +356,7 @@ class WGridder final : public WGridderBase {
   // template chain have parsed.
   // Call AddInversionMs with the constructed callback object.
   template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-            bool HasH5Parm, bool IsPsf>
+            bool HasH5Parm, bool RotateDdPsf, bool SmearPsf>
   void CreateAndAddInversionMs8(size_t n_rows, const double *uvws,
                                 const ducc0::cmav<double, 1> &frequencies,
                                 VisibilityCallbackData &data);

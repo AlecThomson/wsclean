@@ -49,8 +49,8 @@ class JobScheduler;
  * collapsing to be done in place without a copy.
  *   time_offsets: `0`
  *
- * The intervals are only stored when the gridders need them for the psf, see
- * @ref MsGridderData::NeedsPsfCallback(): `max_n_rows`, otherwise `0`.
+ * The intervals are only stored when the gridders smear the psf, see
+ * @ref MsGridderData::SmearsPsf(): `max_n_rows`, otherwise `0`.
  */
 struct InversionChunkData {
   InversionChunkData(size_t n_rows, size_t n_channels, size_t n_vis_polarisations,

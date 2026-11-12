@@ -23,7 +23,17 @@ struct VisibilityCallbackData {
   const std::pair<size_t, size_t> *antennas;
   const std::complex<float> *visibilities;
   const double *uvws;
+  /**
+   * When applying corrections sequentially a time_offset is calculated by @ref
+   * CacheParmResponse() for each row, used for applying the corrections, and
+   * then the time_offset for the next row calculated on top of it.
+   * As the time_offset is needed when we apply the corrections, and we can't
+   * compute it again here without sequentially going through every single row,
+   * we have to store all of them in a buffer to be used when we apply the
+   * corrections.
+   */
   const size_t *time_offsets;
+  // Integration time of each row, only given when the psf is smeared.
   const double *intervals;
   MsGridder *gridder;
   size_t n_antennas;

@@ -879,7 +879,8 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
       apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.uvw.data(),
       frequencies.data(), band, data_desc_id, chunk_data.antennas.data(),
       chunk_data.visibilities.data(),
-      apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr, chunk_data.intervals.data(),
+      apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr,
+      chunk_data.intervals.empty() ? nullptr : chunk_data.intervals.data(),
       ms_data.antenna_names.size(), parm_response, *beam_response.get());
 
   Logger::Info << "Done gridding facet " + std::to_string(facet_index) + "\n";
@@ -916,7 +917,7 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
                         std::to_string(chunk_index + 1) + ".\n";
 
     InversionChunkData chunk_data(target_chunk_size, band.ChannelCount(), n_vis_polarizations,
-                                  apply_corrections, gridders[0]->NeedsPsfCallback(), chunk_index);
+                                  apply_corrections, gridders[0]->SmearsPsf(), chunk_index);
     if (apply_corrections) {
       chunk_data.time_offsets.reserve(target_chunk_size + 1);
       chunk_data.time_offsets.push_back(0);
@@ -1046,7 +1047,7 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
         // offset
         additional_per_vis_row_mem = sizeof(size_t) * 3;
       }
-      if (gridders[0]->NeedsPsfCallback()) {
+      if (gridders[0]->SmearsPsf()) {
         // The integration time of each row, for the smearing of the psf
         additional_per_vis_row_mem += sizeof(double);
       }

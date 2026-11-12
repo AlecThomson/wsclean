@@ -277,24 +277,33 @@ template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, b
 void WGridder<NumT>::CreateAndAddInversionMs7(size_t n_rows, const double *uvws,
                                               const ducc0::cmav<double, 1> &frequencies,
                                               VisibilityCallbackData &data) {
-  if (data.gridder->GetPsfMode() != PsfMode::kNone) {
-    CreateAndAddInversionMs8<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm,
+  // The integration times are only given when the psf is smeared.
+  const bool rotate_dd_psf = data.gridder->GetPsfMode() == PsfMode::kDirectionDependent;
+  const bool smear_psf = data.intervals != nullptr;
+  if (rotate_dd_psf && smear_psf) {
+    CreateAndAddInversionMs8<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm, true,
                              true>(n_rows, uvws, frequencies, data);
+  } else if (rotate_dd_psf) {
+    CreateAndAddInversionMs8<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm, true,
+                             false>(n_rows, uvws, frequencies, data);
+  } else if (smear_psf) {
+    CreateAndAddInversionMs8<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm,
+                             false, true>(n_rows, uvws, frequencies, data);
   } else {
     CreateAndAddInversionMs8<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm,
-                             false>(n_rows, uvws, frequencies, data);
+                             false, false>(n_rows, uvws, frequencies, data);
   }
 }
 
 template <typename NumT>
 template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-          bool HasH5Parm, bool IsPsf>
+          bool HasH5Parm, bool RotateDdPsf, bool SmearPsf>
 void WGridder<NumT>::CreateAndAddInversionMs8(size_t n_rows, const double *uvws,
                                               const ducc0::cmav<double, 1> &frequencies,
                                               VisibilityCallbackData &data) {
-  const std::function visibility_callback =
-      internal::VisibilityCallback<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm,
-                                   IsPsf>;
+  VisibilityCallbackFunction *visibility_callback =
+      &internal::VisibilityCallback<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward,
+                                    HasH5Parm, RotateDdPsf, SmearPsf>;
   const VisibilityCallbackBuffer<std::complex<float>> ms(n_rows, data, visibility_callback);
   AddInversionMs(n_rows, uvws, frequencies, ms);
 }
