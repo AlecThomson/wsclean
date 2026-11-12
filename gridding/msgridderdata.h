@@ -114,9 +114,14 @@ class MsGridderData {
       visibility_modifier_.SetH5Parm(solution_data.GetH5Parms(), solution_data.GetFirstSolutions(),
                                      solution_data.GetSecondSolutions(),
                                      solution_data.GetGainTypes());
-      // TODO smearing
     }
+    // The facet direction, which sets the smearing direction, is not copied:
+    // the facets smear the shared visibilities in the correction callback,
+    // each for its own direction.
   }
+  // Whether this gridder applies direction dependent corrections, the facet beam or facet
+  // solutions, to its visibilities. It is false in single psf mode, where the psf is made without
+  // corrections, even when the facet images do apply them.
   bool WillApplyCorrections() const {
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
 #ifdef HAVE_EVERYBEAM
@@ -134,7 +139,13 @@ class MsGridderData {
    * per facet when gridding a buffer for shared reads, which the correction
    * callback does. This needs the integration time of each row.
    */
-  bool NeedsPsfCallback() const { return GetPsfMode() == PsfMode::kDirectionDependent; }
+  bool NeedsPsfCallback() const {
+    const PsfMode psf_mode = GetPsfMode();
+    return psf_mode == PsfMode::kDirectionDependent ||
+           (psf_mode != PsfMode::kNone && settings_.applyTimeFrequencySmearing);
+  }
+  // Whether this gridder applies the facet beam to its visibilities. It is false in single psf
+  // mode, where the psf is made without the beam, even when the facet images do apply it.
   bool WillApplyBeam() const {
 #ifdef HAVE_EVERYBEAM
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
@@ -142,6 +153,12 @@ class MsGridderData {
     }
 #endif
     return false;
+  }
+  // Whether this gridder applies the facet solutions of an h5parm file to its visibilities. It is
+  // false in single psf mode, where the psf is made without solutions, even when the facet images
+  // do apply them.
+  bool WillApplySolutions() const {
+    return IsFacet() && GetPsfMode() != PsfMode::kSingle && visibility_modifier_.HasH5Parm();
   }
   /**
    * Applies the selected visibility modifier (selected by Mode)
@@ -682,6 +699,10 @@ class MsGridderData {
    * Same as @ref GetCollapsedVisibilities(), but without collapsing the
    * polarization direction. This implies that the output visibility buffer in
    * the row_data structure will contain n_channel x n_polarization elements.
+   *
+   * This function is only used by IDG. IDG shifts direction-dependent PSFs to
+   * the centre of their cell itself, so the visibilities are modified without
+   * that rotation. IDG does not smear PSFs, so the smearing is still done here.
    */
   template <size_t PolarizationCount, size_t NParms>
   inline void GetInstrumentalVisibilities(MSReader& ms_reader, size_t n_antennas,
@@ -693,8 +714,9 @@ class MsGridderData {
     const aocommon::BandData& band = bands[metadata.data_desc_id];
     ReadVisibilities(ms_reader, row_data.data, weight_buffer, model_buffer);
 
-    ModifyVisibilities<PolarizationCount, true>(row_data.data, row_data.uvw, row_data.interval,
-                                                band, model_buffer);
+    // Delay the rotation, but not the smearing, as explained above.
+    ModifyVisibilities<PolarizationCount, true, false>(row_data.data, row_data.uvw,
+                                                       row_data.interval, band, model_buffer);
 
     CalculateWeightsImplementation<PolarizationCount>(weight_buffer, scratch_image_weights_.data(),
                                                       row_data.uvw, band, is_selected);
@@ -760,15 +782,15 @@ class MsGridderData {
                                    const MSProvider::MetaData& metadata) {
     switch (n_vis_polarizations_) {
       case 1:
-        ModifyVisibilities<1, false>(row_data.data, row_data.uvw, row_data.interval,
-                                     bands[metadata.data_desc_id], model_buffer);
+        ModifyVisibilities<1, false, false>(row_data.data, row_data.uvw, row_data.interval,
+                                            bands[metadata.data_desc_id], model_buffer);
         CalculateWeightsImplementation<1>(weight_buffer, scratch_image_weights_.data(),
                                           row_data.uvw, bands[metadata.data_desc_id], is_selected);
         ApplyWeightsAndCorrections<NParms>(n_antennas, row_data, bands, weight_buffer, metadata);
         break;
       case 2:
-        ModifyVisibilities<2, false>(row_data.data, row_data.uvw, row_data.interval,
-                                     bands[metadata.data_desc_id], model_buffer);
+        ModifyVisibilities<2, false, false>(row_data.data, row_data.uvw, row_data.interval,
+                                            bands[metadata.data_desc_id], model_buffer);
         CalculateWeightsImplementation<2>(weight_buffer, scratch_image_weights_.data(),
                                           row_data.uvw, bands[metadata.data_desc_id], is_selected);
         ApplyWeightsAndCorrections<NParms>(n_antennas, row_data, bands, weight_buffer, metadata);
@@ -776,8 +798,8 @@ class MsGridderData {
                                   Polarization());
         break;
       case 4:
-        ModifyVisibilities<4, false>(row_data.data, row_data.uvw, row_data.interval,
-                                     bands[metadata.data_desc_id], model_buffer);
+        ModifyVisibilities<4, false, false>(row_data.data, row_data.uvw, row_data.interval,
+                                            bands[metadata.data_desc_id], model_buffer);
         CalculateWeightsImplementation<4>(weight_buffer, scratch_image_weights_.data(),
                                           row_data.uvw, bands[metadata.data_desc_id], is_selected);
         ApplyWeightsAndCorrections<NParms>(n_antennas, row_data, bands, weight_buffer, metadata);
@@ -828,13 +850,13 @@ class MsGridderData {
                           const aocommon::BandData& band, const std::complex<float>* model) const {
     switch (n_vis_polarizations_) {
       case 1:
-        ModifyVisibilities<1, SharedReads>(visibilities, uvws, interval, band, model);
+        ModifyVisibilities<1, SharedReads, SharedReads>(visibilities, uvws, interval, band, model);
         break;
       case 2:
-        ModifyVisibilities<2, SharedReads>(visibilities, uvws, interval, band, model);
+        ModifyVisibilities<2, SharedReads, SharedReads>(visibilities, uvws, interval, band, model);
         break;
       case 4:
-        ModifyVisibilities<4, SharedReads>(visibilities, uvws, interval, band, model);
+        ModifyVisibilities<4, SharedReads, SharedReads>(visibilities, uvws, interval, band, model);
         break;
     }
   }
@@ -845,11 +867,14 @@ class MsGridderData {
    *
    * Subtracts model from visibilities if appropriate.
    *
-   * When `SharedReads` is true direction dependent rotation and smearing will
-   * not be done here and must instead be applied later during the gridding process;
+   * When `DelayDdRotation` is true, the rotation of direction-dependent PSFs is
+   * not done here and must be applied later during the gridding process. When
+   * `DelaySmearing` is true, the same holds for the smearing of all PSFs. A
+   * buffer for shared reads is gridded by all facets, which each need their
+   * own rotation and smearing, so it delays both to the correction callback;
    * See @ref VisibilityCallbackBuffer for this.
    */
-  template <size_t PolarizationCount, bool SharedReads>
+  template <size_t PolarizationCount, bool DelayDdRotation, bool DelaySmearing>
   void ModifyVisibilities(std::complex<float>* visibilities, const double* uvws, double interval,
                           const aocommon::BandData& band, const std::complex<float>* model) const {
     const PsfMode psf_mode = GetPsfMode();
@@ -881,18 +906,21 @@ class MsGridderData {
         m_shift = MShift();
       }
       // When using a shared visibility buffer for shared reads we need to delay
-      // the direction dependent rotation and smearing to inside the same
-      // callback where we handle corrections, because they differ per facet.
-      const bool delay_to_callback = SharedReads && psf_mode == PsfMode::kDirectionDependent;
-      if (!delay_to_callback) {
-        if (settings_.applyTimeFrequencySmearing) {
-          // Corrections such as solutions and beam are performed later, but
-          // smearing is normally not corrected for in the imaging direction
-          // (only during prediction). However, when using DD PSFs, the PSFs
-          // should reflect the smearing, so do this here.
-          visibility_modifier_.ApplyTimeFrequencySmearing(visibilities, uvws, interval, band,
-                                                          n_vis_polarizations_);
-        }
+      // the smearing to inside the same callback where we handle corrections,
+      // because it depends on the direction of each facet.
+      if (settings_.applyTimeFrequencySmearing && !DelaySmearing) {
+        // Corrections such as solutions and beam are performed later, but
+        // smearing is normally not corrected for in the imaging direction
+        // (only during prediction). However, when using DD PSFs, the PSFs
+        // should reflect the smearing, so do this here.
+        visibility_modifier_.ApplyTimeFrequencySmearing(visibilities, uvws, interval, band,
+                                                        n_vis_polarizations_);
+      }
+      // When using a shared visibility buffer for shared reads we need to delay
+      // direction dependent visibility rotation to inside the same callback
+      // where we handle corrections.
+      const bool delay_rotation = DelayDdRotation && psf_mode == PsfMode::kDirectionDependent;
+      if (!delay_rotation) {
         RotateVisibilitiesToPhaseCenter<PolarizationCount>(l_shift, m_shift, band, uvws,
                                                            visibilities);
       }

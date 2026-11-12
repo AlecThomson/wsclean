@@ -865,8 +865,9 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
   static const std::vector<std::complex<float>> kNoParmResponse;
   const VisibilityModifier& modifier = gridder.GetVisibilityModifier();
   const std::vector<std::complex<float>>& parm_response =
-      modifier.HasH5Parm() ? modifier.GetCachedParmResponse(ms_data.original_ms_index)[data_desc_id]
-                           : kNoParmResponse;
+      gridder.WillApplySolutions()
+          ? modifier.GetCachedParmResponse(ms_data.original_ms_index)[data_desc_id]
+          : kNoParmResponse;
 
   std::shared_ptr<BeamResponseCacheChunk> beam_response =
       gridder.GetVisibilityModifier().TakeCachedBeamResponseChunk(chunk_index);

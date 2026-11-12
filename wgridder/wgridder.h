@@ -114,7 +114,7 @@ namespace internal {
  * about 5%
  */
 template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-          bool HasH5Parm, bool ApplyRotation>
+          bool HasH5Parm, bool IsPsf>
 const std::complex<float> VisibilityCallback(
     size_t index, size_t n_channels, size_t n_antennas, MsGridder *gridder,
     const std::complex<float> *visibilities, const double *uvws,
@@ -129,13 +129,16 @@ const std::complex<float> VisibilityCallback(
   std::copy_n(&visibilities[(row * n_channels * NPolarizations) + (channel * NPolarizations)],
               NPolarizations, visibilities_temp);
 
-  // Apply rotation and smearing for direction dependent PSF. These depend on
-  // the direction of the psf, so they can not be applied to the shared buffer.
-  if constexpr (ApplyRotation) {
-    double dl = gridder->LShift();
-    double dm = gridder->MShift();
-    gridder->RotateSingleVisibilityToPhaseCenter<NPolarizations>(
-        dl, dm, channel, selected_band, uvws + (row * 3), &visibilities_temp[0]);
+  // Apply the rotation of a direction-dependent PSF and the smearing of any
+  // PSF. These depend on the direction of the facet, so they can not be
+  // applied to the shared buffer.
+  if constexpr (IsPsf) {
+    if (gridder->GetPsfMode() == PsfMode::kDirectionDependent) {
+      double dl = gridder->LShift();
+      double dm = gridder->MShift();
+      gridder->RotateSingleVisibilityToPhaseCenter<NPolarizations>(
+          dl, dm, channel, selected_band, uvws + (row * 3), &visibilities_temp[0]);
+    }
     const float smearing_factor = gridder->GetVisibilityModifier().TimeFrequencySmearingFactor(
         uvws + (row * 3), intervals[row], selected_band, channel);
     for (std::complex<float> &visibility : visibilities_temp) visibility *= smearing_factor;
@@ -395,7 +398,7 @@ class WGridder final : public WGridderBase {
   // template chain have parsed.
   // Call AddInversionMs with the constructed callback object.
   template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-            bool HasH5Parm, bool ApplyRotation>
+            bool HasH5Parm, bool IsPsf>
   void CreateAndAddInversionMs8(size_t n_rows, const double *uvws,
                                 const ducc0::cmav<double, 1> &frequencies,
                                 VisibilityCallbackData &data);

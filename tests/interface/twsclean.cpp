@@ -264,6 +264,49 @@ BOOST_AUTO_TEST_CASE(dd_psf_with_time_frequency_smearing) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(psf_with_time_frequency_smearing_and_shared_facet_reads) {
+  // With facets but without direction-dependent psfs, each facet smears the
+  // psf for its own direction. Shared reads should give the same psf, and the
+  // same dirty image, as reading the data per facet.
+  const std::string kPrefixes[] = {"psf-smearing-per-facet-reads",
+                                   "psf-smearing-shared-facet-reads"};
+  for (const std::string& prefix : kPrefixes) {
+    std::vector<InMemoryMs> data = {MakeInMemorySet()};
+    // The facets in the region file surround this direction.
+    data.front().phase_centre_ra = 125.0 * M_PI / 180.0;
+    data.front().phase_centre_dec = -42.0 * M_PI / 180.0;
+    // A long integration time makes the time smearing large enough to test.
+    for (InMemoryRow& row : data.front().rows) row.interval = 600.0;
+    const std::string shared_reads =
+        prefix == "psf-smearing-shared-facet-reads" ? " -shared-facet-reads" : "";
+    Image("-name " + prefix +
+              " -size 512 512 -quiet -scale 1amin -niter 0 -make-psf -gridder wgridder"
+              " -apply-time-frequency-smearing -facet-regions " FACET_DEFINITION_FILE_4FACETS +
+              shared_reads,
+          std::move(data));
+  }
+
+  for (const char* suffix : {"-psf.fits", "-dirty.fits"}) {
+    const aocommon::Image reference = ReadImage(kPrefixes[0] + suffix);
+    const aocommon::Image shared = ReadImage(kPrefixes[1] + suffix);
+    BOOST_REQUIRE_EQUAL(shared.Size(), reference.Size());
+    float max_value = 0.0f;
+    float max_difference = 0.0f;
+    for (size_t pixel = 0; pixel != shared.Size(); ++pixel) {
+      max_value = std::max(max_value, std::abs(reference[pixel]));
+      max_difference = std::max(max_difference, std::abs(shared[pixel] - reference[pixel]));
+    }
+    BOOST_TEST_INFO(suffix);
+    BOOST_CHECK_LT(max_difference, 1e-4f * max_value);
+  }
+
+  for (const std::string& prefix : kPrefixes) {
+    for (const char* suffix : {"-psf.fits", "-dirty.fits", "-image.fits"}) {
+      std::filesystem::remove(prefix + suffix);
+    }
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 }  // namespace wsclean

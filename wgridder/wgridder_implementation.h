@@ -136,7 +136,7 @@ void WGridder<NumT>::AddInversionDataWithCorrectionCallback(GainMode mode, size_
   // CreateAndAddInversionMs(n_rows, uvws, frequencies2, ms) on it.
   const bool apply_beam = gridder->WillApplyBeam();
   const bool apply_forward = gridder->GetPsfMode() == PsfMode::kDirectionDependent;
-  const bool has_h5_parm = gridder->GetVisibilityModifier().HasH5Parm();
+  const bool has_h5_parm = gridder->WillApplySolutions();
   CreateAndAddInversionMs(mode, n_polarizations, n_parms, apply_beam, apply_forward, has_h5_parm,
                           n_rows, uvws, wrapped_frequencies, data);
 }
@@ -277,7 +277,7 @@ template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, b
 void WGridder<NumT>::CreateAndAddInversionMs7(size_t n_rows, const double *uvws,
                                               const ducc0::cmav<double, 1> &frequencies,
                                               VisibilityCallbackData &data) {
-  if (data.gridder->GetPsfMode() == PsfMode::kDirectionDependent) {
+  if (data.gridder->GetPsfMode() != PsfMode::kNone) {
     CreateAndAddInversionMs8<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm,
                              true>(n_rows, uvws, frequencies, data);
   } else {
@@ -288,13 +288,13 @@ void WGridder<NumT>::CreateAndAddInversionMs7(size_t n_rows, const double *uvws,
 
 template <typename NumT>
 template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-          bool HasH5Parm, bool ApplyRotation>
+          bool HasH5Parm, bool IsPsf>
 void WGridder<NumT>::CreateAndAddInversionMs8(size_t n_rows, const double *uvws,
                                               const ducc0::cmav<double, 1> &frequencies,
                                               VisibilityCallbackData &data) {
   const std::function visibility_callback =
       internal::VisibilityCallback<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward, HasH5Parm,
-                                   ApplyRotation>;
+                                   IsPsf>;
   const VisibilityCallbackBuffer<std::complex<float>> ms(n_rows, data, visibility_callback);
   AddInversionMs(n_rows, uvws, frequencies, ms);
 }
