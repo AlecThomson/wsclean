@@ -87,8 +87,7 @@ class ThreadedScheduler final : public JobScheduler {
   /// be reused in an overlapped way by the next job to improve throughput.
   bool TryStealJob(std::shared_ptr<CompletionSignal>& parent_job_completion_signal,
                    std::shared_ptr<CompletionSignal>& signal_stolen_job_completion,
-                   std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler,
-                   size_t n_work_size);
+                   std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler);
   /// Execute post-processing callback on any jobs that have completed and
   /// queued as ready.
   void ProcessReadyList();

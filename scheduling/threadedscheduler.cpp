@@ -90,11 +90,9 @@ void ThreadedScheduler::RunJob(std::unique_ptr<Job> job, JobCallback finish_call
 
 bool ThreadedScheduler::TryStealJob(std::shared_ptr<CompletionSignal>& parent_job_completion_signal,
                                     std::shared_ptr<CompletionSignal>& signal_stolen_job_completion,
-                                    std::unique_ptr<MSGridderManagerScheduler>& scheduler,
-                                    size_t n_work_size) {
+                                    std::unique_ptr<MSGridderManagerScheduler>& scheduler) {
   std::lock_guard<std::mutex> lock(mutex_);
 
-  assert(n_work_size > 1);
   Logger::Debug << "[JobSteal] Attempting to steal.\n";
 
   // Parent has finished in the meantime, return.
@@ -138,8 +136,7 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
           *gridding_job, facet_indexes, job_resources,
           static_cast<GriddingJobResult&>(*job_data.result), job_data.result_mutex,
           [&](std::unique_ptr<MSGridderManagerScheduler>& parent_scheduler) {
-            TryStealJob(signal_job_completion, signal_stolen_job_completion, parent_scheduler,
-                        thread_list_.size());
+            TryStealJob(signal_job_completion, signal_stolen_job_completion, parent_scheduler);
           },
           std::move(scheduler));
     } else {
