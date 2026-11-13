@@ -25,7 +25,7 @@ inline void CalculateMsLimits(MsProviderCollection::MsData& ms_data, double u, d
   const double half_width = 0.5 * image_width;
   const double half_height = 0.5 * image_height;
   const double x = u * pixel_size_x * image_width;
-  const double y = u * pixel_size_y * image_height;
+  const double y = v * pixel_size_y * image_height;
   const double imaging_weight = image_weights->GetWeight(u, v);
   if (imaging_weight != 0.0) {
     if (std::floor(x) > -half_width && std::ceil(x) < half_width && std::floor(y) > -half_height &&

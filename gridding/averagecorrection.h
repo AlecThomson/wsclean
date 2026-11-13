@@ -142,7 +142,7 @@ class AverageCorrection {
     return sum_;
   }
 
-  const aocommon::HMC4x4 GetMatrixValue() const {
+  aocommon::HMC4x4 GetMatrixValue() const {
     assert(sum_ == 0.0);
     return AddConjugateCorrectionPart(matrix_);
   }

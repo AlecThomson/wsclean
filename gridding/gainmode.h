@@ -21,7 +21,9 @@ enum class GainMode {
   /// Correct Stokes I visibilities with the trace of the
   /// X and Y solutions.
   kTrace,
-  /// Apply X and Y separately to the XX and YY visibilities.
+  /// Correct the two parallel-hand visibilities (XX and YY), ignoring
+  /// cross-hand visibilities but accounting for leakage terms in full
+  /// Jones matrices.
   k2VisDiagonal,
   /// TODO to be added: Multiply the diagonal [X 0 ; 0 Y] matrix with the 2x2
   /// visibility matrix.
