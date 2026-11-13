@@ -8,6 +8,7 @@
 #include <aocommon/overlappingtaskprocessor.h>
 #include <aocommon/taskqueue.h>
 
+#include "cachealignment.h"
 #include "h5solutiondata.h"
 #include "msgridder.h"
 #include "msprovidercollection.h"
@@ -24,6 +25,26 @@
 namespace wsclean {
 
 class JobScheduler;
+
+namespace internal {
+/**
+ * The input for this function is the predicted facet visibilities for a single
+ * facet.
+ * 1. Expand the visibilities.
+ * 2. Apply corrections to the visibilities.
+ * 3. Cumulatively add the expanded and corrected visibilities with those of
+ * other facets.
+ * The rows are locked per chunk of @p mutex_chunk_size rows, with the
+ * mutex in @p sum_visibilities_mutexes for that chunk.
+ */
+void ExpandAndCombineFacetVisibilities(
+    size_t n_antennas, size_t n_channels, size_t n_rows, size_t n_vis_polarizations,
+    const aocommon::MultiBandData& bands, const size_t* data_desc_ids, const size_t* antennas1,
+    const size_t* antennas2, const size_t* field_ids, const double* times, const double* uvw,
+    const double* intervals, const std::complex<float>* facet_visibilities, MsGridderData& gridder,
+    std::complex<float>* combined_visibilities, CacheAlignedMutex* sum_visibilities_mutexes,
+    size_t mutex_chunk_size);
+}  // namespace internal
 
 /**
  * Pointers to data buffers that are required by @ref

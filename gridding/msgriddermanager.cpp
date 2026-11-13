@@ -48,42 +48,6 @@ aocommon::PolarizationEnum CacheWriterPolarization(const GriddingJob& job,
                                                                 : job.polarization;
 }
 
-// Prevent false sharing between threads by isolating mutexes and atomics on their own cache lines.
-//
-// When multiple threads frequently update adjacent variables in an array, they compete for
-// ownership of the same cache line (false sharing), causing severe performance degradation.
-// Using `std::hardware_destructive_interference_size` ensures each variable is
-// spaced according to the CPU's cache line size (typically 64 bytes).
-//
-// We use wrapper structs because `std::mutex` and `std::atomic` have
-// internal alignment requirements that can conflict with direct `alignas` application.
-// The wrapper allows the compiler to satisfy both the cache line alignment and the type's own
-// alignment requirements through padding.
-//
-// Important: These types must be allocated using std::make_unique_for_overwrite<T[]>(size)
-// rather than std::vector<T>. std::vector does not guarantee that over-aligned types
-// (alignas > alignof(std::max_align_t)) will respect the requested alignment. The C++
-// standard only requires vector to honor alignments up to the platform's maximum scalar
-// alignment, which is typically 16 bytes. Using make_unique_for_overwrite ensures the
-// allocator respects our cache line alignment (64+ bytes) and avoids default-initialization
-// overhead for large arrays.
-//
-// These wrappers were introduced to resolve bottlenecks in Predict/Invert operations,
-// resulting in a measured 2.46x speedup for Predict on four nodes running with a 189 GB
-// simulation.
-#if defined(__cpp_lib_hardware_interference_size) && __cpp_lib_hardware_interference_size >= 201603
-inline constexpr size_t kInterferenceSize = std::hardware_destructive_interference_size;
-#else
-#warning std::hardware_destructive_interference_size not supported; guessing cache size.
-inline constexpr size_t kInterferenceSize = 64;
-#endif
-struct alignas(kInterferenceSize) CacheAlignedAtomic {
-  std::atomic<size_t> value{0};
-};
-struct alignas(kInterferenceSize) CacheAlignedMutex {
-  std::mutex value;
-};
-
 /**
  * When populating @ref InversionChunkData it can be optimal to not do so a
  * single row at a time, but instead to gather rows into batches, and then
@@ -290,19 +254,14 @@ void ComputeBeamResponseForRowInOrder(const std::vector<MsGridder*>& gridders,
 #endif
 }
 
-/*
- * The input for this function is the predicted facet visibilities for a single
- * facet.
- * 1. Expand the visibilities.
- * 2. Apply corrections to the visibilities.
- * 3. Cumulatively add the expanded and corrected visibilities with those of
- * other facets.
- */
+}  // namespace
+
+namespace internal {
 void ExpandAndCombineFacetVisibilities(
     size_t n_antennas, size_t n_channels, size_t n_rows, size_t n_vis_polarizations,
     const aocommon::MultiBandData& bands, const size_t* data_desc_ids, const size_t* antennas1,
     const size_t* antennas2, const size_t* field_ids, const double* times, const double* uvw,
-    const double* intervals, const std::complex<float>* facet_visibilities, MsGridder& gridder,
+    const double* intervals, const std::complex<float>* facet_visibilities, MsGridderData& gridder,
     std::complex<float>* combined_visibilities, CacheAlignedMutex* sum_visibilities_mutexes,
     size_t mutex_chunk_size) {
   aocommon::UVector<std::complex<float>> visibilities_scratch(n_channels * n_vis_polarizations);
@@ -347,9 +306,13 @@ void ExpandAndCombineFacetVisibilities(
       antennas2++;
       times++;
       intervals++;
+      uvw += 3;
     }
   }
 }
+}  // namespace internal
+
+namespace {
 
 /**
  * Perform predict on a single block of data stored in @ref
@@ -373,11 +336,11 @@ void PredictChunkForFacet(MsGridder& gridder, size_t facet_index,
   gridder.PredictChunk(chunk_data.n_rows, n_channels, frequencies.data(), chunk_data.uvws.data(),
                        facet_visibilities.data());
 
-  ExpandAndCombineFacetVisibilities(
+  internal::ExpandAndCombineFacetVisibilities(
       n_antennas, n_channels, chunk_data.n_rows, n_vis_polarizations,
       ms_data.ms_provider->SelectedBands(), chunk_data.data_desc_ids.data(),
       chunk_data.antennas1.data(), chunk_data.antennas2.data(), chunk_data.field_ids.data(),
-      chunk_data.times.data(), chunk_data.intervals.data(), chunk_data.uvws.data(),
+      chunk_data.times.data(), chunk_data.uvws.data(), chunk_data.intervals.data(),
       facet_visibilities.data(), gridder, combined_visibilities.data(), sum_visibilities_mutexes,
       mutex_chunk_size);
 

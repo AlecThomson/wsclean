@@ -6,6 +6,7 @@ add_executable(
   tserialization.cpp
   gridding/taveragecorrection.cpp
   gridding/tgriddingutils.cpp
+  gridding/tmsgriddermanager.cpp
   gridding/tvisibilitymodifier_regular.cpp
   gridding/tvisibilitymodifier_bda.cpp
   idg/taveragebeam.cpp
