@@ -43,8 +43,8 @@ A few more notes on the combination of options for RM-space deconvolution:
 
 Faraday-depth deconvolution has been available in WSClean since :doc:`version 3.8 <changelogs/v3.8>`.
 
-Using the full bandwidth for cleaning QU cubes
-----------------------------------------------
+Cleaning aggregated QU cubes
+----------------------------
 
 WSClean has multi-frequency deconvolution options as described in the :doc:`multi-frequency deconvolution chapter <wideband_deconvolution>`. Multi-frequency deconvolution makes it possible to use all images together during peak finding, while still subtracting the corresponding model components from the individual images. When joining channels, the default is to do the peak finding in the sum over the channels. For example, if 100 channels of Stokes Q are imaged and ``-join-channels`` is used, peak finding is performed on the integrated bandwidth in Stokes Q. This is undesirable when expecting signals with non-zero RM values, because these signals will average out over the bandwidth. Therefore, the option ``-squared-channel-joining`` was added. When used, WSClean will perform peak finding in the sum of squares of the images. Components with large RM values will thus not average out. This option can be combined with ``-join-polarizations`` to take the sum over :math:`Q^2 + U^2`.
 
@@ -88,7 +88,7 @@ Cleaning is performed independently for each polarization, peaks are found in ea
 
     wsclean -pol QU -join-polarizations -channels-out 100 ...
 
-Peak finding is performed in :math:`Q^2 + U^2`, but independently for each channel.
+Peak finding is performed in :math:`Q + U`, but independently for each channel. This is not ideal, because :math:`Q` and :math:`U` might cancel when they have opposite sign.
 
 .. code-block:: bash
 
@@ -107,12 +107,6 @@ Peak finding is performed independently for Stokes Q and Stokes U, using the sum
     wsclean -pol QU -join-polarizations -join-channels -squared-channel-joining -channels-out 100 ...
 
 Peak finding is performed in the :math:`Q` and :math:`U` squared sum over channels: :math:`\sum\limits_{ch} Q_{ch}^2 + U_{ch}^2`. Each component spectrum is unconstrained.
-
-.. code-block:: bash
-
-    wsclean -pol QU -join-polarizations -join-channels -channels-out 100 ...
-
-Peak finding is performed in :math:`\sum\limits_{ch} \sqrt{Q_{ch}^2 + U_{ch}^2}`. Note that in this mode, emission with non-zero RM values also does not get averaged out, hence squaring is not strictly necessary. One difference between this example and the above example including ``-squared-channel-joining`` is the noise properties during peak finding: taking the square root results in slightly less favourable noise statistics, hence squaring is preferred (although the difference is likely to be small). Another difference is that this example will not trigger the polarimetric multiscale algorithm, whereas the example before this one would use it.
 
 .. code-block:: bash
 
