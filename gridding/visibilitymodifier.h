@@ -594,8 +594,11 @@ class VisibilityModifier {
       InterpolateRowChannels(interpolation_row, from2, interpolated_beam_scratch_.Span<1>());
       responses[1] = interpolated_beam_scratch_.Get<1>();
     } else {
-      responses[0] = &cached_beam_response[data_desc_id][antenna1 * n_full_channels];
-      responses[1] = &cached_beam_response[data_desc_id][antenna2 * n_full_channels];
+      // Without BDA, every band has its own responses, with the number of
+      // channels of that band.
+      const size_t n_band_channels = interpolation_row.size();
+      responses[0] = &cached_beam_response[data_desc_id][antenna1 * n_band_channels];
+      responses[1] = &cached_beam_response[data_desc_id][antenna2 * n_band_channels];
     }
     return responses;
   }
@@ -613,8 +616,11 @@ class VisibilityModifier {
       responses[0] = cache[antenna1 * n_channels + from_index];
       responses[1] = cache[antenna2 * n_channels + from_index];
     } else {
-      responses[0] = cached_beam_response[data_desc_id][antenna1 * n_channels + channel_index];
-      responses[1] = cached_beam_response[data_desc_id][antenna2 * n_channels + channel_index];
+      // Without BDA, every band has its own responses, with the number of
+      // channels of that band.
+      const size_t n_band_channels = interpolation_row.size();
+      responses[0] = cached_beam_response[data_desc_id][antenna1 * n_band_channels + channel_index];
+      responses[1] = cached_beam_response[data_desc_id][antenna2 * n_band_channels + channel_index];
     }
     return responses;
   }
@@ -722,10 +728,13 @@ class VisibilityModifier {
                              interpolated_solutions_scratch_.Span<1>(), n_parms);
       responses[1] = interpolated_solutions_scratch_.Get<1>();
     } else {
+      // Without BDA, every band has its own responses, with the number of
+      // channels of that band.
+      const size_t band_row_size = interpolation_row.size() * n_parms;
       responses[0] =
-          &solution_response[data_desc_id][(time_offset * n_antenna + antenna1) * full_row_size];
+          &solution_response[data_desc_id][(time_offset * n_antenna + antenna1) * band_row_size];
       responses[1] =
-          &solution_response[data_desc_id][(time_offset * n_antenna + antenna2) * full_row_size];
+          &solution_response[data_desc_id][(time_offset * n_antenna + antenna2) * band_row_size];
     }
     return responses;
   }
@@ -735,16 +744,21 @@ class VisibilityModifier {
       const std::complex<float>* solution_responses, size_t data_desc_id, size_t n_antennas,
       size_t antenna1, size_t antenna2, size_t channel_index, size_t time_offset) {
     const std::span<uint32_t> interpolation_row = channel_interpolation_table_[data_desc_id];
-    const size_t full_row_size = n_full_resolution_channels_ * NParms;
-    const size_t offset1 = (time_offset * n_antennas + antenna1) * full_row_size;
-    const size_t offset2 = (time_offset * n_antennas + antenna2) * full_row_size;
     std::array<const std::complex<float>*, 2> responses;
     if (uses_frequency_bda_) {
       // In the case of BDA, solution_response[0] contains the full res beam responses
+      const size_t full_row_size = n_full_resolution_channels_ * NParms;
+      const size_t offset1 = (time_offset * n_antennas + antenna1) * full_row_size;
+      const size_t offset2 = (time_offset * n_antennas + antenna2) * full_row_size;
       const uint32_t from_index = interpolation_row[channel_index];
       responses[0] = &solution_responses[offset1 + from_index * NParms];
       responses[1] = &solution_responses[offset2 + from_index * NParms];
     } else {
+      // Without BDA, every band has its own responses, with the number of
+      // channels of that band.
+      const size_t band_row_size = interpolation_row.size() * NParms;
+      const size_t offset1 = (time_offset * n_antennas + antenna1) * band_row_size;
+      const size_t offset2 = (time_offset * n_antennas + antenna2) * band_row_size;
       responses[0] = &solution_responses[offset1 + channel_index * NParms];
       responses[1] = &solution_responses[offset2 + channel_index * NParms];
     }

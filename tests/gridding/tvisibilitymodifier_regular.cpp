@@ -327,6 +327,62 @@ BOOST_AUTO_TEST_CASE(get_solution_response_for_visibility) {
   BOOST_CHECK_CLOSE_FRACTION(gains2[3].real(), 5.0, 1e-5);
 }
 
+BOOST_AUTO_TEST_CASE(get_responses_for_bands_with_different_channel_counts) {
+  // Two separate spectral windows, of which the second has fewer channels.
+  constexpr size_t kNarrowDataDescId = 1;
+  const aocommon::MultiBandData local_bands = []() -> aocommon::MultiBandData {
+    aocommon::MultiBandData bands;
+    const std::vector<aocommon::ChannelInfo> wide_channels = {aocommon::ChannelInfo(150e6, 1e6),
+                                                              aocommon::ChannelInfo(151e6, 1e6)};
+    const std::vector<aocommon::ChannelInfo> narrow_channels = {aocommon::ChannelInfo(170e6, 1e6)};
+    bands.SetBand(kDataDescId, aocommon::BandData(wide_channels, 150e6));
+    bands.SetBand(kNarrowDataDescId, aocommon::BandData(narrow_channels, 170e6));
+    return bands;
+  }();
+  const std::vector<aocommon::MC2x2F> mock_beam_response(2 * kNStations, aocommon::MC2x2F::Unity());
+  const std::vector<std::complex<float>> mock_gain_response(2 * kNStations * 2, 1.0f);
+  VisibilityModifier modifier;
+  modifier.InitializeMockResponse(kNStations, local_bands, mock_beam_response, mock_gain_response);
+  // The mock initialization selects the BDA mode when there are multiple bands.
+  modifier.InitializeBda(false);
+
+  BeamResponseMap beam_map;
+  beam_map.AlwaysEmplace(kDataDescId) = {
+      aocommon::MC2x2F(1.0, 0.0, 0.0, 1.0),  // Antenna 1, Channel 0
+      aocommon::MC2x2F(2.0, 0.0, 0.0, 2.0),  // Antenna 1, Channel 1
+      aocommon::MC2x2F(3.0, 0.0, 0.0, 3.0),  // Antenna 2, Channel 0
+      aocommon::MC2x2F(4.0, 0.0, 0.0, 4.0)   // Antenna 2, Channel 1
+  };
+  beam_map.AlwaysEmplace(kNarrowDataDescId) = {
+      aocommon::MC2x2F(5.0, 0.0, 0.0, 6.0),  // Antenna 1
+      aocommon::MC2x2F(7.0, 0.0, 0.0, 8.0)   // Antenna 2
+  };
+  const auto [row_gains1, row_gains2] =
+      modifier.GetBeamResponseForRow(kNarrowDataDescId, kAntenna1, kAntenna2, beam_map);
+  BOOST_CHECK_CLOSE_FRACTION(row_gains1[0].Get(0).real(), 5.0, 1e-5);
+  BOOST_CHECK_CLOSE_FRACTION(row_gains2[0].Get(0).real(), 7.0, 1e-5);
+  const auto [gains1, gains2] =
+      modifier.GetBeamResponseForVisibility(beam_map, kNarrowDataDescId, kAntenna1, kAntenna2, 0);
+  BOOST_CHECK_CLOSE_FRACTION(gains1.Get(3).real(), 6.0, 1e-5);
+  BOOST_CHECK_CLOSE_FRACTION(gains2.Get(3).real(), 8.0, 1e-5);
+
+  constexpr size_t kNParms = 2;
+  const std::vector<std::complex<float>> narrow_solutions = {
+      2.0, 3.0,  // Time 0, Antenna 1
+      4.0, 5.0,  // Time 0, Antenna 2
+      6.0, 7.0,  // Time 1, Antenna 1
+      8.0, 9.0   // Time 1, Antenna 2
+  };
+  constexpr size_t kSecondTimeOffset = 1;
+  const auto [parms1, parms2] = modifier.GetParmResponseForVisibility<kNParms>(
+      narrow_solutions.data(), kNarrowDataDescId, kNStations, kAntenna1, kAntenna2, 0,
+      kSecondTimeOffset);
+  BOOST_CHECK_CLOSE_FRACTION(parms1[0].real(), 6.0, 1e-5);
+  BOOST_CHECK_CLOSE_FRACTION(parms1[1].real(), 7.0, 1e-5);
+  BOOST_CHECK_CLOSE_FRACTION(parms2[0].real(), 8.0, 1e-5);
+  BOOST_CHECK_CLOSE_FRACTION(parms2[1].real(), 9.0, 1e-5);
+}
+
 BOOST_AUTO_TEST_CASE(apply_unit_beam) {
   constexpr float kXx = 1.0;
   constexpr float kYy = 1.0;
