@@ -48,7 +48,7 @@ class SourceListJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "source list job"; }
+  std::string Description() const override { return "source list"; }
 
  private:
   ImagingTable table_;

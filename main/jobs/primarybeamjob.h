@@ -46,7 +46,7 @@ class PrimaryBeamJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "primary beam job"; }
+  std::string Description() const override { return "primary beam"; }
 
  private:
   ImagingTable::Groups facet_groups_;

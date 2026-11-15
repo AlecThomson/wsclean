@@ -45,7 +45,7 @@ class RestoreImagesJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "restore images job"; }
+  std::string Description() const override { return "restore images"; }
 
  private:
   void RestoreGroup(const Settings& settings, const ImagingTable::Group& group);

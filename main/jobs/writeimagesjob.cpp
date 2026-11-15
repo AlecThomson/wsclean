@@ -15,11 +15,11 @@ namespace wsclean {
 std::string WriteImagesJob::Description() const {
   switch (kind_) {
     case Kind::kFirstResidual:
-      return "write first residual job";
+      return "write first residual";
     case Kind::kModel:
-      return "write model job";
+      return "write model";
   }
-  return "write images job";
+  return "write images";
 }
 
 std::unique_ptr<JobResult> WriteImagesJob::Run(JobContext& context) {

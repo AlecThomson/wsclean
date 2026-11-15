@@ -65,6 +65,14 @@ std::unique_ptr<JobResult> MakeResult(uint32_t type) {
 }
 }  // namespace
 
+void JobRunTiming::Serialize(aocommon::SerialOStream& stream) const {
+  stream.UInt64(start).UInt64(end);
+}
+
+void JobRunTiming::Unserialize(aocommon::SerialIStream& stream) {
+  stream.UInt64(start).UInt64(end);
+}
+
 void SerializeJob(const Job& job, aocommon::SerialOStream& stream) {
   stream.UInt32(static_cast<uint32_t>(GetJobType(job))).UInt32(job.unique_id);
   job.Serialize(stream);
@@ -80,13 +88,14 @@ std::unique_ptr<Job> UnserializeJob(aocommon::SerialIStream& stream) {
 void SerializeJobResult(const JobResult& result, aocommon::SerialOStream& stream) {
   stream.UInt32(static_cast<uint32_t>(GetResultType(result)))
       .UInt32(result.unique_id)
-      .String(result.error);
+      .String(result.error)
+      .ObjectVector(result.run_timings);
   result.Serialize(stream);
 }
 
 std::unique_ptr<JobResult> UnserializeJobResult(aocommon::SerialIStream& stream) {
   std::unique_ptr<JobResult> result = MakeResult(stream.UInt32());
-  stream.UInt32(result->unique_id).String(result->error);
+  stream.UInt32(result->unique_id).String(result->error).ObjectVector(result->run_timings);
   result->Unserialize(stream);
   return result;
 }

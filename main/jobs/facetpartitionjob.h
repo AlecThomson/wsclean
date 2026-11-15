@@ -35,7 +35,7 @@ class FacetPartitionJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "facet partition job"; }
+  std::string Description() const override { return "facet partition"; }
 
  private:
   ImagingTable::Groups facet_groups_;

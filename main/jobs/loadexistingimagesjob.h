@@ -49,7 +49,7 @@ class LoadExistingImagesJob final : public LocalJob {
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
   std::string Description() const override {
-    return kind_ == Kind::kPsf ? "load existing psf job" : "load existing dirty job";
+    return kind_ == Kind::kPsf ? "load existing psf" : "load existing dirty";
   }
 
  private:

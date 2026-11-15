@@ -3,6 +3,8 @@
 
 #ifdef HAVE_IDG
 
+#include <string>
+
 #include "../gridding/msgridder.h"
 #include "../structures/resources.h"
 
@@ -15,8 +17,6 @@
 #ifdef HAVE_EVERYBEAM
 #include <EveryBeam/aterms/atermbase.h>
 #endif  // HAVE_EVERYBEAM
-
-#include "../main/stopwatch.h"
 
 #include "idgcommon.h"
 

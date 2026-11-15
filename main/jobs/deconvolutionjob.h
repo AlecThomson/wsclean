@@ -29,7 +29,7 @@ class DeconvolutionJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "deconvolution job"; }
+  std::string Description() const override { return "deconvolution"; }
 
  private:
   radler::Radler* radler_;

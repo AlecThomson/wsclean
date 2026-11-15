@@ -175,7 +175,7 @@ void MPIScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
 
 void MPIScheduler::SendToNode(size_t node, std::unique_ptr<Job> job) {
   const uint32_t job_id = job->unique_id;
-  const std::string description = job->Description();
+  const std::string description = job->Description() + " job";
 
   if (node == 0) {
     Logger::Info << "Running " + description + " " + std::to_string(job_id) + " at main node.\n";
@@ -212,7 +212,7 @@ size_t MPIScheduler::GetNode(const Job& job, JobCallback&& finish_callback) {
   size_t node = 0;
   if (const auto* distributable_job = dynamic_cast<const DistributableJob*>(&job)) {
     if (!distributable_job->Distribution()) {
-      throw std::logic_error("The " + job.Description() + " has no distribution");
+      throw std::logic_error("The " + job.Description() + " job has no distribution");
     }
     node = distributable_job->Distribution()->Node(GetSettings());
 
@@ -281,7 +281,7 @@ void MPIScheduler::ProcessReadyList_UNSYNCHRONIZED() {
       pending_job.callback(std::move(result));
     } else if (job_error_.empty()) {
       // The error is thrown by ThrowIfAJobFailed(), from the main thread.
-      job_error_ = "The " + pending_job.description + " with id " + std::to_string(job_id) +
+      job_error_ = "The " + pending_job.description + " job with id " + std::to_string(job_id) +
                    " failed on node " + std::to_string(pending_job.node) + ":\n" + result->error;
     }
     pending_jobs_.erase(job_id);

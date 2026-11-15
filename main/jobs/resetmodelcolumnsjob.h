@@ -25,7 +25,7 @@ class ResetModelColumnsJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "reset model columns job"; }
+  std::string Description() const override { return "reset model columns"; }
 
  private:
   MsHelper* ms_helper_;

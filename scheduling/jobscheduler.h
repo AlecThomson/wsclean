@@ -17,6 +17,7 @@
 #include "griddingjob.h"
 #include "griddingjobresult.h"
 #include "job.h"
+#include "jobmetrics.h"
 
 #include "../gridding/h5solutiondata.h"
 #include "../io/imagecaches.h"
@@ -46,6 +47,12 @@ class JobScheduler {
   const Settings& GetSettings() const { return settings_; }
 
   void SetWriterLockManager(JobScheduler& manager) { writer_lock_manager_ = &manager; }
+
+  /**
+   * Makes the scheduler record the timings of the jobs that are submitted to it in metrics, which
+   * must outlive the scheduler. Without metrics, no timings are recorded.
+   */
+  void SetMetrics(JobMetrics* metrics) { metrics_ = metrics; }
 
   /**
    * Returns the image cache (PSF or residual) of the given interval, creating
@@ -103,6 +110,7 @@ class JobScheduler {
    */
   void Run(std::unique_ptr<Job> job, JobCallback finish_callback) {
     if (job->unique_id == Job::kUnassignedId) job->unique_id = next_job_id_++;
+    if (metrics_) finish_callback = metrics_->Track(*job, std::move(finish_callback));
     RunJob(std::move(job), std::move(finish_callback));
   }
 
@@ -172,6 +180,8 @@ class JobScheduler {
    * it may point to the MPIScheduler.
    */
   JobScheduler* writer_lock_manager_;
+
+  JobMetrics* metrics_ = nullptr;
 
   /**
    * Image caches of this node, created on demand per (kind, interval)

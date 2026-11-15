@@ -9,4 +9,4 @@ unset SLURM_JOBID
 
 # Das6 currently requires --allow-run-as-root. If this is fixed in the future,
 # better to remove it again.
-exec mpirun --allow-run-as-root "$@"
+exec mpirun --allow-run-as-root --oversubscribe "$@"

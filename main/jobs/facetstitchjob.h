@@ -70,7 +70,7 @@ class FacetStitchJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "facet stitch job"; }
+  std::string Description() const override { return "facet stitch"; }
 
  private:
   ImagingTable table_;

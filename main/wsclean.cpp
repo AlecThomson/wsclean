@@ -112,9 +112,6 @@ ImagingTable::Groups FilterGroupsForPolarization(ImagingTable::Groups groups,
 
 WSClean::WSClean()
     : _globalSelection(),
-      _inversionWatch(false),
-      _predictingWatch(false),
-      _deconvolutionWatch(false),
       is_first_inversion_job_(true),
       _majorIterationNr(0),
       psf_images_(),
@@ -125,6 +122,12 @@ WSClean::WSClean()
       _lastStartTime(0.0) {}
 
 WSClean::~WSClean() = default;
+
+std::unique_ptr<JobScheduler> WSClean::MakeJobScheduler() {
+  std::unique_ptr<JobScheduler> scheduler = JobScheduler::Make(_settings);
+  scheduler->SetMetrics(&job_metrics_);
+  return scheduler;
+}
 
 void WSClean::StartTopLevelJobs() {
   constexpr size_t kNWriterGroups = 0;
@@ -498,7 +501,7 @@ void WSClean::RunClean() {
       _msHelper->SetInMemoryData(std::move(in_memory_data_));
     }
 
-    job_scheduler_ = JobScheduler::Make(_settings);
+    job_scheduler_ = MakeJobScheduler();
     constexpr bool kIsPredictMode = false;
     if (ReorderJob::IsNeeded(_settings, kIsPredictMode)) {
       RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, kIsPredictMode));
@@ -537,6 +540,7 @@ void WSClean::RunClean() {
     // thereby clear the temporary files if -save-reordered is not present.
     _msHelper.reset();
   }
+  job_metrics_.LogStatistics();
 }
 
 std::unique_ptr<ImageWeightCache> WSClean::createWeightCache() {
@@ -586,7 +590,7 @@ void WSClean::RunPredict() {
                            OutputChannelInfo(std::max<size_t>(1, _facetCount), 0));
 
     _msHelper = std::make_unique<MsHelper>(_settings, _globalSelection, _msBands);
-    job_scheduler_ = JobScheduler::Make(_settings);
+    job_scheduler_ = MakeJobScheduler();
     constexpr bool kIsPredictMode = true;
     if (ReorderJob::IsNeeded(_settings, kIsPredictMode)) {
       RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, kIsPredictMode));
@@ -625,6 +629,7 @@ void WSClean::RunPredict() {
     residual_images_ = nullptr;
     job_scheduler_.reset();
   }
+  job_metrics_.LogStatistics();
 }
 
 void WSClean::DrawModel() {
@@ -712,7 +717,6 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
                                  _settings.prefixName + "-matrix-beam");
   }
 
-  _inversionWatch.Start();
   const bool doMakePSF =
       _settings.deconvolutionIterationCount > 0 || _settings.makePSF || _settings.makePSFOnly;
   const bool doMakeDdPsf =
@@ -746,15 +750,9 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
     runFirstInversions(groupTable, primaryBeam);
   }
 
-  _inversionWatch.Pause();
-
   if (!_settings.makePSFOnly) {
     runMajorIterations(groupTable, primaryBeam);
   }
-
-  Logger::Info << "Inversion: " << _inversionWatch.ToString()
-               << ", prediction: " << _predictingWatch.ToString()
-               << ", deconvolution: " << _deconvolutionWatch.ToString() << '\n';
 }
 
 void WSClean::initializeModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
@@ -801,7 +799,7 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
       // Recreating the job scheduler destroys its image caches. This only
       // happens in predict mode, where these caches are not used.
       assert(!psf_images_ && !residual_images_);
-      job_scheduler_ = JobScheduler::Make(_settings);
+      job_scheduler_ = MakeJobScheduler();
       StartJobSchedulerForFacetGroup(_settings, job_scheduler_.get(), GriddingJob::Predict,
                                      num_facets, getMaxNrMSProviders() * (maxFacetGroupIndex + 1));
     }
@@ -892,7 +890,6 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
   if (_facetCount != 0) {
     ResetModelColumns(group_table.FacetGroups());
   }
-  _predictingWatch.Start();
 
   const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
 
@@ -951,11 +948,6 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
     }
   }
   job_scheduler_->Finish();
-  _predictingWatch.Pause();
-
-  Logger::Info << "Inversion: " << _inversionWatch.ToString()
-               << ", prediction: " << _predictingWatch.ToString()
-               << ", cleaning: " << _deconvolutionWatch.ToString() << '\n';
 }
 
 void WSClean::runFirstInversions(ImagingTable& groupTable,
@@ -1059,10 +1051,10 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
     _majorIterationNr = 1;
     bool reachedMajorThreshold = false;
     do {
-      _deconvolutionWatch.Start();
+      const size_t cycle_period =
+          job_metrics_.BeginPeriod("major cycle " + std::to_string(_majorIterationNr));
       reachedMajorThreshold = RunJobAndWait(DeconvolutionJob(*_deconvolution, _majorIterationNr))
                                   ->another_iteration_required;
-      _deconvolutionWatch.Pause();
 #ifdef __GLIBC__
       // The deconvolution threads free many large buffers inside glibc's
       // per-thread arenas. While the memory is available for WSClean, glibc
@@ -1099,7 +1091,6 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
         if (_facetCount != 0) ResetModelColumns(facet_groups);
 
         if (_settings.request_polarizations_at_once) {
-          _predictingWatch.Start();
           const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
           ImagingTable::Groups first_polarization_facet_groups =
               FilterGroupsForPolarization(facet_groups, first_polarization);
@@ -1111,18 +1102,14 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
             Predict(facet_group);
           }
           job_scheduler_->Finish();
-          _predictingWatch.Pause();
 
-          _inversionWatch.Start();
           StartJobSchedulerForFacetGroups(first_polarization_facet_groups, _settings,
                                           job_scheduler_.get(), GriddingJob::Invert);
           for (ImagingTable::Group& facet_group : first_polarization_facet_groups) {
             ImageMain(facet_group, false, false);
           }
           job_scheduler_->Finish();
-          _inversionWatch.Pause();
         } else if (_settings.parallelize_polarizations) {
-          _predictingWatch.Start();
           StartJobSchedulerForFacetGroups(
               facet_groups, _settings, job_scheduler_.get(), GriddingJob::Predict,
               getMaxNrMSProviders() * (tableWithoutDdPsf.MaxFacetGroupIndex() + 1));
@@ -1130,18 +1117,14 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
             Predict(facet_group);
           }
           job_scheduler_->Finish();
-          _predictingWatch.Pause();
 
-          _inversionWatch.Start();
           StartJobSchedulerForFacetGroups(facet_groups, _settings, job_scheduler_.get(),
                                           GriddingJob::Invert);
           for (ImagingTable::Group& facet_group : facet_groups) {
             ImageMain(facet_group, false, false);
           }
           job_scheduler_->Finish();
-          _inversionWatch.Pause();
         } else {  // only parallelize channels
-          _predictingWatch.Start();
           for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
@@ -1153,9 +1136,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
             }
             job_scheduler_->Finish();
           }
-          _predictingWatch.Pause();
 
-          _inversionWatch.Start();
           for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
@@ -1166,11 +1147,11 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
             }
             job_scheduler_->Finish();
           }
-          _inversionWatch.Pause();
         }
         stitchFacets(tableWithoutDdPsf, *residual_images_, StitchImageType::kOther);
       }
 
+      job_metrics_.LogStatistics(cycle_period);
       ++_majorIterationNr;
     } while (reachedMajorThreshold);
 

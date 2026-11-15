@@ -32,7 +32,7 @@ MpiWorkerScheduler::MpiWorkerScheduler(const Settings& settings)
 
 void MpiWorkerScheduler::RunJob(std::unique_ptr<Job> job, JobCallback ignored_callback) {
   const uint32_t job_id = job->unique_id;
-  const std::string description = job->Description();
+  const std::string description = job->Description() + " job";
   aocommon::Logger::Info << "Worker node " + std::to_string(rank_) + " is starting " + description +
                                 " " + std::to_string(job_id) + ".\n";
   local_scheduler_.Run(std::move(job), [this, job_id,

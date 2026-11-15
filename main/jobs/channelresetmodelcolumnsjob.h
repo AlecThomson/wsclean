@@ -52,7 +52,7 @@ class ChannelResetModelColumnsJob final : public DistributableJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "channel reset model columns job"; }
+  std::string Description() const override { return "channel reset model columns"; }
 
   void Serialize(aocommon::SerialOStream& stream) const override;
   void Unserialize(aocommon::SerialIStream& stream) override;

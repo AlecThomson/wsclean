@@ -52,7 +52,11 @@ class GriddingJob final : public DistributableJob {
   /// JobScheduler::RunDirect(), so that they can split or batch the facets.
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "gridding job"; }
+  /// "psf", "invert" or "predict".
+  std::string Description() const override {
+    if (operation == Predict) return "predict";
+    return image_psf ? "psf" : "invert";
+  }
 
   enum Operation { Invert, Predict } operation;
 

@@ -309,7 +309,6 @@ add_library(
   main/mshelper.cpp
   main/settings.cpp
   main/stitchingmemory.cpp
-  main/stopwatch.cpp
   main/wsclean.cpp
   gridding/averagecorrection.cpp
   gridding/directmsgridder.cpp
@@ -363,6 +362,7 @@ add_library(
   scheduling/griddingjob.cpp
   scheduling/griddingjobfactory.cpp
   scheduling/griddingjobresult.cpp
+  scheduling/jobmetrics.cpp
   scheduling/jobscheduler.cpp
   scheduling/jobserialization.cpp
   scheduling/metadatacache.cpp

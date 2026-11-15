@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <aocommon/io/serialstreamfwd.h>
 
@@ -17,6 +18,21 @@
 namespace wsclean {
 
 class JobScheduler;
+
+/**
+ * When a job, or a part of it, ran, for the job statistics, see JobMetrics. Times are in
+ * microseconds since the Unix epoch, so that the times of different MPI nodes can be compared.
+ */
+struct JobRunTiming {
+  int64_t start = 0;
+  int64_t end = 0;
+
+  void Serialize(aocommon::SerialOStream& stream) const;
+  void Unserialize(aocommon::SerialIStream& stream);
+};
+
+// The current time for JobRunTiming, in microseconds since the Unix epoch.
+int64_t JobClockNow();
 
 /**
  * The result of a Job. Each job type has its own result type.
@@ -37,6 +53,10 @@ class JobResult {
   // that run in MPI mode are passed to the main node this way, which then
   // throws.
   std::string error;
+
+  // When the parts of the job ran. Filled in by the scheduler that ran the job, and serialized by
+  // SerializeJobResult().
+  std::vector<JobRunTiming> run_timings;
 
  protected:
   JobResult() = default;
@@ -101,8 +121,9 @@ class Job {
   // Runs the job and returns its result.
   virtual std::unique_ptr<JobResult> Run(JobContext& context) = 0;
 
-  // Describes the kind of job in log messages, e.g. "gridding job".
-  virtual std::string Description() const { return "job"; }
+  // Short name of the kind of job, e.g. "invert" or "deconvolution", for log messages and the job
+  // timings, see JobMetrics.
+  virtual std::string Description() const { return "unnamed"; }
 
   // Serializes the fields of the derived job, for sending it to a worker
   // node. The id is serialized by SerializeJob().

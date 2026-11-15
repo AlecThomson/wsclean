@@ -3,6 +3,8 @@
 
 #ifdef HAVE_IDG
 
+#include <string>
+
 #include "../gridding/msgridder.h"
 #include "../structures/resources.h"
 
@@ -10,8 +12,6 @@
 
 #include <aocommon/image.h>
 #include <aocommon/uvector.h>
-
-#include "../main/stopwatch.h"
 
 #include "idgcommon.h"
 

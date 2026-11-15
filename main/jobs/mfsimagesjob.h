@@ -37,7 +37,7 @@ class MfsImagesJob final : public LocalJob {
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
 
-  std::string Description() const override { return "mfs images job"; }
+  std::string Description() const override { return "mfs images"; }
 
  private:
   size_t interval_index_;

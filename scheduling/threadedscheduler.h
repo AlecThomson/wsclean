@@ -60,7 +60,7 @@ class ThreadedScheduler final : public JobScheduler {
   struct JobData {
     std::unique_ptr<Job> job;
     std::unique_ptr<JobResult> result;
-    /// Protects result, error and finished_part_count.
+    /// Protects result, error, finished_part_count and run_timings.
     std::mutex result_mutex;
     /// The error of the first part of the job that failed, in MPI mode.
     std::string error;
@@ -68,6 +68,8 @@ class ThreadedScheduler final : public JobScheduler {
     /// of the job cover, and how many of them have finished.
     std::size_t part_count = 0;
     std::atomic<std::size_t> finished_part_count = 0;
+    /// When the parts of the job ran, see JobResult::run_timings.
+    std::vector<JobRunTiming> run_timings;
     JobCallback callback;
     /// Used when a job is stolen by a batch gridding job that finishes, see
     /// TryStealJob().

@@ -122,6 +122,8 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
                                    JobData& job_data,
                                    std::shared_ptr<CompletionSignal>& signal_job_completion,
                                    std::unique_ptr<MSGridderManagerScheduler> scheduler) {
+  JobRunTiming timing;
+  timing.start = JobClockNow();
   // If we steal a job the stolen job will set this signal and notify with it
   // when it reaches completion.
   std::shared_ptr<CompletionSignal> signal_stolen_job_completion = nullptr;
@@ -182,6 +184,8 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
   bool process = false;
   {
     std::lock_guard<std::mutex> result_lock(job_data.result_mutex);
+    timing.end = JobClockNow();
+    job_data.run_timings.push_back(timing);
     job_data.finished_part_count += facet_indexes.size();
     process = (job_data.finished_part_count == job_data.part_count);
     if (process) {
@@ -191,7 +195,10 @@ void ThreadedScheduler::ProcessJob(size_t job_id, const std::vector<size_t>& fac
       }
       // Without forward_results_, a job that failed may not have a result. Its
       // exception is rethrown by ProcessReadyList().
-      if (job_data.result) job_data.result->unique_id = job_id;
+      if (job_data.result) {
+        job_data.result->unique_id = job_id;
+        job_data.result->run_timings = std::move(job_data.run_timings);
+      }
     }
   }
   if (process) {

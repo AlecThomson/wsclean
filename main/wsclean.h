@@ -19,6 +19,7 @@
 
 #include "../scheduling/griddingjobfactory.h"
 #include "../scheduling/griddingjobresult.h"
+#include "../scheduling/jobmetrics.h"
 
 #include "../io/cachedimageset.h"
 #include "../io/wscfitswriter.h"
@@ -37,7 +38,6 @@
 
 #include "stitchingmemory.h"
 #include "mshelper.h"
-#include "stopwatch.h"
 #include "settings.h"
 
 namespace wsclean {
@@ -90,6 +90,9 @@ class WSClean {
    * scheduler with a potentially different number of slots.
    */
   void StartTopLevelJobs();
+
+  // Makes a job scheduler that records the job timings in job_metrics_.
+  std::unique_ptr<JobScheduler> MakeJobScheduler();
 
   /**
    * Runs a single top-level job, see StartTopLevelJobs(), and waits for its result.
@@ -226,7 +229,8 @@ class WSClean {
   std::unique_ptr<GriddingJobFactory> _griddingJobFactory;
   std::unique_ptr<JobScheduler> job_scheduler_;
   std::unique_ptr<ImageWeightCache> _imageWeightCache;
-  Stopwatch _inversionWatch, _predictingWatch, _deconvolutionWatch;
+  // The timings of all jobs of the run.
+  JobMetrics job_metrics_;
   bool is_first_inversion_job_;  // Becomes false after the first inversion job.
   size_t _majorIterationNr;
   // The PSF and residual caches are owned by the job scheduler (see
