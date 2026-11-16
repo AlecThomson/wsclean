@@ -1030,18 +1030,32 @@ inline double Sinc(double x) { return std::abs(x) < 1e-6 ? 1.0 : std::sin(x) / x
 namespace internal {
 /**
  * The two parts of the time and frequency smearing of a visibility: the
- * frequency smearing factor, which is the same for all channels, and the time
- * smearing term, which multiplied with a channel frequency gives the argument
- * of the sinc for the time smearing of that channel.
+ * frequency smearing term, which multiplied with the width of a channel gives
+ * the argument of the sinc for the frequency smearing of that channel, and the
+ * time smearing term, which multiplied with a channel frequency gives the
+ * argument of the sinc for the time smearing of that channel.
  */
 struct SmearingTerms {
-  double frequency_factor;
+  /// Bandwidth smearing coefficient (π × geometric delay)
+  double delta_frequency;
+  /// The differential time associated with the baseline rotation
   double delta_time;
+
+  /**
+   * The smearing factor of a channel. The width is taken per channel,
+   * because the channels of a band can differ in width. With BDA, the last
+   * channel of a band is wider when the averaging factor does not divide the
+   * number of channels (when the BDA data is made with DP3).
+   */
+  double Factor(const aocommon::BandData& band, size_t channel) const {
+    return Sinc(delta_frequency * band.ChannelWidth(channel)) *
+           Sinc(delta_time * band.ChannelFrequency(channel));
+  }
 };
 
 inline SmearingTerms ComputeSmearingTerms(const double* dlmn, double cos_phase_centre_dec,
                                           double sin_phase_centre_dec, const double* uvw,
-                                          double interval, const aocommon::BandData& band) {
+                                          double interval) {
   /**
    * Length of a sidereal day in seconds.
    */
@@ -1059,9 +1073,8 @@ inline SmearingTerms ComputeSmearingTerms(const double* dlmn, double cos_phase_c
   const double scaled_ncp_uvw[3]{0.0, angular_speed * cos_phase_centre_dec,
                                  angular_speed * sin_phase_centre_dec};
 
-  const double frequency_factor =
-      Sinc(M_PI * (uvw[0] * dlmn[0] + uvw[1] * dlmn[1] + uvw[2] * dlmn[2]) /
-           aocommon::kSpeedOfLight * band.ChannelWidth(0));
+  const double delta_frequency =
+      M_PI * (uvw[0] * dlmn[0] + uvw[1] * dlmn[1] + uvw[2] * dlmn[2]) / aocommon::kSpeedOfLight;
 
   // Below terms with scaled_ncp_uvw_[0] are commented out because for epoch
   // J2000 this element is zero. In case the initialization of
@@ -1073,7 +1086,7 @@ inline SmearingTerms ComputeSmearingTerms(const double* dlmn, double cos_phase_c
        dlmn[1] * (/* uvw[2] * scaled_ncp_uvw[0] */ -uvw[0] * scaled_ncp_uvw[2]) +
        dlmn[2] * (uvw[0] * scaled_ncp_uvw[1] /* - uvw[1] * scaled_ncp_uvw[0] */)) /
       aocommon::kSpeedOfLight;
-  return {frequency_factor, delta_time};
+  return {delta_frequency, delta_time};
 }
 }  // namespace internal
 
@@ -1083,11 +1096,10 @@ inline void VisibilityModifier::ApplyTimeFrequencySmearing(std::complex<float>* 
                                                            size_t n_pol_per_vis) const {
   if (dlmn_[0] != 0.0 || dlmn_[1] != 0.0) {
     const internal::SmearingTerms terms = internal::ComputeSmearingTerms(
-        dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval, band);
+        dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
     const size_t n_channels = band.ChannelCount();
     for (size_t ch = 0; ch != n_channels; ++ch) {
-      const double full_factor =
-          terms.frequency_factor * internal::Sinc(terms.delta_time * band.ChannelFrequency(ch));
+      const double full_factor = terms.Factor(band, ch);
       for (size_t p = 0; p != n_pol_per_vis; ++p) {
         (*data) *= full_factor;
         ++data;
@@ -1101,8 +1113,8 @@ inline double VisibilityModifier::TimeFrequencySmearingFactor(const double* uvw,
                                                               size_t channel) const {
   if (dlmn_[0] == 0.0 && dlmn_[1] == 0.0) return 1.0;
   const internal::SmearingTerms terms = internal::ComputeSmearingTerms(
-      dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval, band);
-  return terms.frequency_factor * internal::Sinc(terms.delta_time * band.ChannelFrequency(channel));
+      dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
+  return terms.Factor(band, channel);
 }
 
 }  // namespace wsclean

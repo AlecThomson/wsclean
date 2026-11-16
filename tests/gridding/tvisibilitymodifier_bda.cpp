@@ -175,6 +175,56 @@ BOOST_AUTO_TEST_CASE(apply_smearing) {
   }
 }
 
+BOOST_AUTO_TEST_CASE(apply_smearing_with_unequal_channel_widths) {
+  ObservationInfo observation_info;
+  observation_info.phaseCentreDec = 0.5 * M_PI;
+  observation_info.phaseCentreRA = 0.0;
+
+  // Frequency BDA makes the last channel of a band wider when the averaging
+  // factor does not divide the number of channels. Every channel should be
+  // smeared like a channel of a band in which all channels have its width.
+  const std::vector<double> frequencies{150.0e6, 151.0e6, 152.5e6};
+  constexpr double kNarrowWidth = 1.0e6;
+  constexpr double kWideWidth = 2.0e6;
+  std::vector<aocommon::ChannelInfo> narrow_channels;
+  std::vector<aocommon::ChannelInfo> wide_channels;
+  for (double frequency : frequencies) {
+    narrow_channels.emplace_back(frequency, kNarrowWidth);
+    wide_channels.emplace_back(frequency, kWideWidth);
+  }
+  const std::vector<aocommon::ChannelInfo> bda_channels{narrow_channels[0], narrow_channels[1],
+                                                        wide_channels[2]};
+  const aocommon::BandData narrow_band(narrow_channels, frequencies[0]);
+  const aocommon::BandData wide_band(wide_channels, frequencies[0]);
+  const aocommon::BandData bda_band(bda_channels, frequencies[0]);
+
+  VisibilityModifier modifier;
+  modifier.InitializeTimeFrequencySmearing(observation_info, 0.02, 0.01);
+  const double uvw[3] = {4000.0, 1000.0, 0.0};
+  constexpr double kInterval = 50.0;
+
+  const auto smear = [&](const aocommon::BandData& band) {
+    std::vector<std::complex<float>> data(band.ChannelCount(), 1.0f);
+    modifier.ApplyTimeFrequencySmearing(data.data(), uvw, kInterval, band, 1);
+    return data;
+  };
+  const std::vector<std::complex<float>> narrow = smear(narrow_band);
+  const std::vector<std::complex<float>> wide = smear(wide_band);
+  const std::vector<std::complex<float>> bda = smear(bda_band);
+
+  BOOST_CHECK_CLOSE_FRACTION(bda[0].real(), narrow[0].real(), 1.0e-6);
+  BOOST_CHECK_CLOSE_FRACTION(bda[1].real(), narrow[1].real(), 1.0e-6);
+  BOOST_CHECK_CLOSE_FRACTION(bda[2].real(), wide[2].real(), 1.0e-6);
+  // The wide channel is smeared considerably more than a narrow channel.
+  BOOST_CHECK_LT(wide[2].real(), 0.7f * narrow[2].real());
+
+  for (size_t channel = 0; channel != bda.size(); ++channel) {
+    BOOST_CHECK_CLOSE_FRACTION(
+        modifier.TimeFrequencySmearingFactor(uvw, kInterval, bda_band, channel),
+        bda[channel].real(), 1.0e-6);
+  }
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 }  // namespace wsclean
