@@ -1,7 +1,7 @@
-set(WSCLEAN_VERSION_STR   3.7)
+set(WSCLEAN_VERSION_STR   3.8)
 set(WSCLEAN_VERSION_MAJOR 3)
-set(WSCLEAN_VERSION_MINOR 7)
-set(WSCLEAN_VERSION_DATE  2026-02-16)
+set(WSCLEAN_VERSION_MINOR 8)
+set(WSCLEAN_VERSION_DATE  2026-11-10)
 
 # Get the latest abbreviated commit hash of the working branch
 execute_process(

@@ -1,22 +1,84 @@
 WSClean version 3.8
 ===================
 
-Not yet released
+Release date: 17 November 2026
 
 Summary:
 
-...
+This is a large release with many new features, numerous bug fixes and significant performance improvements. The biggest visible changes are:
 
-Full change list
-----------------
-* Added point-scale deconvolution algorithms that work in Faraday-depth space (option ``-rm-deconvolution``).
-* ...as well as a multi-scale algorithm (enabled with ``-multiscale -rm-deconvolution``).
-* Radler's "squared channel" polarimetric multiscale algorithm has been improved (options ``-multiscale -squared-channel-joining``).
-* Option ``-compound-tasks`` is renamed to ``-compound-jobs``. The old name still works, but is deprecated.
-* Added option ``-multiscale-fits-mask`` for per-scale clean masks in multi-scale cleaning (see :doc:`masking <../masking>`).
-* Multi-scale cleaning is faster, because Radler does far fewer FFTs. Its residual update no longer wraps PSF sidelobes around the image, which changes results slightly.
-* Added option ``-node-local-temp-dir`` for temporary files that are only read by the node that writes them.
+- New Faraday depth (RM) cleaning options, including multi-scale RM clean (see :doc:`RM synthesis <../rm_synthesis>`).
+- Scale-dependent masks can be specified manually (see :doc:`masking <../masking>`).
+- Compression of model data using `Sisco <https://arxiv.org/abs/2512.23490>`_.
+- An :doc:`in-memory interface <../in_memory_interface>` was added.
+
+The list below highlights the major changes. It does not include every merged change, but focuses on changes that are most relevant to users.
+
+New features
+------------
+
+* Add a point-scale deconvolution algorithm that operates in Faraday-depth space (option ``-rm-deconvolution``).
+* Also add a multi-scale algorithm (enabled with ``-multiscale -rm-deconvolution``).
+* Improve Radler's polarimetric multi-scale algorithm with squared-channel joining (options ``-multiscale -squared-channel-joining``).
+* Add option ``-multiscale-fits-mask`` for per-scale clean masks in multi-scale cleaning (see :doc:`masking <../masking>`).
+* Add option ``-node-local-temp-dir`` for temporary files that are only read by the node that writes them.
+* Multi-scale cleaning is faster, because Radler does far fewer FFTs. Its residual update no longer wraps PSF sidelobes around the image.
+* Generalize WSClean's scheduler to be able to improve parallelization and distribution.
+* Allow accurate smearing correction when baseline-dependent averaging (BDA) is enabled.
+* Add an option to allow facet selection, to only image or predict a selected list of facets.
+* Add full support for Sisco model data compression, including BDA data and Stokes I, diagonal and full-polarization writing modes.
+* Support writing model data with time-dependent BDA.
+* Add an :doc:`in-memory imaging mode and API <../in_memory_interface>`, allowing other software to call WSClean directly. `DP3 <https://dp3.readthedocs.io/>`_ can now make use of this functionality.
+* Add a '-sort-ms' option to sort Measurement Sets, together with checks to detect unsorted data.
+* Report more extensive timing per job-type
+
+Performance improvements
+------------------------
+
+* Vectorize the gridding of image weights.
+* Release freed memory to the OS after deconvolution.
+* Add a technique called wgridder recentering, which speeds up the wgridder.
+* Interpolate beam and H5Parm solutions on the fly to improve speed and reduce memory usage.
+* Use a faster algorithm for BDA reordering.
+* Use a specialized BDA wgridder algorithm to improve wgridder+BDA performance.
+* Improve performance of stitching of facets.
+* Significantly improve the performance of shared facet reads and writes mode.
+* Improve prediction performance when using only ``-shared-facet-reads``.
 
 Bug fixes and refactoring
 -------------------------
-* ...
+
+* Fix a crash in reordering when using spw-selection (`#206 <https://gitlab.com/aroffringa/wsclean/-/work_items/206>`_).
+* Fix rare imaging artefacts on macOS caused by the use of NaNs in code compiled with fast-math.
+* Fix beam weighting in component list averaging.
+* Fix FFT-related mask noise during facet stitching and ensure correct padding.
+* Fix shared facet reads issues when no facet solutions were specified.
+* Fix shared facet reads and writes without reordering.
+* Fix shared facet reads crash when the number of facets is small.
+* Fix a crash when using the ``-scalar-visibilities`` option with shared facet reads.
+* Fix segfault when writing back to multi-spw sets.
+* Fix incomplete logging by Radler.
+* Fix accidental cross polarization leakage with ``-diagonal-visibilities``.
+* Fix issue when skipping last iteration.
+* Fix a crash when combining facet corrections, component output and deconvolution channels.
+* Fix bug in smearing correction when using ``-baseline-averaging``.
+* Fix a deadlock when applying beam corrections.
+* Fix a region file parse issue.
+* Fix crash when combining DD PSFs with -save-uv.
+* Fix a bug in the use of the model column when imaging multiple polarizations without joining.
+* Improve compatibility with casacore v3.8.2.
+* Use new EveryBeam (v0.9) interface.
+* Replace Git submodules with CMake's FetchContent.
+* Fix finding Radler's GSL from custom location.
+* Enable smearing correction in DD PSFs.
+
+Other changes
+-------------
+
+* Rename ``-compound-tasks`` to ``-compound-jobs``. The old name is still supported but deprecated.
+* Validate subpixel rendering input.
+* Documentation has been updated to include all new features.
+* Lots of smaller performance improvements.
+* The ducc0 wgridder implementation was updated.
+* Use the facet target position as the reference point for smearing calculations.
+* Output a facet-based, primary-beam-corrected source list.
