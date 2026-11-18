@@ -848,16 +848,34 @@ class TestFacets:
             f"{names[0]}-image.fits", f"{names[1]}-image.fits", threshold
         )
 
-        # Model data columns should be equal
-        taql_commands = [
-            f"select from {single_ms} t1, {copy_1} t2 where not all(near(t1.MODEL_DATA,t2.MODEL_DATA,1e-6))"
-        ]
-        taql_commands.append(
+        # Both copies are predicted from the same model, so their model data
+        # should be equal.
+        assert_taql(
             f"select from {copy_1} t1, {copy_2} t2 where not all(near(t1.MODEL_DATA,t2.MODEL_DATA,1e-6))"
         )
-        # assert_taql(taql_command for taql_command in taql_commands)
-        for taql_command in taql_commands:
-            assert_taql(taql_command)
+
+        # The model data of the single measurement set should be equal to that
+        # of the copies.
+        if shared_reads == "with_shared_reads":
+            # Shared reads grid a measurement set in chunks and add the image
+            # of every chunk to the facet image. With two copies there are
+            # twice as many chunks, so the floating point sums are done in a
+            # different order. This gives differences of a few times 1.0e-7
+            # relative to the largest value. Comparing every value relative to
+            # itself would fail on the smallest values, so the differences are
+            # compared to the largest value.
+            result = casacore.tables.taql(
+                "SELECT gmax(abs(s.MODEL_DATA - c.MODEL_DATA)) AS max_difference, "
+                "gmax(abs(s.MODEL_DATA)) AS max_value "
+                f"FROM '{single_ms}' s, '{copy_1}' c"
+            )
+            max_difference = result.getcell("max_difference", 0)
+            max_value = result.getcell("max_value", 0)
+            assert max_difference <= 1.0e-6 * max_value
+        else:
+            assert_taql(
+                f"select from {single_ms} t1, {copy_1} t2 where not all(near(t1.MODEL_DATA,t2.MODEL_DATA,1e-6))"
+            )
 
     def test_diagonal_solutions(self):
         # Initialize random rumber generator
