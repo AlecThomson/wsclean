@@ -1,5 +1,6 @@
 #include "msgriddermanager.h"
 
+#include <algorithm>
 #include <functional>
 #include <mutex>
 #include <new>
@@ -79,7 +80,6 @@ struct BatchRowData {
   BatchRowData& operator=(BatchRowData&&) = default;
 
   aocommon::UVector<MSProvider::MetaData> metadata;
-  uint32_t data_desc_id;
   aocommon::UVector<std::complex<float>> visibilities;
   aocommon::UVector<float> weights;
   aocommon::UVector<std::complex<float>> model;
@@ -130,8 +130,6 @@ struct BatchRowView {
 
     ms_reader.ReadMeta(*metadata_);
     gridder_data.ReadVisibilities(ms_reader, visibilities_, weights_, model_);
-    // TODO: Can't use bulk inversion with BDA yet
-    data_->data_desc_id = metadata_->data_desc_id;
     return true;
   }
 
@@ -156,8 +154,7 @@ struct BatchRowView {
 template <bool ApplyCorrections>
 struct InversionChunkView {
  public:
-  InversionChunkView(InversionChunkData* data, const BatchRowData& rows, size_t uvws_stride,
-                     size_t visibilies_stride)
+  InversionChunkView(InversionChunkData* data, const BatchRowData& rows, size_t uvws_stride)
       : data_(data),
         time_offsets_(data->time_offsets.data() + rows.time_offsets_out_offset),
         uvws_(data->uvw.data() + rows.uvws_out_offset),
@@ -165,15 +162,18 @@ struct InversionChunkView {
                        ? nullptr
                        : data->intervals.data() + rows.uvws_out_offset / uvws_stride),
         visibilities_(data->visibilities.data() + rows.visibilities_out_offset),
-        uvws_stride_(uvws_stride),
-        visibilities_stride_(visibilies_stride) {}
-  void NextRow() {
+        uvws_stride_(uvws_stride) {}
+  /**
+   * @param n_row_visibilities The number of visibilities that were stored for
+   * the current row. With multi-band data or frequency BDA, this differs per row.
+   */
+  void NextRow(size_t n_row_visibilities) {
     if constexpr (ApplyCorrections) {
       ++time_offsets_;
     }
     if (intervals_) ++intervals_;
     uvws_ += uvws_stride_;
-    visibilities_ += visibilities_stride_;
+    visibilities_ += n_row_visibilities;
   }
 
   InversionChunkData* data_;
@@ -184,8 +184,21 @@ struct InversionChunkView {
 
  private:
   const size_t uvws_stride_;
-  const size_t visibilities_stride_;
 };
+
+/**
+ * Returns the band of a row. Regular data has a single band. With multi-band data or frequency BDA,
+ * every row has its own data descriptor and thus its own band and number of channels.
+ */
+template <bool IsIrregular>
+const aocommon::BandData& GetRowBand(const aocommon::MultiBandData& bands, size_t data_desc_id) {
+  if constexpr (IsIrregular) {
+    return bands[data_desc_id];
+  } else {
+    assert(bands.BandCount() == 1);
+    return *bands.begin();
+  }
+}
 
 /**
  * Perform sequential operations required on each row:
@@ -254,23 +267,40 @@ void ComputeBeamResponseForRowInOrder(const std::vector<MsGridder*>& gridders,
 #endif
 }
 
+/**
+ * The wgridder requires ascending channel frequencies. It reports another
+ * order from within the gridding threads, which ends the program without
+ * cleaning up. The order is therefore checked before these threads start.
+ */
+void CheckFrequencyOrder(const aocommon::MultiBandData& bands) {
+  for (const aocommon::BandData& band : bands) {
+    if (!std::is_sorted(band.begin(), band.end())) {
+      throw std::runtime_error(
+          "Can't use shared facet reads or writes on a measurement set of which the channel "
+          "frequencies are not in ascending order");
+    }
+  }
+}
+
 }  // namespace
 
 namespace internal {
 void ExpandAndCombineFacetVisibilities(
-    size_t n_antennas, size_t n_channels, size_t n_rows, size_t n_vis_polarizations,
+    size_t n_antennas, size_t n_rows, size_t n_vis_polarizations,
     const aocommon::MultiBandData& bands, const size_t* data_desc_ids, const size_t* antennas1,
     const size_t* antennas2, const size_t* field_ids, const double* times, const double* uvw,
     const double* intervals, const std::complex<float>* facet_visibilities, MsGridderData& gridder,
     std::complex<float>* combined_visibilities, CacheAlignedMutex* sum_visibilities_mutexes,
     size_t mutex_chunk_size) {
-  aocommon::UVector<std::complex<float>> visibilities_scratch(n_channels * n_vis_polarizations);
+  aocommon::UVector<std::complex<float>> visibilities_scratch(bands.MaxBandChannels() *
+                                                              n_vis_polarizations);
   const size_t n_chunks = n_rows / mutex_chunk_size + 1;
   for (size_t chunk = 0; chunk < n_chunks; ++chunk) {
     std::lock_guard<std::mutex> sum_lock(sum_visibilities_mutexes[chunk].value);
     const size_t start = chunk * mutex_chunk_size;
     const size_t end = std::min(start + mutex_chunk_size, n_rows);
     for (size_t row = start; row < end; ++row) {
+      const size_t n_channels = bands[*data_desc_ids].ChannelCount();
       switch (n_vis_polarizations) {
         case 1:
           std::copy_n(facet_visibilities, n_channels, visibilities_scratch.data());
@@ -327,18 +357,23 @@ void PredictChunkForFacet(MsGridder& gridder, size_t facet_index,
                           CacheAlignedMutex* sum_visibilities_mutexes, size_t mutex_chunk_size) {
   Logger::Info << "Predicting facet " + std::to_string(facet_index) + "\n";
 
-  // TODO
-  if (!ms_data.ms_provider->IsRegular())
-    throw std::runtime_error("Can't use bulk inversion with BDA yet");
-  const size_t n_channels = frequencies.size();
-
-  aocommon::UVector<std::complex<float>> facet_visibilities(chunk_data.n_rows * n_channels);
-  gridder.PredictChunk(chunk_data.n_rows, n_channels, frequencies.data(), chunk_data.uvws.data(),
-                       facet_visibilities.data());
+  const aocommon::MultiBandData& bands = ms_data.ms_provider->SelectedBands();
+  size_t n_visibilities = 0;
+  for (size_t row = 0; row != chunk_data.n_rows; ++row) {
+    n_visibilities += bands[chunk_data.data_desc_ids[row]].ChannelCount();
+  }
+  aocommon::UVector<std::complex<float>> facet_visibilities(n_visibilities);
+  if (ms_data.ms_provider->IsRegular()) {
+    gridder.PredictChunk(chunk_data.n_rows, frequencies.size(), frequencies.data(),
+                         chunk_data.uvws.data(), facet_visibilities.data());
+  } else {
+    gridder.PredictIrregularChunk(chunk_data.n_rows, chunk_data.data_desc_ids.data(),
+                                  aocommon::GetDataDescIdToChannelCountMap(bands), frequencies,
+                                  chunk_data.uvws.data(), facet_visibilities.data());
+  }
 
   internal::ExpandAndCombineFacetVisibilities(
-      n_antennas, n_channels, chunk_data.n_rows, n_vis_polarizations,
-      ms_data.ms_provider->SelectedBands(), chunk_data.data_desc_ids.data(),
+      n_antennas, chunk_data.n_rows, n_vis_polarizations, bands, chunk_data.data_desc_ids.data(),
       chunk_data.antennas1.data(), chunk_data.antennas2.data(), chunk_data.field_ids.data(),
       chunk_data.times.data(), chunk_data.uvws.data(), chunk_data.intervals.data(),
       facet_visibilities.data(), gridder, combined_visibilities.data(), sum_visibilities_mutexes,
@@ -561,23 +596,40 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
                                                           const bool* selected_buffer,
                                                           InversionChunkData& chunk_data,
                                                           MsGridderData& shared_data) {
+  const bool is_irregular = !ms_data.ms_provider->IsRegular();
+  if (is_irregular) {
+    return ReadChunkForInvertImplementation<Mode, NParms, ApplyCorrections, ApplyBeam, ApplyForward,
+                                            HasH5Parm, true>(
+        gridders, ms_data, n_chunk_rows, ms_reader, selected_buffer, chunk_data, shared_data);
+  } else {
+    return ReadChunkForInvertImplementation<Mode, NParms, ApplyCorrections, ApplyBeam, ApplyForward,
+                                            HasH5Parm, false>(
+        gridders, ms_data, n_chunk_rows, ms_reader, selected_buffer, chunk_data, shared_data);
+  }
+}
+
+template <GainMode Mode, size_t NParms, bool ApplyCorrections, bool ApplyBeam, bool ApplyForward,
+          bool HasH5Parm, bool IsIrregular>
+size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGridder*>& gridders,
+                                                          MsProviderCollection::MsData& ms_data,
+                                                          size_t n_chunk_rows, MSReader& ms_reader,
+                                                          const bool* selected_buffer,
+                                                          InversionChunkData& chunk_data,
+                                                          MsGridderData& shared_data) {
   size_t n_chunk_rows_read = 0;
 
-  // TODO
   const aocommon::MultiBandData& bands = ms_reader.Provider().SelectedBands();
-  assert(bands.BandCount() == 1);
-  const aocommon::BandData& band = *bands.begin();
+  const size_t n_polarizations = ms_data.ms_provider->NPolarizations();
 
-  const size_t row_size = band.ChannelCount() * ms_data.ms_provider->NPolarizations();
+  // Rows are read into buffers that fit the band with the most channels. With
+  // multi-band data or frequency BDA, a row only fills the channels of its own band.
+  const size_t row_size = bands.MaxBandChannels() * n_polarizations;
   const size_t model_stride = shared_data.DoSubtractModel() ? row_size : 0;
   const size_t uvws_stride = 3;
   const size_t weights_stride = row_size;
   const size_t visibilities_in_stride = row_size;
-  size_t visibilities_out_stride = band.ChannelCount();
   // When not applying corrections we collapse the polarizations.
-  if constexpr (ApplyCorrections) {
-    visibilities_out_stride *= ms_data.ms_provider->NPolarizations();
-  }
+  const size_t n_out_polarizations = ApplyCorrections ? n_polarizations : 1;
 
   // Allow reading to get a bit ahead of processing but not by too much.
   aocommon::OneByOneLane<BatchRowData> task_lane(available_cores_ * 2);
@@ -638,13 +690,20 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
           ++antennas;
           ++time_offsets_offset;
         }
+        if constexpr (IsIrregular) {
+          chunk_data.data_desc_ids[n_chunk_rows_read] = metadata.data_desc_id;
+        }
+        const aocommon::BandData& band = GetRowBand<IsIrregular>(bands, metadata.data_desc_id);
         ms_reader.NextInputRow();
         row_view.NextRow();
         ++n_chunk_rows_read;
         uvws_offset += uvws_stride;
-        visibilities_offset += visibilities_out_stride;
+        visibilities_offset += band.ChannelCount() * n_out_polarizations;
       }
       task_lane.write(std::move(rows));
+    }
+    if constexpr (IsIrregular) {
+      chunk_data.visibilities_size = visibilities_offset;
     }
     task_lane.write_end();
   });
@@ -663,7 +722,7 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
   thread_pool_process.reserve(available_cores_);
   for (size_t i = 0; i < available_cores_; ++i) {
     thread_pool_process.emplace_back([&] {
-      aocommon::UVector<float> image_weights_temp(band.ChannelCount());
+      aocommon::UVector<float> image_weights_temp(bands.MaxBandChannels());
 
       // Per thread local counters to prevent contention and race conditions.
       // Propagate to global counters once per thread at end of processing loop.
@@ -681,11 +740,12 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
 
         // For the remaining processing batches can be processed out of order.
         // Map/copy from row view to chunk view.
-        InversionChunkView<ApplyCorrections> chunk_view_out(&chunk_data, rows, uvws_stride,
-                                                            visibilities_out_stride);
+        InversionChunkView<ApplyCorrections> chunk_view_out(&chunk_data, rows, uvws_stride);
         BatchRowView row_view_in(&rows, model_stride, weights_stride, visibilities_in_stride,
                                  uvws_stride, rows.n_rows);
         while (!row_view_in.End()) {
+          const aocommon::BandData& band =
+              GetRowBand<IsIrregular>(bands, row_view_in.metadata_->data_desc_id);
           chunk_view_out.uvws_[0] = row_view_in.metadata_->u_in_m;
           chunk_view_out.uvws_[1] = row_view_in.metadata_->v_in_m;
           chunk_view_out.uvws_[2] = row_view_in.metadata_->w_in_m;
@@ -720,9 +780,9 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
                   ->ApplyCorrectionsWithMap<Mode, NParms, ModifierBehaviour::kSum, ApplyBeam,
                                             ApplyForward, HasH5Parm>(
                       ms_data.antenna_names.size(), row_view_in.visibilities_, band,
-                      rows.data_desc_id, row_view_in.weights_, row_view_in.metadata_->antenna1,
-                      row_view_in.metadata_->antenna2, time_offset, image_weights_temp.data(),
-                      beam_response);
+                      row_view_in.metadata_->data_desc_id, row_view_in.weights_,
+                      row_view_in.metadata_->antenna1, row_view_in.metadata_->antenna2, time_offset,
+                      image_weights_temp.data(), beam_response);
             }
           }
 
@@ -734,17 +794,17 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
           // When not applying corrections we collapse the polarizations.
           // When applying correction we need to keep them.
           if constexpr (!ApplyCorrections) {
-            if (ms_data.ms_provider->NPolarizations() == 2) {
+            if (n_polarizations == 2) {
               internal::CollapseData<2>(band.ChannelCount(), row_view_in.visibilities_,
                                         shared_data.Polarization());
-            } else if (ms_data.ms_provider->NPolarizations() == 4) {
+            } else if (n_polarizations == 4) {
               internal::CollapseData<4>(band.ChannelCount(), row_view_in.visibilities_,
                                         shared_data.Polarization());
             }
           }
-          std::copy_n(row_view_in.visibilities_, visibilities_out_stride,
-                      chunk_view_out.visibilities_);
-          chunk_view_out.NextRow();
+          const size_t n_row_visibilities = band.ChannelCount() * n_out_polarizations;
+          std::copy_n(row_view_in.visibilities_, n_row_visibilities, chunk_view_out.visibilities_);
+          chunk_view_out.NextRow(n_row_visibilities);
           row_view_in.NextRow();
         }
       }
@@ -798,16 +858,11 @@ size_t MSGridderManager::GridChunk(bool apply_corrections, size_t n_vis_polariza
                       std::to_string(available_cores_) + " threads " +
                       std::to_string(available_cores_per_gridder_) + " threads per gridder...\n";
 
-  // TODO
-  if (bands.BandCount() != 1) throw std::runtime_error("Can't use bulk inversion with BDA yet");
-  const aocommon::BandData& band = *bands.begin();
-  const size_t data_desc_id = *bands.DataDescIds().begin();
-
   ExecuteForAllGriddersWithNCores(
       available_cores_per_gridder_,
       [&](MsGridder* gridder, size_t facet_index) {
-        GridChunkForFacet(*gridder, facet_index, apply_corrections, n_vis_polarizations, band,
-                          data_desc_id, chunk_data, frequencies, ms_data, chunk_index);
+        GridChunkForFacet(*gridder, facet_index, apply_corrections, n_vis_polarizations, bands,
+                          chunk_data, frequencies, ms_data, chunk_index);
       },
       std::move(signal_first_gridder_has_started), std::move(signal_last_gridder_has_started));
   Logger::Info << "Finished gridding " + std::to_string(chunk_data.n_rows) + " rows for " +
@@ -817,12 +872,14 @@ size_t MSGridderManager::GridChunk(bool apply_corrections, size_t n_vis_polariza
 
 void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
                                          bool apply_corrections, size_t n_vis_polarizations,
-                                         const aocommon::BandData& band, size_t data_desc_id,
+                                         const aocommon::MultiBandData& bands,
                                          const InversionChunkData& chunk_data,
                                          const aocommon::UVector<double>& frequencies,
                                          const MsProviderCollection::MsData& ms_data,
                                          size_t chunk_index) {
   Logger::Info << "Gridding facet " + std::to_string(facet_index) + "\n";
+
+  const size_t data_desc_id = *bands.DataDescIds().begin();
 
   // Solution responses are only cached when solutions are applied.
   static const std::vector<std::complex<float>> kNoParmResponse;
@@ -838,13 +895,21 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
   gridder.AddVisibilityCounts(chunk_data.gridded_visibility_count, chunk_data.total_weight,
                               chunk_data.max_gridded_weight, chunk_data.visibility_weight_sum);
 
-  gridder.GridSharedMeasurementSetChunk(
-      apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.uvw.data(),
-      frequencies.data(), band, data_desc_id, chunk_data.antennas.data(),
-      chunk_data.visibilities.data(),
-      apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr,
-      chunk_data.intervals.empty() ? nullptr : chunk_data.intervals.data(),
-      ms_data.antenna_names.size(), parm_response, *beam_response.get());
+  if (ms_data.ms_provider->IsRegular()) {
+    assert(bands.BandCount() == 1);
+    gridder.GridSharedMeasurementSetChunk(
+        apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.uvw.data(),
+        frequencies.data(), *bands.begin(), data_desc_id, chunk_data.antennas.data(),
+        chunk_data.visibilities.data(),
+        apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr,
+        chunk_data.intervals.empty() ? nullptr : chunk_data.intervals.data(),
+        ms_data.antenna_names.size(), parm_response, *beam_response.get());
+  } else {
+    gridder.GridSharedIrregularMeasurementSetChunk(
+        chunk_data.n_rows, chunk_data.data_desc_ids.data(),
+        aocommon::GetDataDescIdToChannelCountMap(bands), frequencies, chunk_data.uvw.data(),
+        chunk_data.visibilities.data(), chunk_data.visibilities_size);
+  }
 
   Logger::Info << "Done gridding facet " + std::to_string(facet_index) + "\n";
 }
@@ -856,10 +921,8 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
                                            const std::vector<MsGridder*>& gridders,
                                            size_t n_vis_polarizations, const bool* selected_buffer,
                                            size_t& n_total_chunks) {
-  // TODO
   const aocommon::MultiBandData& bands = ms_data.ms_provider->SelectedBands();
-  assert(bands.BandCount() == 1);
-  const aocommon::BandData& band = *bands.begin();
+  const bool is_irregular = !ms_data.ms_provider->IsRegular();
 
   // Processing more data per call minimizes total FFTs; aim for maximum memory utilization.
   Logger::Info << "Max " + std::to_string(n_max_rows_in_memory) + " rows fit in memory.\n";
@@ -879,8 +942,9 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
     Logger::Info << "Loading " + std::to_string(target_chunk_size) + " rows into memory chunk " +
                         std::to_string(chunk_index + 1) + ".\n";
 
-    InversionChunkData chunk_data(target_chunk_size, band.ChannelCount(), n_vis_polarizations,
-                                  apply_corrections, gridders[0]->SmearsPsf(), chunk_index);
+    InversionChunkData chunk_data(target_chunk_size, bands.MaxBandChannels(), n_vis_polarizations,
+                                  apply_corrections, gridders[0]->SmearsPsf(), is_irregular,
+                                  chunk_index);
     if (apply_corrections) {
       chunk_data.time_offsets.reserve(target_chunk_size + 1);
       chunk_data.time_offsets.push_back(0);
@@ -942,6 +1006,8 @@ void MSGridderManager::GridChunks(
 void MSGridderManager::StartBatchMeasurementSet(MsGridderData& shared_data, size_t ms_count,
                                                 const MsProviderCollection::MsData& ms_data,
                                                 bool is_predict) {
+  CheckFrequencyOrder(ms_data.ms_provider->SelectedBands());
+
   // In a batch, only shared_data reads the measurement set, and the batch
   // itself writes the predicted visibilities. The gridders are therefore
   // started without a predict reader and model data buffer, which they would
@@ -995,6 +1061,17 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
       const size_t n_max_channels = bands.MaxBandChannels();
       const size_t n_vis_polarizations = ms_data.ms_provider->NPolarizations();
 
+      bool apply_corrections = gridders[0]->WillApplyCorrections();
+      // The rotation of a direction dependent psf and the smearing of a psf
+      // are applied by the same callback as the facet corrections.
+      if (!ms_data.ms_provider->IsRegular() &&
+          (apply_corrections || gridders[0]->NeedsPsfCallback())) {
+        throw std::runtime_error(
+            "Can't use shared facet reads with facet corrections, direction dependent psfs or "
+            "smeared psfs on multi-band data or frequency BDA yet. Grid this measurement set "
+            "without -shared-facet-reads");
+      }
+
       // We need to sum constant memory usage up across all gridders as each
       // gridder has its own internal memory usage based on image size
       size_t constant_mem = 0;
@@ -1004,7 +1081,6 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
       // We incur these additional per row memory overheads with data that we
       // have to cache for later in order to apply the corrections
       size_t additional_per_vis_row_mem = 0;
-      bool apply_corrections = gridders[0]->WillApplyCorrections();
       if (apply_corrections) {
         // For each row we have to store an antenna pair and a solution time
         // offset
@@ -1022,14 +1098,10 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
           per_row_uvw_memory_consumption, n_max_channels,
           apply_corrections ? n_vis_polarizations : 1);
 
-      // TODO
-      if (bands.BandCount() != 1) throw std::runtime_error("Can't use bulk inversion with BDA yet");
-      const aocommon::BandData& band = *bands.begin();
-
-      aocommon::UVector<double> frequencies(n_max_channels);
-      for (size_t i = 0; i != frequencies.size(); ++i) {
-        frequencies[i] = band.ChannelFrequency(i);
-      }
+      // The channel frequencies of all bands, one band after the other. Regular
+      // data has a single band.
+      const std::vector<double> band_frequencies = aocommon::GetConcatenatedFrequencies(bands);
+      const aocommon::UVector<double> frequencies(band_frequencies.begin(), band_frequencies.end());
       aocommon::UVector<bool> selected_buffer(n_max_channels, true);
 
       // Iterate over data in chunks until all visibilities
@@ -1116,10 +1188,7 @@ void MSGridderManager::PredictChunks(
     const aocommon::UVector<double>& frequencies, MsProviderCollection::MsData& ms_data,
     size_t n_vis_polarizations, bool add_assign_model, const size_t& n_chunks,
     std::function<void()> signal_last_predict_of_last_chunk_has_started) {
-  // TODO
-  if (!ms_data.ms_provider->IsRegular())
-    throw std::runtime_error("Can't use bulk inversion with BDA yet");
-  const aocommon::BandData& band = *ms_data.ms_provider->SelectedBands().begin();
+  const aocommon::MultiBandData& bands = ms_data.ms_provider->SelectedBands();
 
   std::atomic<size_t> next_write_chunk_index{0};
 
@@ -1132,8 +1201,10 @@ void MSGridderManager::PredictChunks(
       task_lane,
       [&](PredictionChunkData&& chunk_data, size_t chunk_index,
           std::binary_semaphore& first_predict_started) mutable {
+        // Every row holds the channels of its own band. With multi-band data or frequency BDA, rows
+        // can have fewer channels than the maximum, so that not all of the buffer is used.
         std::vector<std::complex<float>> combined_visibilities(
-            chunk_data.n_rows * band.ChannelCount() * n_vis_polarizations);
+            chunk_data.n_rows * bands.MaxBandChannels() * n_vis_polarizations);
         // Predict the per facet visibilities; expand and apply corrections
         // then combine them together.
         Logger::Debug << "Predicting chunk " + std::to_string(chunk_index + 1) + "/" +
@@ -1157,11 +1228,10 @@ void MSGridderManager::PredictChunks(
         Logger::Debug << "Writing predicted chunk " + std::to_string(chunk_index + 1) + "/" +
                              std::to_string(n_chunks) + ".\n";
         std::complex<float>* visibilities = combined_visibilities.data();
-        const size_t stride = band.ChannelCount() * n_vis_polarizations;
         for (size_t row = 0; row != chunk_data.n_rows; ++row) {
           ms_data.ms_provider->WriteModel(visibilities, add_assign_model);
           ms_data.ms_provider->NextOutputRow();
-          visibilities += stride;
+          visibilities += bands[chunk_data.data_desc_ids[row]].ChannelCount() * n_vis_polarizations;
         }
         next_write_chunk_index.store(chunk_index + 1, std::memory_order_release);
         next_write_chunk_index.notify_all();
@@ -1171,11 +1241,13 @@ void MSGridderManager::PredictChunks(
       "Predict");
 }
 
-void MSGridderManager::ReadChunksForPredict(
-    aocommon::OneByOneLane<PredictionChunkData>& task_lane, size_t n_max_rows_in_memory,
-    MsProviderCollection::MsData& ms_data, MsGridderData& shared_data,
-    const std::vector<MsGridder*>& gridders, const aocommon::BandData band,
-    size_t n_vis_polarizations, const bool* selected_buffer, size_t& n_total_chunks) {
+void MSGridderManager::ReadChunksForPredict(aocommon::OneByOneLane<PredictionChunkData>& task_lane,
+                                            size_t n_max_rows_in_memory,
+                                            MsProviderCollection::MsData& ms_data,
+                                            MsGridderData& shared_data,
+                                            const std::vector<MsGridder*>& gridders,
+                                            size_t n_vis_polarizations, const bool* selected_buffer,
+                                            size_t& n_total_chunks) {
   // Processing more data per call minimizes total FFTs; aim for maximum memory utilization.
   Logger::Info << "Max " + std::to_string(n_max_rows_in_memory) + " rows fit in memory.\n";
   // Enable pipelining by overlapping I/O and processing across multiple chunks.
@@ -1252,12 +1324,16 @@ void MSGridderManager::BatchPredict(std::function<void()> signal_last_predict_wo
       shared_data.CopyTaskData((*gridders[0]), solution_data_, ms_data);
       StartBatchMeasurementSet(shared_data, providers.Count(), ms_data, true);
 
-      // TODO
-      if (!ms_data.ms_provider->IsRegular())
-        throw std::runtime_error("Can't use bulk inversion with BDA yet");
-      const aocommon::BandData& band = *ms_data.ms_provider->SelectedBands().begin();
+      if (!ms_data.ms_provider->IsRegular() && gridders[0]->WillApplyCorrections()) {
+        throw std::runtime_error(
+            "Can't use shared facet writes with facet corrections on multi-band data or frequency "
+            "BDA yet. Predict this measurement set without -shared-facet-writes");
+      }
+      const aocommon::MultiBandData& bands = ms_data.ms_provider->SelectedBands();
 
-      const size_t n_channels = band.ChannelCount();
+      // With multi-band data or frequency BDA, the number of channels differs per row. The maximum
+      // is used for the memory estimates.
+      const size_t n_channels = bands.MaxBandChannels();
       const size_t n_vis_polarizations = ms_data.ms_provider->NPolarizations();
 
       // Each gridder has its own constant memory usage:
@@ -1289,17 +1365,17 @@ void MSGridderManager::BatchPredict(std::function<void()> signal_last_predict_wo
       // per gridder.
       const size_t n_max_rows_in_memory = n_max_overall_rows_in_memory / gridders.size();
 
-      aocommon::UVector<double> frequencies(n_channels);
-      for (size_t i = 0; i != frequencies.size(); ++i) {
-        frequencies[i] = band.ChannelFrequency(i);
-      }
+      // The channel frequencies of all bands, one band after the other. Regular
+      // data has a single band.
+      const std::vector<double> band_frequencies = aocommon::GetConcatenatedFrequencies(bands);
+      const aocommon::UVector<double> frequencies(band_frequencies.begin(), band_frequencies.end());
       aocommon::UVector<bool> selected_buffer(n_channels, true);
 
       // Iterate over data in chunks until all visibilities have been predicted.
       aocommon::OneByOneLane<PredictionChunkData> task_lane(1);
       size_t n_total_chunks = 0;
       std::thread read_chunks_thread([&] {
-        ReadChunksForPredict(task_lane, n_max_rows_in_memory, ms_data, shared_data, gridders, band,
+        ReadChunksForPredict(task_lane, n_max_rows_in_memory, ms_data, shared_data, gridders,
                              n_vis_polarizations, selected_buffer.data(), n_total_chunks);
       });
       // Only signal completion on the last MS to avoid premature workflow continuation

@@ -10,7 +10,14 @@
 
 #include "../main/settings.h"
 
+#include <aocommon/banddata.h>
 #include <aocommon/uvector.h>
+#include <aocommon/vectormap.h>
+
+#include <complex>
+#include <cstddef>
+#include <span>
+#include <vector>
 
 namespace wsclean {
 
@@ -151,6 +158,21 @@ class MsGridder : public MsGridderData {
   }
 
   /**
+   * Like @ref GridSharedMeasurementSetChunk(), but for irregular data, such as multi-band data or
+   * frequency BDA, in which every row has its own data descriptor and thus its own number of
+   * channels. This function does not apply corrections. The frequencies of all bands are
+   * concatenated in ascending data descriptor order, and the visibilities of the rows are stored
+   * consecutively.
+   */
+  virtual void GridSharedIrregularMeasurementSetChunk(
+      size_t n_rows, const size_t* data_desc_ids,
+      const aocommon::VectorMap<size_t>& n_channels_per_band, std::span<const double> frequencies,
+      const double* uvws, const std::complex<float>* visibilities, size_t n_visibilities) {
+    throw std::runtime_error(
+        "Gridder does not yet support shared reading of multi-band data or frequency BDA");
+  }
+
+  /**
    * To handle prediction a gridder must implement the following
    * functions.
    * If a gridder only makes one pass per MS:
@@ -174,6 +196,19 @@ class MsGridder : public MsGridderData {
     throw std::runtime_error(
         "Selected gridder does not yet support shared predict. Try a different "
         "gridder, e.g. wgridder.");
+  }
+
+  /**
+   * Like @ref PredictChunk(), but for irregular data, with the
+   * parameters as in @ref GridSharedIrregularMeasurementSetChunk().
+   */
+  virtual void PredictIrregularChunk(size_t n_rows, const size_t* data_desc_ids,
+                                     const aocommon::VectorMap<size_t>& n_channels_per_band,
+                                     std::span<const double> frequencies, const double* uvws,
+                                     std::complex<float>* visibilities) const {
+    throw std::runtime_error(
+        "Selected gridder does not yet support shared predict of multi-band data or frequency BDA. "
+        "Try a different gridder, e.g. wgridder.");
   }
   virtual void FinishPredictPass(size_t pass_index) {};
   virtual void FinishPredict() = 0;

@@ -11,6 +11,7 @@ from astropy.io import fits
 from utils import (
     assert_taql,
     basic_mwa_image_check,
+    compare_cleaned_images_equivalence,
     compute_rms,
     require_everybeam,
     require_idg,
@@ -1091,6 +1092,37 @@ class TestLongSystem:
                 1.0,
                 "frequency-bda-facet-corrections-image-pb.fits",
                 margin,
+            )
+
+    def test_frequency_bda_shared_facets(
+        self, mwa_model_file_fixture, mwa_region_file_fixture
+    ):
+        """
+        Check that shared facet reads and writes of a set with frequency BDA
+        give the same results as reading and writing per facet. The second
+        major iteration makes the residual depend on the predicted model
+        visibilities, so that the shared writes are covered too.
+        """
+        bda_set = "mwa-simulation-frequency-bda-shared.ms"
+        dp3_run = f"DP3 msin={tcf.MWA_MS} msin.ntimes=4 msout={bda_set} msout.overwrite=True steps=[phaseshift,predict,bda] phaseshift.phasecenter=[10h12m45.111,-26d37m20.486] predict.sourcedb=testmodel.txt bda.type=bdaaverager bda.timebase=0.0 bda.frequencybase=200.0"
+        validate_call(dp3_run.split())
+
+        validate_call(f"taql update {bda_set} set FLAG=False".split())
+
+        base_cmd = f"{tcf.WSCLEAN} -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 2"
+        per_facet_name = name("frequency-bda-per-facet")
+        shared_name = name("frequency-bda-shared")
+        validate_call(f"{base_cmd} -name {per_facet_name} {bda_set}".split())
+        validate_call(
+            f"{base_cmd} -shared-facet-reads -shared-facet-writes -name {shared_name} {bda_set}".split()
+        )
+
+        for image_type in ("dirty", "psf", "residual", "model", "image"):
+            compare_cleaned_images_equivalence(
+                f"{per_facet_name}-{image_type}.fits",
+                f"{shared_name}-{image_type}.fits",
+                rms_target_pct=0.0005,
+                lenient_drms_factor=0.0005,
             )
 
     def test_full_jones_facet_corrections(

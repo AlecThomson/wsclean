@@ -34,11 +34,13 @@ namespace internal {
  * 2. Apply corrections to the visibilities.
  * 3. Cumulatively add the expanded and corrected visibilities with those of
  * other facets.
- * The rows are locked per chunk of @p mutex_chunk_size rows, with the
- * mutex in @p sum_visibilities_mutexes for that chunk.
+ * Every row holds the channels of its own band, and the rows are stored one
+ * after the other. With multi-band data or frequency BDA, the number of channels therefore differs
+ * per row. The rows are locked per chunk of @p mutex_chunk_size rows, with the mutex in
+ * @p sum_visibilities_mutexes for that chunk.
  */
 void ExpandAndCombineFacetVisibilities(
-    size_t n_antennas, size_t n_channels, size_t n_rows, size_t n_vis_polarizations,
+    size_t n_antennas, size_t n_rows, size_t n_vis_polarizations,
     const aocommon::MultiBandData& bands, const size_t* data_desc_ids, const size_t* antennas1,
     const size_t* antennas2, const size_t* field_ids, const double* times, const double* uvw,
     const double* intervals, const std::complex<float>* facet_visibilities, MsGridderData& gridder,
@@ -72,13 +74,20 @@ void ExpandAndCombineFacetVisibilities(
  *
  * The intervals are only stored when the gridders smear the psf, see
  * @ref MsGridderData::SmearsPsf(): `max_n_rows`, otherwise `0`.
+ *
+ * With multi-band data or frequency BDA, every row has its own data descriptor and thus its own
+ * number of channels. `n_channels` is then the maximum number of channels over all bands. Every row
+ * stores the visibilities of its own band only, and the rows are stored one after the other, so
+ * that not all of the visibilities buffer is used.
  */
 struct InversionChunkData {
   InversionChunkData(size_t n_rows, size_t n_channels, size_t n_vis_polarisations,
-                     bool apply_corrections, bool store_intervals, size_t chunk_index)
+                     bool apply_corrections, bool store_intervals, bool is_irregular,
+                     size_t chunk_index)
       : antennas(apply_corrections ? n_rows : 0),
         uvw(n_rows * 3),
         intervals(store_intervals ? n_rows : 0),
+        data_desc_ids(is_irregular ? n_rows : 0),
         index(chunk_index) {
     // If we don't apply corrections then we collapse the visibilities when
     // storing them to save memory. In order to be able to collapse the
@@ -98,6 +107,11 @@ struct InversionChunkData {
   // per row time offset computed during @ref LoadAndApplyCorrections()<kSum>
   // and applied during @ref LoadAndApplyCorrections()<kApply>
   std::vector<size_t> time_offsets;
+  // Only used with irregular data: the data descriptor of every row.
+  aocommon::UVector<size_t> data_desc_ids;
+  // Only used with irregular data: the number of visibilities that are stored in the
+  // visibilities buffer.
+  size_t visibilities_size = 0;
 
   // Visibility counts of this chunk only
   size_t gridded_visibility_count;
@@ -361,6 +375,14 @@ class MSGridderManager {
                                           const bool* selected_buffer,
                                           InversionChunkData& chunk_data,
                                           MsGridderData& shared_data);
+  template <GainMode Mode, size_t NParms, bool ApplyCorrections, bool ApplyBeam, bool ApplyForward,
+            bool HasH5Parm, bool IsIrregular>
+  size_t ReadChunkForInvertImplementation(const std::vector<MsGridder*>& gridders,
+                                          MsProviderCollection::MsData& ms_data,
+                                          size_t n_chunk_rows, MSReader& ms_reader,
+                                          const bool* selected_buffer,
+                                          InversionChunkData& chunk_data,
+                                          MsGridderData& shared_data);
 
   /**
    * Read and compute data from an @ref MSReader into a single @ref
@@ -392,8 +414,8 @@ class MSGridderManager {
    * InversionChunkData, for a single gridder/facet.
    */
   void GridChunkForFacet(MsGridder& gridder, size_t facet_index, bool apply_corrections,
-                         size_t n_vis_polarizations, const aocommon::BandData& band,
-                         size_t data_desc_id, const InversionChunkData& chunk_data,
+                         size_t n_vis_polarizations, const aocommon::MultiBandData& bands,
+                         const InversionChunkData& chunk_data,
                          const aocommon::UVector<double>& frequencies,
                          const MsProviderCollection::MsData& ms_data, size_t chunk_index);
 
@@ -417,8 +439,8 @@ class MSGridderManager {
   void ReadChunksForPredict(aocommon::OneByOneLane<PredictionChunkData>& task_lane,
                             size_t n_max_rows_in_memory, MsProviderCollection::MsData& ms_data,
                             MsGridderData& shared_data, const std::vector<MsGridder*>& gridders,
-                            const aocommon::BandData band, size_t n_vis_polarizations,
-                            const bool* selected_buffer, size_t& n_total_chunks);
+                            size_t n_vis_polarizations, const bool* selected_buffer,
+                            size_t& n_total_chunks);
 
   /**
    * Perform predict on a single block of data stored in @ref

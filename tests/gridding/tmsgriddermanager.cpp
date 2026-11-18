@@ -51,10 +51,9 @@ BOOST_AUTO_TEST_CASE(expand_and_combine_smears_each_row) {
   const std::unique_ptr<CacheAlignedMutex[]> mutexes =
       std::make_unique_for_overwrite<CacheAlignedMutex[]>(kNRows / kMutexChunkSize + 1);
 
-  internal::ExpandAndCombineFacetVisibilities(3, 1, kNRows, 1, bands, data_desc_ids, antennas1,
-                                              antennas2, field_ids, times, uvws, intervals,
-                                              facet_visibilities, gridder, combined_visibilities,
-                                              mutexes.get(), kMutexChunkSize);
+  internal::ExpandAndCombineFacetVisibilities(
+      3, kNRows, 1, bands, data_desc_ids, antennas1, antennas2, field_ids, times, uvws, intervals,
+      facet_visibilities, gridder, combined_visibilities, mutexes.get(), kMutexChunkSize);
 
   for (size_t row = 0; row != kNRows; ++row) {
     std::complex<float> expected = 1.0f;

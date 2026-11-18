@@ -25,27 +25,6 @@ namespace wsclean {
 namespace {
 constexpr size_t kUvwSize = sizeof(double) * 3;
 
-/// Makes the frequency structure as required by the wgridder
-std::vector<double> GetFrequencies(const aocommon::MultiBandData& bands) {
-  std::vector<double> frequencies;
-  for (const aocommon::BandData& band : bands) {
-    for (double channel_frequency : band) {
-      frequencies.emplace_back(channel_frequency);
-    }
-  }
-  return frequencies;
-}
-
-/// Makes the channel-count-per-band structure as required by the wgridder
-aocommon::VectorMap<size_t> GetNChannelsPerBand(const aocommon::MultiBandData& bands) {
-  aocommon::VectorMap<size_t> n_channels_per_band;
-  for (size_t data_desc_id : bands.DataDescIds()) {
-    const aocommon::BandData& band = bands[data_desc_id];
-    n_channels_per_band.AlwaysEmplace(data_desc_id, band.ChannelCount());
-  }
-  return n_channels_per_band;
-}
-
 }  // namespace
 
 WGriddingMSGridder::WGriddingMSGridder(const Settings& settings, const Resources& resources,
@@ -171,6 +150,16 @@ void WGriddingMSGridder::GridSharedMeasurementSetChunk(
   }
 }
 
+void WGriddingMSGridder::GridSharedIrregularMeasurementSetChunk(
+    size_t n_rows, const size_t* data_desc_ids,
+    const aocommon::VectorMap<size_t>& n_channels_per_band, std::span<const double> frequencies,
+    const double* uvws, const std::complex<float>* visibilities, size_t n_visibilities) {
+  gridder_->AddIrregularInversionData(
+      std::span(data_desc_ids, n_rows),
+      std::span(n_channels_per_band.begin(), n_channels_per_band.end()), frequencies,
+      std::span(uvws, n_rows * 3), std::span(visibilities, n_visibilities));
+}
+
 size_t WGriddingMSGridder::GridRegularMeasurementSet(const MsProviderCollection::MsData& ms_data) {
   // Regular data should always have one band per ms provider...
   const aocommon::MultiBandData& selected_bands(ms_data.ms_provider->SelectedBands());
@@ -258,8 +247,9 @@ size_t WGriddingMSGridder::GridIrregularMeasurementSet(
   const size_t max_vis_per_chunk = CalculateMaxVisibilitiesInMemory(
       resources_.Memory(), CalculateConstantMemory(), 0, kUvwSize, 1);
 
-  const aocommon::VectorMap<size_t> n_channels_per_band = GetNChannelsPerBand(selected_bands);
-  const std::vector<double> frequencies = GetFrequencies(selected_bands);
+  const aocommon::VectorMap<size_t> n_channels_per_band =
+      aocommon::GetDataDescIdToChannelCountMap(selected_bands);
+  const std::vector<double> frequencies = aocommon::GetConcatenatedFrequencies(selected_bands);
 
   aocommon::UVector<std::complex<float>> visibility_buffer;
   visibility_buffer.reserve(max_vis_per_chunk);
@@ -335,6 +325,21 @@ void WGriddingMSGridder::PredictChunk(size_t n_rows, size_t n_channels, const do
   gridder_->PredictVisibilities(n_rows, n_channels, uvws, frequencies, visibilities);
 }
 
+void WGriddingMSGridder::PredictIrregularChunk(
+    size_t n_rows, const size_t* data_desc_ids,
+    const aocommon::VectorMap<size_t>& n_channels_per_band, std::span<const double> frequencies,
+    const double* uvws, std::complex<float>* visibilities) const {
+  Logger::Info << "Predicting " + std::to_string(n_rows) + " (irregular) rows...\n";
+  size_t n_visibilities = 0;
+  for (size_t row = 0; row != n_rows; ++row) {
+    n_visibilities += n_channels_per_band[data_desc_ids[row]];
+  }
+  gridder_->PredictIrregularVisibilities(
+      std::span(data_desc_ids, n_rows),
+      std::span(n_channels_per_band.begin(), n_channels_per_band.end()), frequencies,
+      std::span(uvws, n_rows * 3), std::span(visibilities, n_visibilities));
+}
+
 size_t WGriddingMSGridder::PredictRegularMeasurementSet(
     const MsProviderCollection::MsData& ms_data) {
   const aocommon::MultiBandData& selected_bands(ms_data.ms_provider->SelectedBands());
@@ -401,8 +406,9 @@ size_t WGriddingMSGridder::PredictBdaMeasurementSet(const MsProviderCollection::
   const size_t max_vis_per_chunk = CalculateMaxVisibilitiesInMemory(
       resources_.Memory(), CalculateConstantMemory(), 0, kUvwSize, 1);
 
-  const aocommon::VectorMap<size_t> n_channels_per_band = GetNChannelsPerBand(selected_bands);
-  const std::vector<double> frequencies = GetFrequencies(selected_bands);
+  const aocommon::VectorMap<size_t> n_channels_per_band =
+      aocommon::GetDataDescIdToChannelCountMap(selected_bands);
+  const std::vector<double> frequencies = aocommon::GetConcatenatedFrequencies(selected_bands);
 
   aocommon::UVector<double> uvw_buffer;
   std::vector<size_t> data_desc_ids;
