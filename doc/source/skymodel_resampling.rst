@@ -237,12 +237,12 @@ The imaging parameters :math:`N` and :math:`s` are derived from the positions of
 the u,v,w coordinates in the measurement set
 
 0. Choose a window based on the acceptable side lobe level. For a Kaiser window the 
-side lobe level can be tuned with parameter :math:`\beta`. The Hann window has a fixed 
-side love level. The side lobve level determines the error in the visibilities.
+  side lobe level can be tuned with parameter :math:`\beta`. The Hann window has a fixed 
+  side love level. The side lobve level determines the error in the visibilities.
 
 1. Choose a window size :math:`W`. In general a larger :math:`W` means more work
-spend on resampling, and more room to make the trade off between quality (side lobe level) and 
-work spend on image based predict (size of the transition zone).
+  spend on resampling, and more room to make the trade off between quality (side lobe level) and 
+  work spend on image based predict (size of the transition zone).
 
 2. Find the maximum l, m in the source catalog. The base extent of the image is given by :math:`d_0 = \operatorname{max}(l_{max}, m_{max})`
 
@@ -250,12 +250,12 @@ work spend on image based predict (size of the transition zone).
    The base scale of the image is given by :math:`s_0 = \frac{1}{2\operatorname{max}(u(\lambda), v(\lambda))}`
 
 4. The image needs to be a bit larger than the base extent to account for the 
-convolution by the tapered sinc: :math:`d = d_0 + W*s_0`
+  convolution by the tapered sinc: :math:`d = d_0 + W*s_0`
 
 5. Choose window of size :math:`W`, making a trade off between side lobe level and width :math:`2f_0` in FT domain
 
 6. The scale :math:`s` of the image needs to be a bit smaller than the base scale 
-   :math:`s_0` to have room in the uv-domain for the transition zone and the w-kernel. :math:`s = s_0 / (1 + 2 f0 + 2 d w_{max}(\lambda))`
+   :math:`s_0` to have room in the uv-domain for the transition zone and the w-kernel. :math:`s = s_0 / (1 + 2 f_0 + s_0 d w_{max}(\lambda))`
  
 7. Finally, the size of the image in pixels is given by :math:`N = d/s`
 
