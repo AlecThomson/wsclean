@@ -1040,7 +1040,9 @@ class TestLongSystem:
             i_source_pos, 1.0, "time-bda-facet-beam-applied-image-pb.fits"
         )
 
-    @pytest.mark.parametrize("use_bda", ("without bda", "bda"))
+    @pytest.mark.parametrize(
+        "use_bda", ("without bda", "bda", "bda with shared facets")
+    )
     def test_frequency_bda_facet_dual_corrections(
         self, mwa_model_file_fixture, mwa_region_file_fixture, use_bda
     ):
@@ -1062,9 +1064,9 @@ class TestLongSystem:
         # Dp3 is used to predict 5 sources with different IQUV values into the measurement set
         # The input MS has 12 second intervals. We limit averaging to 8 timesteps, so 96 seconds.
         steps = (
-            "phaseshift,h5parmpredict,bda"
-            if use_bda == "bda"
-            else "phaseshift,h5parmpredict"
+            "phaseshift,h5parmpredict"
+            if use_bda == "without bda"
+            else "phaseshift,h5parmpredict,bda"
         )
         dp3_run = f"DP3 msin={tcf.MWA_MS} msin.ntimes=4 msout={bda_set} msout.overwrite=True steps=[{steps}] phaseshift.phasecenter=[10h12m45.111,-26d37m20.486] h5parmpredict.sourcedb=testmodel.txt h5parmpredict.usebeammodel=True h5parmpredict.applycal.parmdb={solution_file} h5parmpredict.applycal.correction=amplitude000 h5parmpredict.coefficients_path=mwa_full_embedded_element_pattern.h5 h5parmpredict.applycal.missingantennabehavior=unit bda.type=bdaaverager bda.timebase=0.0 bda.frequencybase=200.0"
         validate_call(dp3_run.split())
@@ -1072,6 +1074,8 @@ class TestLongSystem:
         validate_call(f"taql update {bda_set} set FLAG=False".split())
 
         base_cmd = f"{tcf.WSCLEAN} -v -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -apply-facet-solutions {solution_file} amplitude000,phase000 -apply-facet-beam -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 1 -no-update-model-required -mwa-path . -pb-grid-size 32"
+        if use_bda == "bda with shared facets":
+            base_cmd += " -shared-facet-reads -shared-facet-writes"
         cmd = f"{base_cmd} -name frequency-bda-facet-corrections {bda_set}"
         validate_call(cmd.split())
 
@@ -1094,14 +1098,20 @@ class TestLongSystem:
                 margin,
             )
 
+    @pytest.mark.parametrize(
+        "mode", ("single psf", "smeared dd psfs", "facet corrections")
+    )
     def test_frequency_bda_shared_facets(
-        self, mwa_model_file_fixture, mwa_region_file_fixture
+        self, mwa_model_file_fixture, mwa_region_file_fixture, mode
     ):
         """
         Check that shared facet reads and writes of a set with frequency BDA
         give the same results as reading and writing per facet. The second
         major iteration makes the residual depend on the predicted model
-        visibilities, so that the shared writes are covered too.
+        visibilities, so that the shared writes are covered too. With shared
+        reads, facet corrections and the rotation and smearing of direction
+        dependent psfs are applied while gridding, which is why these are
+        tested as well.
         """
         bda_set = "mwa-simulation-frequency-bda-shared.ms"
         dp3_run = f"DP3 msin={tcf.MWA_MS} msin.ntimes=4 msout={bda_set} msout.overwrite=True steps=[phaseshift,predict,bda] phaseshift.phasecenter=[10h12m45.111,-26d37m20.486] predict.sourcedb=testmodel.txt bda.type=bdaaverager bda.timebase=0.0 bda.frequencybase=200.0"
@@ -1110,6 +1120,18 @@ class TestLongSystem:
         validate_call(f"taql update {bda_set} set FLAG=False".split())
 
         base_cmd = f"{tcf.WSCLEAN} -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 2"
+        image_types = ["dirty", "residual", "model", "image"]
+        if mode == "smeared dd psfs":
+            base_cmd += " -dd-psf-grid 2 2 -parallel-deconvolution 512 -apply-time-frequency-smearing"
+            image_types += [f"d{index:04d}-psf" for index in range(4)]
+        else:
+            image_types.append("psf")
+        if mode == "facet corrections":
+            require_everybeam()
+            solution_file = "frequency_bda_shared_facets_solutions.h5"
+            make_h5parm(solution_file, "diagonal", 8, tcf.MWA_MS, 4)
+            set_test_gains_in_solution_file(solution_file)
+            base_cmd += f" -apply-facet-solutions {solution_file} amplitude000,phase000 -apply-facet-beam -mwa-path . -pb-grid-size 32"
         per_facet_name = name("frequency-bda-per-facet")
         shared_name = name("frequency-bda-shared")
         validate_call(f"{base_cmd} -name {per_facet_name} {bda_set}".split())
@@ -1117,7 +1139,7 @@ class TestLongSystem:
             f"{base_cmd} -shared-facet-reads -shared-facet-writes -name {shared_name} {bda_set}".split()
         )
 
-        for image_type in ("dirty", "psf", "residual", "model", "image"):
+        for image_type in image_types:
             compare_cleaned_images_equivalence(
                 f"{per_facet_name}-{image_type}.fits",
                 f"{shared_name}-{image_type}.fits",

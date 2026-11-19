@@ -1,6 +1,8 @@
 #ifndef WSCLEAN_WGRIDDER_H_
 #define WSCLEAN_WGRIDDER_H_
 
+#include <algorithm>
+
 #include "wgridderbase.h"
 
 namespace wsclean {
@@ -24,9 +26,9 @@ using VisibilityCallbackFunction = const std::complex<float>(size_t,
 template <typename TVisibility, typename TInfo = ducc0::detail_mav::mav_info<1>>
 class VisibilityCallbackBuffer : public TInfo {
  public:
-  VisibilityCallbackBuffer(size_t n_rows, const VisibilityCallbackData &data,
+  VisibilityCallbackBuffer(size_t n_visibilities, const VisibilityCallbackData &data,
                            VisibilityCallbackFunction *visibility_callback)
-      : TInfo({n_rows * data.n_channels}), data_(data), visibility_callback_(visibility_callback) {}
+      : TInfo({n_visibilities}), data_(data), visibility_callback_(visibility_callback) {}
 
   template <typename Index>
   const TVisibility raw(Index index) const {
@@ -71,20 +73,36 @@ namespace internal {
  * testing at the time of this writing code showed that doing so actually harmed
  * performance and that the decoupled code outperformed the coupled code by
  * about 5%
+ *
+ * With irregular data (`IsIrregular`), such as multi-band data or frequency
+ * BDA, every row has its own data descriptor and thus its own band and number
+ * of channels. Row `r` then holds the visibilities with an
+ * index in [RowOffset(r), RowOffset(r + 1)), see @ref RowLookup.
  */
 template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-          bool HasH5Parm, bool RotateDdPsf, bool SmearPsf>
+          bool HasH5Parm, bool RotateDdPsf, bool SmearPsf, bool IsIrregular>
 const std::complex<float> VisibilityCallback(size_t index, const VisibilityCallbackData &data) {
-  const size_t n_channels = data.n_channels;
   MsGridder *gridder = data.gridder;
   const double *uvws = data.uvws;
-  const aocommon::BandData &selected_band = data.selected_band;
   // Calculate offsets
-  const size_t row = index / n_channels;
-  size_t channel = index % n_channels;
+  size_t row;
+  size_t channel;
+  if constexpr (IsIrregular) {
+    // This is done for every visibility. A binary search over the row
+    // offsets was measured to take a large part of the gridding time, which
+    // is why a lookup is used.
+    row = data.row_lookup->FindRow(index);
+    channel = index - data.row_lookup->RowOffset(row);
+  } else {
+    row = index / data.n_channels;
+    channel = index % data.n_channels;
+  }
+  const size_t data_desc_id = IsIrregular ? data.data_desc_ids[row] : data.data_desc_id;
+  const aocommon::BandData &selected_band =
+      IsIrregular ? (*data.bands)[data_desc_id] : data.selected_band;
+  const size_t n_channels = IsIrregular ? selected_band.ChannelCount() : data.n_channels;
   std::complex<float> visibilities_temp[NPolarizations];
-  std::copy_n(&data.visibilities[(row * n_channels * NPolarizations) + (channel * NPolarizations)],
-              NPolarizations, visibilities_temp);
+  std::copy_n(&data.visibilities[index * NPolarizations], NPolarizations, visibilities_temp);
 
   // Apply the rotation of a direction-dependent PSF and the smearing of a PSF.
   // These depend on the direction of the facet, so they can not be applied to
@@ -112,8 +130,8 @@ const std::complex<float> VisibilityCallback(size_t index, const VisibilityCallb
         ApplyBeam ? data.beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
     gridder->FindAndApplySingleCorrection<Mode, NParms, ModifierBehaviour::kApply, ApplyBeam,
                                           ApplyForward, HasH5Parm>(
-        data.parm_response, channel, n_channels, data.data_desc_id, data.n_antennas,
-        visibilities_temp, nullptr, antenna_pair.first, antenna_pair.second, time_offset, nullptr,
+        data.parm_response, channel, n_channels, data_desc_id, data.n_antennas, visibilities_temp,
+        nullptr, antenna_pair.first, antenna_pair.second, time_offset, nullptr,
         cached_beam_response);
   }
   if constexpr (NPolarizations > 1) {
@@ -237,6 +255,28 @@ class WGridder final : public WGridderBase {
                                               VisibilityCallbackData &data) override;
 
   /**
+   * Equivalent to @ref AddIrregularInversionData() but without facet
+   * solutions pre-applied. The facet solutions are applied "on the fly"
+   * through a callback, as in @ref AddInversionDataWithCorrectionCallback().
+   *
+   * @param n_channels_per_band Number of channels of every data descriptor,
+   * indexed by data descriptor id.
+   * @param row_lookup The lookup of these rows. It has to stay valid until
+   * the gridding of this data has finished.
+   * @param frequencies The concatenated channel frequencies of all bands, in
+   * ascending data descriptor order.
+   * @param data The data for the callback. Its fields for irregular data,
+   * except the bands, are set by this function.
+   */
+  void AddIrregularInversionDataWithCorrectionCallback(GainMode mode, size_t n_polarizations,
+                                                       std::span<const size_t> data_desc_ids,
+                                                       std::span<const size_t> n_channels_per_band,
+                                                       const RowLookup &row_lookup,
+                                                       std::span<const double> frequencies,
+                                                       std::span<const double> uvws,
+                                                       VisibilityCallbackData &data) override;
+
+  /**
    * Finalize inversion once all passes are performed.
    * @param multiplication_factor Apply this factor to all pixels. This can be
    * used to normalize the image for the weighting scheme.
@@ -280,20 +320,36 @@ class WGridder final : public WGridderBase {
 
  private:
   /** Internal helper to handle the processing of
-   * AddInversionData/AddInversionDataWithCorrectionCallback
+   * AddInversionData/AddInversionDataWithCorrectionCallback and their
+   * irregular counterparts
    * @tparam TMs Container type for visibilities, must be derived from or
    * compatible with cmav interface
    * @param freq Buffer via which all frequencies for this inversion can be
-   * accessed, indexing must be in ascending order
+   * accessed, indexing must be in ascending order. With several frequency
+   * lists, their frequencies are concatenated.
    * @param ms Virtual or actual buffer via which all visibilities for this
    * inversion can be accessed, indexing must be in ascending order
+   * @param freqlist_id The frequency list of every row, which is its data
+   * descriptor id for irregular data.
+   * @param freqlist_nfreqs The number of channels of every frequency list.
    */
   template <typename Tms>
+  void AddInversionMs(size_t n_rows, const double *uvw, const ducc0::cmav<double, 1> &freq, Tms &ms,
+                      const ducc0::cmav<size_t, 1> &freqlist_id,
+                      const ducc0::cmav<size_t, 1> &freqlist_nfreqs);
+  // For regular data, in which every row has the channels of freq.
+  template <typename Tms>
   void AddInversionMs(size_t n_rows, const double *uvw, const ducc0::cmav<double, 1> &freq,
-                      Tms &ms);
+                      Tms &ms) {
+    const auto freqlist_id = ducc0::cmav<size_t, 1>::build_uniform({n_rows}, 0);
+    const auto freqlist_nfreqs = ducc0::cmav<size_t, 1>::build_uniform({1}, freq.shape(0));
+    AddInversionMs(n_rows, uvw, freq, ms, freqlist_id, freqlist_nfreqs);
+  }
   template <typename Tms>
   void AddInversionMsImplementation(size_t n_rows, const double *uvw,
-                                    const ducc0::cmav<double, 1> &freq, Tms &ms) {
+                                    const ducc0::cmav<double, 1> &freq, Tms &ms,
+                                    const ducc0::cmav<size_t, 1> &freqlist_id,
+                                    const ducc0::cmav<size_t, 1> &freqlist_nfreqs) {
     ducc0::cmav<double, 2> uvw2(uvw, {n_rows, 3});
     ducc0::vmav<NumT, 2> tdirty({trimmed_width_, trimmed_height_});
     ducc0::cmav<float, 1> twgt(nullptr, {0});
@@ -304,8 +360,6 @@ class WGridder final : public WGridderBase {
     constexpr bool kFlipW = false;
     constexpr bool kDivideByN = false;
     constexpr bool kAllowNShift = true;
-    auto freqlist_id = ducc0::cmav<size_t, 1>::build_uniform({n_rows}, 0);
-    auto freqlist_nfreqs = ducc0::cmav<size_t, 1>::build_uniform({1}, freq.shape(0));
     ducc0::ms2dirty_bda<NumT, NumT>(
         uvw2, freqlist_id, freqlist_nfreqs, freq, ms, twgt, tmask, pixel_size_x_, pixel_size_y_,
         epsilon_, kDoWgridding, n_threads_, tdirty, verbosity_, kFlipU, kFlipV, kFlipW, kDivideByN,
@@ -370,11 +424,13 @@ extern template class WGridder<float>;
 extern template class WGridder<double>;
 extern template void WGridder<float>::AddInversionMs<VisibilityCallbackBuffer<std::complex<float>>>(
     size_t n_rows, const double *uvw, const ducc0::cmav<double, 1> &freq,
-    VisibilityCallbackBuffer<std::complex<float>> &ms);
+    VisibilityCallbackBuffer<std::complex<float>> &ms, const ducc0::cmav<size_t, 1> &freqlist_id,
+    const ducc0::cmav<size_t, 1> &freqlist_nfreqs);
 extern template void
 WGridder<double>::AddInversionMs<VisibilityCallbackBuffer<std::complex<float>>>(
     size_t n_rows, const double *uvw, const ducc0::cmav<double, 1> &freq,
-    VisibilityCallbackBuffer<std::complex<float>> &ms);
+    VisibilityCallbackBuffer<std::complex<float>> &ms, const ducc0::cmav<size_t, 1> &freqlist_id,
+    const ducc0::cmav<size_t, 1> &freqlist_nfreqs);
 
 }  // namespace wsclean
 

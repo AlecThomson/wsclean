@@ -31,9 +31,14 @@ class WGriddingMSGridder final : public MsGridder {
                                      const BeamResponseCacheChunk& beam_response) final;
 
   void GridSharedIrregularMeasurementSetChunk(
-      size_t n_rows, const size_t* data_desc_ids,
-      const aocommon::VectorMap<size_t>& n_channels_per_band, std::span<const double> frequencies,
-      const double* uvws, const std::complex<float>* visibilities, size_t n_visibilities) final;
+      bool apply_corrections, size_t n_polarizations, size_t n_rows, const size_t* data_desc_ids,
+      const RowLookup& row_lookup, const aocommon::MultiBandData& bands,
+      std::span<const double> frequencies, const double* uvws,
+      const std::complex<float>* visibilities, size_t n_visibilities,
+      const std::pair<size_t, size_t>* antennas, const size_t* time_offsets,
+      const double* intervals, size_t n_antennas,
+      const std::vector<std::complex<float>>& parm_response,
+      const BeamResponseCacheChunk& beam_response) final;
   void FinishInversion() final;
 
   void StartPredict(std::vector<aocommon::Image>&& images) final;

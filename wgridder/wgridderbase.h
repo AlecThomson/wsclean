@@ -7,10 +7,12 @@
 #include <vector>
 
 #include <aocommon/banddata.h>
+#include <aocommon/multibanddata.h>
 #include "ducc0/wgridder/wgridder.h"
 
 #include "../gridding/gainmode.h"
 #include "../gridding/msgridder.h"
+#include "../gridding/rowlookup.h"
 
 namespace wsclean {
 
@@ -39,6 +41,21 @@ struct VisibilityCallbackData {
   size_t n_antennas;
   const std::complex<float> *parm_response;
   const BeamResponseCacheChunk &beam_response;
+  /**
+   * The fields below are only used for irregular data, in which every
+   * row has its own data descriptor. The callback uses them when @ref
+   * data_desc_ids is set, and then ignores n_channels, selected_band and
+   * data_desc_id.
+   */
+  // The band of every data descriptor, indexed by data descriptor id.
+  const aocommon::MultiBandData *bands = nullptr;
+  // The data descriptor id of every row.
+  std::span<const size_t> data_desc_ids = {};
+  // The number of channels of every data descriptor, indexed by data
+  // descriptor id.
+  std::span<const size_t> n_channels_per_band = {};
+  // Finds the row of a visibility.
+  const RowLookup *row_lookup = nullptr;
 };
 
 class WGridderBase {
@@ -58,6 +75,15 @@ class WGridderBase {
                                                       size_t n_rows, const double *uvws,
                                                       const double *frequencies,
                                                       VisibilityCallbackData &data) = 0;
+  /**
+   * Counterpart of @ref AddInversionDataWithCorrectionCallback() for irregular
+   * data, in which every row has its own data descriptor.
+   */
+  virtual void AddIrregularInversionDataWithCorrectionCallback(
+      GainMode mode, size_t n_polarizations, std::span<const size_t> data_desc_ids,
+      std::span<const size_t> n_channels_per_band, const RowLookup &row_lookup,
+      std::span<const double> frequencies, std::span<const double> uvws,
+      VisibilityCallbackData &data) = 0;
   virtual void FinalizeImage(double multiplication_factor) = 0;
   virtual std::vector<float> RealImage() = 0;
   virtual void InitializePrediction(const float *image_data) = 0;

@@ -879,7 +879,12 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
                                          size_t chunk_index) {
   Logger::Info << "Gridding facet " + std::to_string(facet_index) + "\n";
 
-  const size_t data_desc_id = *bands.DataDescIds().begin();
+  const bool is_irregular = !ms_data.ms_provider->IsRegular();
+  // With frequency BDA, the solutions are cached for the band with the most
+  // channels, under data descriptor 0, and are interpolated for the band of
+  // each row.
+  const size_t data_desc_id =
+      ms_data.ms_provider->HasFrequencyBda() ? 0 : *bands.DataDescIds().begin();
 
   // Solution responses are only cached when solutions are applied.
   static const std::vector<std::complex<float>> kNoParmResponse;
@@ -895,7 +900,7 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
   gridder.AddVisibilityCounts(chunk_data.gridded_visibility_count, chunk_data.total_weight,
                               chunk_data.max_gridded_weight, chunk_data.visibility_weight_sum);
 
-  if (ms_data.ms_provider->IsRegular()) {
+  if (!is_irregular) {
     assert(bands.BandCount() == 1);
     gridder.GridSharedMeasurementSetChunk(
         apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.uvw.data(),
@@ -906,9 +911,12 @@ void MSGridderManager::GridChunkForFacet(MsGridder& gridder, size_t facet_index,
         ms_data.antenna_names.size(), parm_response, *beam_response.get());
   } else {
     gridder.GridSharedIrregularMeasurementSetChunk(
-        chunk_data.n_rows, chunk_data.data_desc_ids.data(),
-        aocommon::GetDataDescIdToChannelCountMap(bands), frequencies, chunk_data.uvw.data(),
-        chunk_data.visibilities.data(), chunk_data.visibilities_size);
+        apply_corrections, n_vis_polarizations, chunk_data.n_rows, chunk_data.data_desc_ids.data(),
+        chunk_data.row_lookup, bands, frequencies, chunk_data.uvw.data(),
+        chunk_data.visibilities.data(), chunk_data.visibilities_size, chunk_data.antennas.data(),
+        apply_corrections ? chunk_data.time_offsets.data() + 1 : nullptr,
+        chunk_data.intervals.empty() ? nullptr : chunk_data.intervals.data(),
+        ms_data.antenna_names.size(), parm_response, *beam_response.get());
   }
 
   Logger::Info << "Done gridding facet " + std::to_string(facet_index) + "\n";
@@ -923,6 +931,8 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
                                            size_t& n_total_chunks) {
   const aocommon::MultiBandData& bands = ms_data.ms_provider->SelectedBands();
   const bool is_irregular = !ms_data.ms_provider->IsRegular();
+  const aocommon::VectorMap<size_t> n_channels_per_band =
+      aocommon::GetDataDescIdToChannelCountMap(bands);
 
   // Processing more data per call minimizes total FFTs; aim for maximum memory utilization.
   Logger::Info << "Max " + std::to_string(n_max_rows_in_memory) + " rows fit in memory.\n";
@@ -962,6 +972,11 @@ void MSGridderManager::ReadChunksForInvert(aocommon::OneByOneLane<InversionChunk
     chunk_data.max_gridded_weight = shared_data.max_gridded_weight_;
     chunk_data.total_weight = shared_data.total_weight_;
     chunk_data.n_rows = n_rows;
+    if (is_irregular) {
+      chunk_data.row_lookup =
+          RowLookup(std::span(chunk_data.data_desc_ids.data(), n_rows),
+                    std::span(n_channels_per_band.begin(), n_channels_per_band.end()));
+    }
     Logger::Debug << "Done loading chunk " + std::to_string(chunk_index + 1) + ".\n";
 
     task_lane.write(std::move(chunk_data));
@@ -1061,17 +1076,6 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
       const size_t n_max_channels = bands.MaxBandChannels();
       const size_t n_vis_polarizations = ms_data.ms_provider->NPolarizations();
 
-      bool apply_corrections = gridders[0]->WillApplyCorrections();
-      // The rotation of a direction dependent psf and the smearing of a psf
-      // are applied by the same callback as the facet corrections.
-      if (!ms_data.ms_provider->IsRegular() &&
-          (apply_corrections || gridders[0]->NeedsPsfCallback())) {
-        throw std::runtime_error(
-            "Can't use shared facet reads with facet corrections, direction dependent psfs or "
-            "smeared psfs on multi-band data or frequency BDA yet. Grid this measurement set "
-            "without -shared-facet-reads");
-      }
-
       // We need to sum constant memory usage up across all gridders as each
       // gridder has its own internal memory usage based on image size
       size_t constant_mem = 0;
@@ -1081,6 +1085,19 @@ void MSGridderManager::BatchInvert(std::function<void()> signal_last_gridding_wo
       // We incur these additional per row memory overheads with data that we
       // have to cache for later in order to apply the corrections
       size_t additional_per_vis_row_mem = 0;
+      bool apply_corrections = gridders[0]->WillApplyCorrections();
+      // Without frequency BDA, the data descriptors of an irregular set are
+      // separate bands. The solutions of one band can't be interpolated for
+      // the others. The rotation of a direction dependent psf and the
+      // smearing of a psf are applied by the same callback as the facet
+      // corrections, which only supports frequency BDA so far.
+      if (!ms_data.ms_provider->IsRegular() && !ms_data.ms_provider->HasFrequencyBda() &&
+          (apply_corrections || gridders[0]->NeedsPsfCallback())) {
+        throw std::runtime_error(
+            "Can't use shared facet reads with facet corrections, direction dependent psfs or "
+            "smeared psfs on multi-band data yet. Grid this measurement set without "
+            "-shared-facet-reads");
+      }
       if (apply_corrections) {
         // For each row we have to store an antenna pair and a solution time
         // offset
@@ -1324,10 +1341,11 @@ void MSGridderManager::BatchPredict(std::function<void()> signal_last_predict_wo
       shared_data.CopyTaskData((*gridders[0]), solution_data_, ms_data);
       StartBatchMeasurementSet(shared_data, providers.Count(), ms_data, true);
 
-      if (!ms_data.ms_provider->IsRegular() && gridders[0]->WillApplyCorrections()) {
+      if (gridders[0]->WillApplyCorrections() && !ms_data.ms_provider->IsRegular() &&
+          !ms_data.ms_provider->HasFrequencyBda()) {
         throw std::runtime_error(
-            "Can't use shared facet writes with facet corrections on multi-band data or frequency "
-            "BDA yet. Predict this measurement set without -shared-facet-writes");
+            "Can't use shared facet writes with facet corrections on multi-band data yet. "
+            "Predict this measurement set without -shared-facet-writes");
       }
       const aocommon::MultiBandData& bands = ms_data.ms_provider->SelectedBands();
 

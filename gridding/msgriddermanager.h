@@ -107,11 +107,14 @@ struct InversionChunkData {
   // per row time offset computed during @ref LoadAndApplyCorrections()<kSum>
   // and applied during @ref LoadAndApplyCorrections()<kApply>
   std::vector<size_t> time_offsets;
-  // Only used with irregular data: the data descriptor of every row.
+  // The data descriptor of every row. Only used with irregular data.
   aocommon::UVector<size_t> data_desc_ids;
-  // Only used with irregular data: the number of visibilities that are stored in the
-  // visibilities buffer.
+  // The number of visibilities that are stored in the visibilities buffer. Only used with
+  // irregular data.
   size_t visibilities_size = 0;
+  // Finds the row of a visibility. It is the same for all facets and therefore made once
+  // for the chunk. Only used with irregular data.
+  RowLookup row_lookup;
 
   // Visibility counts of this chunk only
   size_t gridded_visibility_count;

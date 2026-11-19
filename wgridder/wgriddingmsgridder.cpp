@@ -151,13 +151,43 @@ void WGriddingMSGridder::GridSharedMeasurementSetChunk(
 }
 
 void WGriddingMSGridder::GridSharedIrregularMeasurementSetChunk(
-    size_t n_rows, const size_t* data_desc_ids,
-    const aocommon::VectorMap<size_t>& n_channels_per_band, std::span<const double> frequencies,
-    const double* uvws, const std::complex<float>* visibilities, size_t n_visibilities) {
-  gridder_->AddIrregularInversionData(
-      std::span(data_desc_ids, n_rows),
-      std::span(n_channels_per_band.begin(), n_channels_per_band.end()), frequencies,
-      std::span(uvws, n_rows * 3), std::span(visibilities, n_visibilities));
+    bool apply_corrections, size_t n_polarizations, size_t n_rows, const size_t* data_desc_ids,
+    const RowLookup& row_lookup, const aocommon::MultiBandData& bands,
+    std::span<const double> frequencies, const double* uvws,
+    const std::complex<float>* visibilities, size_t n_visibilities,
+    const std::pair<size_t, size_t>* antennas, const size_t* time_offsets, const double* intervals,
+    size_t n_antennas, const std::vector<std::complex<float>>& parm_response,
+    const BeamResponseCacheChunk& beam_response) {
+  const aocommon::VectorMap<size_t> n_channels_per_band =
+      aocommon::GetDataDescIdToChannelCountMap(bands);
+  const std::span row_data_desc_ids(data_desc_ids, n_rows);
+  const std::span n_channels(n_channels_per_band.begin(), n_channels_per_band.end());
+  const std::span row_uvws(uvws, n_rows * 3);
+  // As in GridSharedMeasurementSetChunk(), a PSF without a direction dependent
+  // rotation or smearing needs no callback.
+  if (!apply_corrections && !NeedsPsfCallback()) {
+    gridder_->AddIrregularInversionData(row_data_desc_ids, n_channels, frequencies, row_uvws,
+                                        std::span(visibilities, n_visibilities));
+    return;
+  }
+  // The callback for irregular data does not use the first three values; it
+  // uses the band of each row instead.
+  const aocommon::BandData& first_band = *bands.begin();
+  VisibilityCallbackData data(first_band.ChannelCount(), first_band, 0, antennas, visibilities,
+                              uvws, time_offsets, intervals, this, n_antennas, parm_response.data(),
+                              beam_response);
+  data.bands = &bands;
+  if (apply_corrections) {
+    gridder_->AddIrregularInversionDataWithCorrectionCallback(
+        GetGainMode(), n_polarizations, row_data_desc_ids, n_channels, row_lookup, frequencies,
+        row_uvws, data);
+  } else {
+    // Without corrections, the shared buffer holds one collapsed visibility of
+    // the polarization of this gridder.
+    gridder_->AddIrregularInversionDataWithCorrectionCallback(
+        SelectGainMode(Polarization(), 1), 1, row_data_desc_ids, n_channels, row_lookup,
+        frequencies, row_uvws, data);
+  }
 }
 
 size_t WGriddingMSGridder::GridRegularMeasurementSet(const MsProviderCollection::MsData& ms_data) {

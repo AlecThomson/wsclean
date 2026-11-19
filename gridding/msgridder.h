@@ -7,10 +7,12 @@
 
 #include "msgridderdata.h"
 #include "msprovidercollection.h"
+#include "rowlookup.h"
 
 #include "../main/settings.h"
 
 #include <aocommon/banddata.h>
+#include <aocommon/multibanddata.h>
 #include <aocommon/uvector.h>
 #include <aocommon/vectormap.h>
 
@@ -158,16 +160,26 @@ class MsGridder : public MsGridderData {
   }
 
   /**
-   * Like @ref GridSharedMeasurementSetChunk(), but for irregular data, such as multi-band data or
-   * frequency BDA, in which every row has its own data descriptor and thus its own number of
-   * channels. This function does not apply corrections. The frequencies of all bands are
-   * concatenated in ascending data descriptor order, and the visibilities of the rows are stored
-   * consecutively.
+   * Like @ref GridSharedMeasurementSetChunk(), but for irregular data, such
+   * as multi-band data or frequency BDA, in which every row has its own data
+   * descriptor and thus its own band and number of channels. The frequencies
+   * of all bands are concatenated in ascending data descriptor order, and the
+   * visibilities of the rows are stored consecutively. With frequency BDA, the
+   * solutions are interpolated from the band with the most channels, @sa
+   * VisibilityModifier::InitializeBda().
+   *
+   * @param row_lookup The lookup of the rows of this chunk, which is the same
+   * for all facets.
    */
   virtual void GridSharedIrregularMeasurementSetChunk(
-      size_t n_rows, const size_t* data_desc_ids,
-      const aocommon::VectorMap<size_t>& n_channels_per_band, std::span<const double> frequencies,
-      const double* uvws, const std::complex<float>* visibilities, size_t n_visibilities) {
+      bool apply_corrections, size_t n_polarizations, size_t n_rows, const size_t* data_desc_ids,
+      const RowLookup& row_lookup, const aocommon::MultiBandData& bands,
+      std::span<const double> frequencies, const double* uvws,
+      const std::complex<float>* visibilities, size_t n_visibilities,
+      const std::pair<size_t, size_t>* antennas, const size_t* time_offsets,
+      const double* intervals, size_t n_antennas,
+      const std::vector<std::complex<float>>& parm_response,
+      const BeamResponseCacheChunk& beam_response) {
     throw std::runtime_error(
         "Gridder does not yet support shared reading of multi-band data or frequency BDA");
   }

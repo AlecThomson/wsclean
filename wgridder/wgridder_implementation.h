@@ -5,6 +5,7 @@
 
 #include <complex>
 #include <cstddef>
+#include <numeric>
 #include <vector>
 
 #include "ducc0/wgridder/wgridder_impl.h"
@@ -88,29 +89,13 @@ void WGridder<NumT>::AddIrregularInversionData(std::span<const size_t> band_ids,
                                                std::span<const double> uvws,
                                                std::span<const std::complex<float>> data) {
   const size_t n_rows = band_ids.size();
-  const size_t n_bands = n_channels_per_band.size();
-  const size_t n_vis = data.size();
   assert(uvws.size() == n_rows * 3);
-  const ducc0::cmav<double, 2> uvws_cmav(uvws.data(), {n_rows, 3});
   const ducc0::cmav<size_t, 1> freqlist_id(band_ids.data(), {n_rows});
-  const ducc0::cmav<size_t, 1> freqlist_nfreqs(n_channels_per_band.data(), {n_bands});
+  const ducc0::cmav<size_t, 1> freqlist_nfreqs(n_channels_per_band.data(),
+                                               {n_channels_per_band.size()});
   const ducc0::cmav<double, 1> freqlist_freqs(frequencies.data(), {frequencies.size()});
-  const ducc0::cmav<std::complex<float>, 1> ms(data.data(), {n_vis});
-
-  ducc0::vmav<NumT, 2> tdirty({trimmed_width_, trimmed_height_});
-  ducc0::cmav<float, 1> tweight(nullptr, {0});
-  ducc0::cmav<std::uint8_t, 1> tmask(nullptr, {0});
-  constexpr bool kDoWgridding = true;
-  constexpr bool kFlipU = false;
-  constexpr bool kFlipV = true;
-  constexpr bool kFlipW = false;
-  constexpr bool kDivideByN = false;
-  constexpr bool kAllowNShift = true;
-  ducc0::ms2dirty_bda<NumT, NumT>(
-      uvws_cmav, freqlist_id, freqlist_nfreqs, freqlist_freqs, ms, tweight, tmask, pixel_size_x_,
-      pixel_size_y_, epsilon_, kDoWgridding, n_threads_, tdirty, verbosity_, kFlipU, kFlipV, kFlipW,
-      kDivideByN, sigma_min, sigma_max, -l_shift_, -m_shift_, kAllowNShift);
-  for (size_t i = 0; i < trimmed_width_ * trimmed_height_; ++i) image_[i] += tdirty.raw(i);
+  const ducc0::cmav<std::complex<float>, 1> ms(data.data(), {data.size()});
+  AddInversionMs(n_rows, uvws.data(), freqlist_freqs, ms, freqlist_id, freqlist_nfreqs);
 }
 
 template <typename NumT>
@@ -139,6 +124,37 @@ void WGridder<NumT>::AddInversionDataWithCorrectionCallback(GainMode mode, size_
   const bool has_h5_parm = gridder->WillApplySolutions();
   CreateAndAddInversionMs(mode, n_polarizations, n_parms, apply_beam, apply_forward, has_h5_parm,
                           n_rows, uvws, wrapped_frequencies, data);
+}
+
+template <typename NumT>
+void WGridder<NumT>::AddIrregularInversionDataWithCorrectionCallback(
+    GainMode mode, size_t n_polarizations, std::span<const size_t> data_desc_ids,
+    std::span<const size_t> n_channels_per_band, const RowLookup &row_lookup,
+    std::span<const double> frequencies, std::span<const double> uvws,
+    VisibilityCallbackData &data) {
+  const size_t n_rows = data_desc_ids.size();
+  assert(uvws.size() == n_rows * 3);
+  assert(row_lookup.NRows() == n_rows);
+  // The callback uses the irregular fields of the data when the data
+  // descriptor ids are set.
+  data.data_desc_ids = data_desc_ids;
+  data.n_channels_per_band = n_channels_per_band;
+  data.row_lookup = &row_lookup;
+  // DUCC requires the channel frequencies of each band to ascend. This is
+  // checked before the gridding starts, see CheckFrequencyOrder() in
+  // msgriddermanager.cpp.
+  assert(frequencies.size() ==
+         std::accumulate(n_channels_per_band.begin(), n_channels_per_band.end(), size_t{0}));
+
+  MsGridder *gridder = data.gridder;
+  const size_t n_parms = gridder->NumValuesPerSolution();
+
+  const auto wrapped_frequencies(ducc0::cmav<double, 1>(frequencies.data(), {frequencies.size()}));
+  const bool apply_beam = gridder->WillApplyBeam();
+  const bool apply_forward = gridder->GetPsfMode() == PsfMode::kDirectionDependent;
+  const bool has_h5_parm = gridder->WillApplySolutions();
+  CreateAndAddInversionMs(mode, n_polarizations, n_parms, apply_beam, apply_forward, has_h5_parm,
+                          n_rows, uvws.data(), wrapped_frequencies, data);
 }
 
 template <typename NumT>
@@ -301,11 +317,26 @@ template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, b
 void WGridder<NumT>::CreateAndAddInversionMs8(size_t n_rows, const double *uvws,
                                               const ducc0::cmav<double, 1> &frequencies,
                                               VisibilityCallbackData &data) {
-  VisibilityCallbackFunction *visibility_callback =
-      &internal::VisibilityCallback<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward,
-                                    HasH5Parm, RotateDdPsf, SmearPsf>;
-  const VisibilityCallbackBuffer<std::complex<float>> ms(n_rows, data, visibility_callback);
-  AddInversionMs(n_rows, uvws, frequencies, ms);
+  if (data.data_desc_ids.empty()) {
+    VisibilityCallbackFunction *visibility_callback =
+        &internal::VisibilityCallback<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward,
+                                      HasH5Parm, RotateDdPsf, SmearPsf, false>;
+    const VisibilityCallbackBuffer<std::complex<float>> ms(n_rows * data.n_channels, data,
+                                                           visibility_callback);
+    AddInversionMs(n_rows, uvws, frequencies, ms);
+  } else {
+    // With irregular data, each row has its own data descriptor and thus its own
+    // number of channels.
+    VisibilityCallbackFunction *visibility_callback =
+        &internal::VisibilityCallback<Mode, NPolarizations, NParms, ApplyBeam, ApplyForward,
+                                      HasH5Parm, RotateDdPsf, SmearPsf, true>;
+    const VisibilityCallbackBuffer<std::complex<float>> ms(data.row_lookup->NVisibilities(), data,
+                                                           visibility_callback);
+    const ducc0::cmav<size_t, 1> freqlist_id(data.data_desc_ids.data(), {n_rows});
+    const ducc0::cmav<size_t, 1> freqlist_nfreqs(data.n_channels_per_band.data(),
+                                                 {data.n_channels_per_band.size()});
+    AddInversionMs(n_rows, uvws, frequencies, ms, freqlist_id, freqlist_nfreqs);
+  }
 }
 
 template <typename NumT>
