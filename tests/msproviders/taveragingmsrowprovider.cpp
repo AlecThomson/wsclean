@@ -1,5 +1,5 @@
-#include "../msproviders/rowproviders/averagingmsrowprovider.h"
-#include "../msproviders/rowproviders/directmsrowprovider.h"
+#include "../../msproviders/rowproviders/averagingmsrowprovider.h"
+#include "../../msproviders/rowproviders/directmsrowprovider.h"
 
 #include <aocommon/logger.h>
 
@@ -11,16 +11,11 @@ using schaapcommon::reordering::MSSelection;
 
 namespace wsclean {
 
-const std::string kFilename(
-    "/home/anoko/Data/3C196-TestSet/L258627_SAP000_SB120_uv.MS.1ch12s.dppp");
-
-boost::unit_test::assertion_result dataIsAvailable(boost::unit_test::test_unit_id) {
-  return boost::unit_test::assertion_result(boost::filesystem::exists(kFilename));
-}
+const std::string kFilename("test_data/LOFAR_3C196.ms");
 
 BOOST_AUTO_TEST_SUITE(baseline_dependent_averaging)
 
-BOOST_AUTO_TEST_CASE(no_averaging, *boost::unit_test::precondition(dataIsAvailable)) {
+BOOST_AUTO_TEST_CASE(no_averaging) {
   aocommon::Logger::SetVerbosity(aocommon::LogVerbosityLevel::kQuiet);
   const size_t nAnt = 70;
   MSSelection selection;
@@ -29,7 +24,8 @@ BOOST_AUTO_TEST_CASE(no_averaging, *boost::unit_test::precondition(dataIsAvailab
                                      "MODEL_DATA", false);
   DirectMSRowProvider directProvider(kFilename, selection, dataDescIds, "DATA", "MODEL_DATA",
                                      false);
-  size_t nRow = 0, nFinite = 0;
+  size_t nRow = 0;
+  size_t nFinite = 0;
   casacore::IPosition shape(2, 4, 1);
   MSRowProvider::DataArray dataArrayAvg(shape), dataArrayDirect(shape);
   MSRowProvider::FlagArray flagArrayAvg(shape), flagArrayDirect(shape);
@@ -87,7 +83,7 @@ BOOST_AUTO_TEST_CASE(no_averaging, *boost::unit_test::precondition(dataIsAvailab
 // https://gitlab.com/aroffringa/wsclean/-/issues/32 The BD averager would
 // sometimes output zero as output time, causing the primary beam to think the
 // observation spanned from MJD 0 to MJD now, and making millions of beams.
-BOOST_AUTO_TEST_CASE(non_zero_time, *boost::unit_test::precondition(dataIsAvailable)) {
+BOOST_AUTO_TEST_CASE(non_zero_time) {
   aocommon::Logger::SetVerbosity(aocommon::LogVerbosityLevel::kQuiet);
 
   double time = 10.0;

@@ -45,28 +45,33 @@ AveragingMSRowProvider::AveragingMSRowProvider(
   _buffers.resize(_nElements);
   aocommon::MultiBandData bands(Ms().spectralWindow(), Ms().dataDescription());
 
-  double dt = (EndTime() - StartTime()) / (EndTimestep() - StartTimestep());
-  Logger::Debug << "Assuming integration time of " << dt * (24.0 * 60.0 * 60.0) << " seconds.\n";
+  if (Columns().interval.nrow() > 0) constant_interval_ = Columns().interval(0);
+  Logger::Debug << "Assuming constant integration time of " << constant_interval_ << " seconds.\n";
 
   size_t element = 0;
   size_t minAvgFactor = std::numeric_limits<size_t>::max(), maxAvgFactor = 0;
-  for (size_t a1 = 0; a1 != _nAntennae; ++a1) {
-    Pos pos1 = positions[a1];
-    for (size_t a2 = 0; a2 != _nAntennae; ++a2) {
-      Pos pos2 = positions[a2];
-      double dx = std::get<0>(pos1) - std::get<0>(pos2);
-      double dy = std::get<1>(pos1) - std::get<1>(pos2);
-      double dz = std::get<2>(pos1) - std::get<2>(pos2);
-      double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+  for (size_t antenna1 = 0; antenna1 != _nAntennae; ++antenna1) {
+    const Pos& pos1 = positions[antenna1];
+    for (size_t antenna2 = 0; antenna2 != _nAntennae; ++antenna2) {
+      const Pos& pos2 = positions[antenna2];
+      const double dx = std::get<0>(pos1) - std::get<0>(pos2);
+      const double dy = std::get<1>(pos1) - std::get<1>(pos2);
+      const double dz = std::get<2>(pos1) - std::get<2>(pos2);
+      const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
       for (size_t data_desc_id : selectedDataDescIds) {
-        const aocommon::BandData& band = bands[data_desc_id];
-        double lambda = band.SmallestWavelength();
-        double nWavelengthsPerIntegration = 2.0 * M_PI * dist / lambda * dt;
-        _averagingFactors[element] =
-            std::max<size_t>(size_t(floor(nWavelengthsAveraging / nWavelengthsPerIntegration)), 1);
-        if (a1 != a2) {
-          minAvgFactor = std::min<size_t>(minAvgFactor, _averagingFactors[element]);
-          maxAvgFactor = std::max<size_t>(maxAvgFactor, _averagingFactors[element]);
+        if (dist == 0.0 || constant_interval_ == 0.0) {
+          _averagingFactors[element] = 1;
+        } else {
+          const aocommon::BandData& band = bands[data_desc_id];
+          const double lambda = band.SmallestWavelength();
+          const double nWavelengthsPerIntegration =
+              2.0 * M_PI * dist * constant_interval_ / (lambda * 24.0 * 60.0 * 60.0);
+          _averagingFactors[element] =
+              std::max<size_t>(std::floor(nWavelengthsAveraging / nWavelengthsPerIntegration), 1);
+          if (antenna1 != antenna2) {
+            minAvgFactor = std::min<size_t>(minAvgFactor, _averagingFactors[element]);
+            maxAvgFactor = std::max<size_t>(maxAvgFactor, _averagingFactors[element]);
+          }
         }
         ++element;
       }
@@ -77,10 +82,10 @@ AveragingMSRowProvider::AveragingMSRowProvider(
 
   _spwIndexToDataDescId.Resize(selectedDataDescIds.Size());
   size_t spw_index = 0;
-  for (aocommon::VectorSet<size_t>::const_iterator bands_iter = selectedDataDescIds.begin();
-       bands_iter != selectedDataDescIds.end(); ++bands_iter) {
-    _spwIndexToDataDescId.AlwaysEmplace(spw_index, *bands_iter);
-    _dataDescIdToSpwIndex.AlwaysEmplace(*bands_iter, spw_index);
+  for (size_t data_desc_id : selectedDataDescIds) {
+    _spwIndexToDataDescId.AlwaysEmplace(spw_index, data_desc_id);
+    _dataDescIdToSpwIndex.AlwaysEmplace(data_desc_id, spw_index);
+    ++spw_index;
   }
 
   _averageFactorSum = 0.0;
@@ -89,25 +94,28 @@ AveragingMSRowProvider::AveragingMSRowProvider(
 
   _averagedDataDescId = _currentDataDescId;
   _flushPosition = 0;
-  if (Columns().interval.nrow() > 0) constant_interval_ = Columns().interval(0);
 
   if (!MSRowProvider::AtEnd()) {
-    bool timestepAvailable = processCurrentTimestep();
+    bool timestepAvailable = ProcessCurrentTimestep();
     if (!timestepAvailable) NextRow();
   }
 }
 
-bool AveragingMSRowProvider::processCurrentTimestep() {
+bool AveragingMSRowProvider::ProcessCurrentTimestep() {
+  // Remember the time of this row before _currentTime is possibly overwritten
+  // by the time of an averaged buffer. Used to detect gaps in time.
+  previous_time_ = _currentTime;
+
   MsColumns& columns = Columns();
-  const size_t a1 = columns.antenna_1(_currentRow);
-  const size_t a2 = columns.antenna_2(_currentRow);
+  const size_t antenna1 = columns.antenna_1(_currentRow);
+  const size_t antenna2 = columns.antenna_2(_currentRow);
   _averagedDataDescId = _currentDataDescId;
-  _averagedAntenna1Index = a1;
-  _averagedAntenna2Index = a2;
+  _averagedAntenna1Index = antenna1;
+  _averagedAntenna2Index = antenna2;
 
   const size_t spwCount = selectedDataDescIds().Size();
   const size_t elementIndex =
-      spwCount * (a2 + a1 * _nAntennae) + _dataDescIdToSpwIndex[_averagedDataDescId];
+      spwCount * (antenna2 + antenna1 * _nAntennae) + _dataDescIdToSpwIndex[_averagedDataDescId];
   const size_t avgFactor = _averagingFactors[elementIndex];
   _averageFactorSum += avgFactor;
   averaged_interval_ = constant_interval_ * avgFactor;
@@ -147,17 +155,83 @@ bool AveragingMSRowProvider::processCurrentTimestep() {
   }
 }
 
+void AveragingMSRowProvider::EmitBuffer(size_t elementIndex) {
+  AveragingBuffer& buffer = _buffers[elementIndex];
+  const size_t bufferSize = _currentData.shape()[0] * _currentData.shape()[1];
+  if (requireModel()) {
+    buffer.Get(bufferSize, _currentData.data(), _currentModel.data(), _currentFlags.data(),
+               _currentWeights.data(), _currentUVWArray.data(), _currentTime);
+  } else {
+    buffer.Get(bufferSize, _currentData.data(), _currentFlags.data(), _currentWeights.data(),
+               _currentUVWArray.data(), _currentTime);
+  }
+
+  const size_t spw_count = selectedDataDescIds().Size();
+  // The elementIndex has the form:
+  // N_spw * (a2 + a1 * N_ant) + spw ( = N_spw * sub_index + spw ).
+  // This decomposes the element index back into a1, a2 and spw:
+  const size_t spw_index = elementIndex % spw_count;
+  const size_t sub_index = elementIndex / spw_count;
+  _averagedAntenna1Index = sub_index / _nAntennae;
+  _averagedAntenna2Index = sub_index % _nAntennae;
+  _averagedDataDescId = _spwIndexToDataDescId[spw_index];
+  averaged_interval_ = constant_interval_ * buffer.AveragedDataCount();
+}
+
+bool AveragingMSRowProvider::FlushNextBufferAtGap() {
+  while (gap_flush_position_ < _nElements) {
+    const size_t elementIndex = gap_flush_position_;
+    ++gap_flush_position_;
+    AveragingBuffer& buffer = _buffers[elementIndex];
+    if (buffer.AveragedDataCount() != 0) {
+      EmitBuffer(elementIndex);
+      // Start the next bin of this baseline/spw from scratch after the gap.
+      buffer.Reset(buffer.Size());
+      return true;
+    }
+  }
+  return false;
+}
+
 void AveragingMSRowProvider::NextRow() {
   ++_averagedRowCount;
+
+  if (gap_flush_active_) {
+    // The partially filled bins from before a gap in time are being emitted
+    // one by one.
+    if (FlushNextBufferAtGap()) return;
+
+    // All of them have been emitted. Now add the row that follows the gap
+    // (MSRowProvider is still positioned on it) to the, now empty, buffers.
+    gap_flush_active_ = false;
+    _currentTime = deferred_time_;
+    std::copy_n(deferred_uvw_, 3, _currentUVWArray.data());
+    if (ProcessCurrentTimestep()) return;
+  }
+
   if (!MSRowProvider::AtEnd()) {
     bool foundFullBuffer = false;
     while (!foundFullBuffer) {
       MSRowProvider::NextRow();
       if (MSRowProvider::AtEnd()) break;
 
-      foundFullBuffer = processCurrentTimestep();
+      if (IsTimeGap()) {
+        // This row is not contiguous with the previous one, so the partially
+        // filled bins must not be completed with it. Emit them first and
+        // process this row afterwards.
+        deferred_time_ = _currentTime;
+        std::copy_n(_currentUVWArray.data(), 3, deferred_uvw_);
+        gap_flush_position_ = 0;
+        if (FlushNextBufferAtGap()) {
+          gap_flush_active_ = true;
+          return;
+        }
+        // No partially filled bins, so nothing to flush: continue as normal.
+      }
+
+      foundFullBuffer = ProcessCurrentTimestep();
     }
-    // TODO I think this should now say "if(foundFullBuffer) return; "
+    if (foundFullBuffer) return;
   }
 
   if (MSRowProvider::AtEnd()) {
@@ -169,22 +243,7 @@ void AveragingMSRowProvider::NextRow() {
     } while (buffer->AveragedDataCount() == 0 && _flushPosition < _nElements);
 
     if (buffer != nullptr && buffer->AveragedDataCount() != 0) {
-      size_t bufferSize = _currentData.shape()[0] * _currentData.shape()[1];
-      if (requireModel())
-        buffer->Get(bufferSize, _currentData.data(), _currentModel.data(), _currentFlags.data(),
-                    _currentWeights.data(), _currentUVWArray.data(), _currentTime);
-      else
-        buffer->Get(bufferSize, _currentData.data(), _currentFlags.data(), _currentWeights.data(),
-                    _currentUVWArray.data(), _currentTime);
-
-      size_t elementIndex = _flushPosition - 1;
-      size_t spwCount = selectedDataDescIds().Size();
-      size_t spwIndex = elementIndex % spwCount;
-      size_t subIndex = elementIndex / spwCount;
-      _averagedAntenna1Index = subIndex / _nAntennae;
-      _averagedAntenna2Index = subIndex % _nAntennae;
-      _averagedDataDescId = _spwIndexToDataDescId[spwIndex];
-      averaged_interval_ = constant_interval_ * buffer->AveragedDataCount();
+      EmitBuffer(_flushPosition - 1);
     }
   }
 }
@@ -214,10 +273,10 @@ void AveragingMSRowProvider::ReadModel(MSRowProvider::DataArray& model) {
 }
 
 void AveragingMSRowProvider::OutputStatistics() const {
-  // Logger::Info << "Average selected integration-time averaging factor after
-  // row selection: " << double(_averageFactorSum)/_rowCount << '\n';
-  Logger::Info << "Baseline averaging reduced the number of rows to "
-               << 0.1 * round(_averagedRowCount * 1000.0 / _rowCount) << "%.\n";
+  if (_rowCount != 0) {
+    Logger::Info << "Baseline averaging reduced the number of rows to "
+                 << 0.1 * std::round(_averagedRowCount * 1000.0 / _rowCount) << "%.\n";
+  }
 }
 
 void AveragingMSRowProvider::AveragingBuffer::Initialize(size_t bufferSize, bool includeModel) {
@@ -244,7 +303,7 @@ void AveragingMSRowProvider::AveragingBuffer::AddData(size_t n, const std::compl
   _uvw[0] += uvw[0] * weightSum;
   _uvw[1] += uvw[1] * weightSum;
   _uvw[2] += uvw[2] * weightSum;
-  _time += time * weightSum;
+  _timeSum += time * weightSum;
   _unweightedTime = time;
   _summedWeight += weightSum;
   ++_averagedDataCount;
@@ -267,7 +326,7 @@ void AveragingMSRowProvider::AveragingBuffer::AddDataAndModel(
   _uvw[0] += uvw[0] * weightSum;
   _uvw[1] += uvw[1] * weightSum;
   _uvw[2] += uvw[2] * weightSum;
-  _time += time * weightSum;
+  _timeSum += time * weightSum;
   _unweightedTime = time;
   _summedWeight += weightSum;
   ++_averagedDataCount;
@@ -276,7 +335,7 @@ void AveragingMSRowProvider::AveragingBuffer::AddDataAndModel(
 void AveragingMSRowProvider::AveragingBuffer::Get(size_t n, std::complex<float>* data, bool* flags,
                                                   float* weights, double* uvw, double& time) {
   for (size_t i = 0; i != n; ++i) {
-    flags[i] = (weights[i] == 0.0);
+    flags[i] = (_weights[i] == 0.0);
     data[i] = flags[i] ? 0.0 : _data[i] / _weights[i];
     weights[i] = _weights[i];
   }
@@ -285,17 +344,17 @@ void AveragingMSRowProvider::AveragingBuffer::Get(size_t n, std::complex<float>*
     time = _unweightedTime;
   } else {
     for (size_t i = 0; i != 3; ++i) uvw[i] = _uvw[i] / _summedWeight;
-    time = _time / _summedWeight;
+    time = _timeSum / _summedWeight;
   }
 }
 
-void AveragingMSRowProvider::AveragingBuffer::Get(size_t n, std::complex<float>* data,
+void AveragingMSRowProvider::AveragingBuffer::Get(size_t size, std::complex<float>* data,
                                                   std::complex<float>* modelData, bool* flags,
                                                   float* weights, double* uvw, double& time) {
-  for (size_t i = 0; i != n; ++i) {
-    flags[i] = (weights[i] == 0.0);
+  for (size_t i = 0; i != size; ++i) {
+    flags[i] = (_weights[i] == 0.0);
     data[i] = flags[i] ? 0.0 : _data[i] / _weights[i];
-    modelData[i] = flags[i] ? 0.0 : _modelData[i] / weights[i];
+    modelData[i] = flags[i] ? 0.0 : _modelData[i] / _weights[i];
     weights[i] = _weights[i];
   }
   if (_summedWeight == 0.0) {
@@ -303,7 +362,7 @@ void AveragingMSRowProvider::AveragingBuffer::Get(size_t n, std::complex<float>*
     time = _unweightedTime;
   } else {
     for (size_t i = 0; i != 3; ++i) uvw[i] = _uvw[i] / _summedWeight;
-    time = _time / _summedWeight;
+    time = _timeSum / _summedWeight;
   }
 }
 
@@ -314,7 +373,7 @@ void AveragingMSRowProvider::AveragingBuffer::Reset(size_t n) {
   _uvw[0] = 0.0;
   _uvw[1] = 0.0;
   _uvw[2] = 0.0;
-  _time = 0.0;
+  _timeSum = 0.0;
   _unweightedTime = 0.0;
   _averagedDataCount = 0;
   _summedWeight = 0.0;

@@ -1,7 +1,6 @@
 add_executable(
   unittest
   test.cpp
-  tbaselinedependentaveraging.cpp
   tfitsdateobstime.cpp
   tserialization.cpp
   gridding/taveragecorrection.cpp
@@ -24,6 +23,7 @@ add_executable(
   main/tsettings.cpp
   math/ttophatconvolution.cpp
   model/tbbsmodel.cpp
+  msproviders/taveragingmsrowprovider.cpp
   msproviders/tbdamsrowprovider.cpp
   msproviders/tbdamsrowproviderdata.cpp
   msproviders/tinmemoryprovider.cpp

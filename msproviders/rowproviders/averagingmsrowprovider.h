@@ -5,6 +5,7 @@
 
 #include <stdexcept>
 
+#include <aocommon/optionalnumber.h>
 #include <aocommon/uvector.h>
 #include <aocommon/vectorset.h>
 
@@ -17,7 +18,7 @@ namespace wsclean {
  * Note that this differs from the BdaMsRowProvider, that takes BDA data as input
  * and outputs that.
  */
-class AveragingMSRowProvider : public MSRowProvider {
+class AveragingMSRowProvider final : public MSRowProvider {
  public:
   AveragingMSRowProvider(double nWavelengthsAveraging, const std::string& msPath,
                          const schaapcommon::reordering::MSSelection& selection,
@@ -25,20 +26,19 @@ class AveragingMSRowProvider : public MSRowProvider {
                          const std::string& dataColumnName, const std::string& modelColumnName,
                          bool requireModel);
 
-  virtual bool AtEnd() const final override { return _flushPosition >= _nElements; }
+  bool AtEnd() const override { return _flushPosition >= _nElements; }
 
-  virtual void NextRow() final override;
+  void NextRow() override;
 
-  virtual void ReadData(DataArray& data, FlagArray& flags, WeightArray& weights, double& u,
-                        double& v, double& w, uint32_t& dataDescId, uint32_t& antenna1,
-                        uint32_t& antenna2, uint32_t& fieldId, double& time,
-                        float& interval) final override;
+  void ReadData(DataArray& data, FlagArray& flags, WeightArray& weights, double& u, double& v,
+                double& w, uint32_t& dataDescId, uint32_t& antenna1, uint32_t& antenna2,
+                uint32_t& fieldId, double& time, float& interval) override;
 
-  virtual void ReadModel(DataArray& model) final override;
+  void ReadModel(DataArray& model) override;
 
-  virtual void OutputStatistics() const final override;
+  void OutputStatistics() const override;
 
-  virtual WriteInfo GetWriteInfo() final override {
+  WriteInfo GetWriteInfo() override {
     throw std::runtime_error(
         "Can't extrapolate baseline-dependent averaged data back to MS resolution");
   }
@@ -51,7 +51,7 @@ class AveragingMSRowProvider : public MSRowProvider {
           _modelData(),
           _weights(),
           _uvw{0.0, 0.0, 0.0},
-          _time(0.0),
+          _timeSum(0.0),
           _unweightedTime(0.0),
           _averagedDataCount(0),
           _summedWeight(0) {}
@@ -69,20 +69,32 @@ class AveragingMSRowProvider : public MSRowProvider {
 
     size_t AveragedDataCount() const { return _averagedDataCount; }
 
-    void Get(size_t n, std::complex<float>* data, bool* flags, float* weights, double* uvw,
+    /**
+     * Calculate the averaged data for this averaging buffer. This takes the aggregated sums
+     * and divides them by the sum of applied weights.
+     */
+    void Get(size_t size, std::complex<float>* data, bool* flags, float* weights, double* uvw,
              double& time);
 
-    void Get(size_t n, std::complex<float>* data, std::complex<float>* modelData, bool* flags,
+    /**
+     * Similar to the other @ref Get() overload, but includes model data.
+     */
+    void Get(size_t size, std::complex<float>* data, std::complex<float>* modelData, bool* flags,
              float* weights, double* uvw, double& time);
 
-    void Reset(size_t n);
+    /**
+     * Set this buffer to zero. This allows starting the aggregation of the next bin.
+     */
+    void Reset(size_t size);
+
+    size_t Size() const { return _data.size(); }
 
    private:
     aocommon::UVector<std::complex<float>> _data;
     aocommon::UVector<std::complex<float>> _modelData;
     aocommon::UVector<float> _weights;
     double _uvw[3];
-    double _time;
+    double _timeSum;
     // In case all visibilities in an averaging buffer are flagged, it is still
     // desirable to at least return a time that is part of the observation:
     double _unweightedTime;
@@ -90,7 +102,30 @@ class AveragingMSRowProvider : public MSRowProvider {
     double _summedWeight;
   };
 
-  bool processCurrentTimestep();
+  bool ProcessCurrentTimestep();
+
+  /**
+   * Returns true when the row that was just read from the MS starts after a
+   * gap in time (i.e. it is more than kGapFactor integration times later than
+   * the previously processed row). Averaging buffers must not be filled across
+   * such a gap.
+   */
+  bool IsTimeGap() const {
+    return previous_time_ && constant_interval_ > 0.0f &&
+           (_currentTime - *previous_time_) > (kGapFactor * constant_interval_);
+  }
+
+  /**
+   * Moves the content of the given averaging buffer into the "current" arrays,
+   * so that it can be read with ReadData(). The buffer is not reset.
+   */
+  void EmitBuffer(size_t elementIndex);
+
+  /**
+   * Emits the next non-empty buffer at or after _gapFlushPosition and resets
+   * it. Returns false when no more partially filled buffers are left.
+   */
+  bool FlushNextBufferAtGap();
 
   typedef std::tuple<double, double, double> Pos;
 
@@ -114,6 +149,24 @@ class AveragingMSRowProvider : public MSRowProvider {
   // still full. This value represents the position within that buffer at that
   // point
   size_t _flushPosition;
+
+  // A new row is considered to come after a gap when its TIME is more than
+  // kGapFactor x INTERVAL later than the previous row. Bins are never averaged
+  // across such a gap: partially filled bins are emitted as-is first.
+  static constexpr double kGapFactor = 1.5;
+
+  // TIME of the row that was processed last. Used to detect gaps in time.
+  aocommon::OptionalNumber<double> previous_time_;
+
+  // State for flushing partially filled buffers when a gap is encountered.
+  // The row that follows the gap has already been read from the MS (so
+  // MSRowProvider is positioned on it), but is only added to the buffers after
+  // the flush has been completed. Because emitting a buffer overwrites
+  // _currentTime and _currentUVWArray, these are stored here meanwhile.
+  bool gap_flush_active_ = false;
+  size_t gap_flush_position_ = 0;
+  double deferred_time_ = 0.0;
+  double deferred_uvw_[3] = {0.0, 0.0, 0.0};
 
   // Some statistics
   size_t _averagedRowCount;
