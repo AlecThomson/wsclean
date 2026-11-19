@@ -61,11 +61,14 @@ class ImageWeightCache {
   }
 
   std::unique_ptr<ImageWeights> MakeEmptyWeights() const {
-    std::unique_ptr<ImageWeights> weights(
-        new ImageWeights(_weightMode, _imageWidth, _imageHeight, _pixelScaleX, _pixelScaleY,
-                         _weightsAsTaper, _weightMode.SuperWeight()));
-    return weights;
-  };
+    return std::make_unique<ImageWeights>(GetLayout());
+  }
+
+  /// The weighting mode, grid size, pixel scales and taper setting that MakeEmptyWeights() uses.
+  ImageWeightsLayout GetLayout() const {
+    return ImageWeightsLayout{_weightMode,  _imageWidth,  _imageHeight,
+                              _pixelScaleX, _pixelScaleY, _weightsAsTaper};
+  }
 
   std::shared_ptr<ImageWeights> GetMFWeights() const { return _cachedWeights; }
 

@@ -7,10 +7,13 @@
 
 #include "../msproviders/msprovider.h"
 
+#include "../scheduling/jobplacement.h"
+
 #include "../structures/imageweights.h"
 #include "../structures/imagingtable.h"
 #include "../structures/mslistitem.h"
 
+#include "jobs/weightgriddingjob.h"
 #include "mshelper.h"
 #include "settings.h"
 
@@ -37,20 +40,43 @@ std::shared_ptr<ImageWeights> InitializeWeights(const Settings& settings,
   }
 }
 
-void InitializeMfWeights(const Settings& settings, const ImagingTable& imaging_table,
-                         ImageWeightCache& cache, MsHelper& ms_helper) {
+std::vector<WeightGriddingJob> MakeMfWeightGriddingJobs(const Settings& settings,
+                                                        const ImagingTable& imaging_table,
+                                                        const ImageWeightCache& cache,
+                                                        MsHelper& ms_helper) {
   Logger::Info << "Precalculating MF weights for " << settings.weightMode.ToString()
                << " weighting...\n";
-  std::unique_ptr<ImageWeights> weights = cache.MakeEmptyWeights();
+  const std::vector<NodeChannels> nodes = JobPlacement::PerNode(settings);
+  std::vector<size_t> job_of_channel(settings.channelsOut);
+  for (size_t job_index = 0; job_index != nodes.size(); ++job_index) {
+    for (size_t channel : nodes[job_index].channels) job_of_channel[channel] = job_index;
+  }
+  std::vector<std::vector<MsListItem>> items_per_job(nodes.size());
   for (const ImagingTable::Group& group : imaging_table.SquaredGroups()) {
     const ImagingTableEntry& entry = *group.front();
-    std::vector<MsListItem> ms_list = ms_helper.InitializeMsList(entry);
-    for (MsListItem& item : ms_list) {
-      weights->Grid(*item.ms_description->GetProvider());
-    }
+    std::vector<MsListItem>& items = items_per_job[job_of_channel[entry.outputChannelIndex]];
+    for (MsListItem& item : ms_helper.InitializeMsList(entry)) items.emplace_back(std::move(item));
   }
-  weights->FinishGridding();
-  cache.SetMFWeights(std::move(weights));
+  std::vector<WeightGriddingJob> jobs;
+  for (size_t job_index = 0; job_index != nodes.size(); ++job_index) {
+    jobs.emplace_back(JobDistribution::ByChannel(nodes[job_index].channels.front()),
+                      std::move(items_per_job[job_index]), cache.GetLayout());
+  }
+  return jobs;
+}
+
+void FinishMfWeights(const Settings& settings, std::vector<std::unique_ptr<ImageWeights>> weights,
+                     ImageWeightCache& cache) {
+  std::vector<const ImageWeights*> other_weights;
+  for (size_t index = 1; index != weights.size(); ++index) {
+    other_weights.push_back(weights[index].get());
+  }
+  weights.front()->Add(other_weights);
+  std::unique_ptr<ImageWeights> mf_weights = std::move(weights.front());
+  weights.clear();
+
+  mf_weights->FinishGridding();
+  cache.SetMFWeights(std::move(mf_weights));
   if (settings.isWeightImageSaved)
     cache.GetMFWeights()->Save(settings.prefixName + "-weights.fits");
 }

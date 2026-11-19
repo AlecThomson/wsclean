@@ -1,5 +1,6 @@
 #include "imageweights.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <cassert>
@@ -21,6 +22,37 @@
 #include "../msproviders/msreaders/msreader.h"
 
 namespace wsclean {
+
+namespace {
+
+// The rectangle of grid cells that hold weights. It spans the columns x_begin to x_end and the rows
+// 0 to y_end, and it is empty when no cell holds a weight.
+struct WeightedCellRange {
+  size_t x_begin = 0;
+  size_t x_end = 0;
+  size_t y_end = 0;
+};
+
+WeightedCellRange GetWeightedCellBoundingBox(const std::vector<double>& grid, size_t width,
+                                             size_t height) {
+  // x_begin starts past the last column, so that the first weighted cell sets it.
+  WeightedCellRange range{width, 0, 0};
+  for (size_t y = 0; y != height; ++y) {
+    const double* row = &grid[y * width];
+    for (size_t x = 0; x != width; ++x) {
+      if (row[x] != 0.0) {
+        range.x_begin = std::min(range.x_begin, x);
+        range.x_end = std::max(range.x_end, x + 1);
+        range.y_end = y + 1;
+      }
+    }
+  }
+  // Without weights x_begin would still be past x_end.
+  if (range.y_end == 0) return WeightedCellRange();
+  return range;
+}
+
+}  // namespace
 
 ImageWeights::ImageWeights()
     : _weightMode(WeightClass::Uniform),
@@ -48,28 +80,55 @@ ImageWeights::ImageWeights(const WeightMode& weightMode, size_t imageWidth, size
   _grid.assign(_imageWidth * _imageHeight / 2, 0.0);
 }
 
+void ImageWeightsLayout::Serialize(aocommon::SerialOStream& stream) const {
+  weight_mode.Serialize(stream);
+  stream.UInt64(image_width)
+      .UInt64(image_height)
+      .Double(pixel_scale_x)
+      .Double(pixel_scale_y)
+      .Bool(weights_as_taper);
+}
+
+void ImageWeightsLayout::Unserialize(aocommon::SerialIStream& stream) {
+  weight_mode.Unserialize(stream);
+  stream.UInt64(image_width)
+      .UInt64(image_height)
+      .Double(pixel_scale_x)
+      .Double(pixel_scale_y)
+      .Bool(weights_as_taper);
+}
+
 void ImageWeights::Serialize(aocommon::SerialOStream& stream) const {
   _weightMode.Serialize(stream);
-  stream.UInt64(_imageWidth)
-      .UInt64(_imageHeight)
-      .Double(_pixelScaleX)
-      .Double(_pixelScaleY)
-      .Vector(_grid)
-      .Double(_totalSum)
-      .Bool(_isGriddingFinished)
-      .Bool(_weightsAsTaper);
+  stream.UInt64(_imageWidth).UInt64(_imageHeight).Double(_pixelScaleX).Double(_pixelScaleY);
+
+  // Only the rectangle of cells that hold weights is sent. The grid covers every uv distance that
+  // the pixel size of the image can sample, but the data only reaches as far as the longest
+  // baseline, which is often much shorter. The cells beyond it stay zero.
+  const WeightedCellRange range = GetWeightedCellBoundingBox(_grid, _imageWidth, _imageHeight / 2);
+  stream.UInt64(range.x_begin).UInt64(range.x_end).UInt64(range.y_end);
+  const size_t row_size = (range.x_end - range.x_begin) * sizeof(double);
+  for (size_t y = 0; y != range.y_end; ++y) {
+    std::memcpy(stream.Chunk(row_size), &_grid[range.x_begin + y * _imageWidth], row_size);
+  }
+
+  stream.Double(_totalSum).Bool(_isGriddingFinished).Bool(_weightsAsTaper);
 }
 
 void ImageWeights::Unserialize(aocommon::SerialIStream& stream) {
   _weightMode.Unserialize(stream);
-  stream.UInt64(_imageWidth)
-      .UInt64(_imageHeight)
-      .Double(_pixelScaleX)
-      .Double(_pixelScaleY)
-      .Vector(_grid)
-      .Double(_totalSum)
-      .Bool(_isGriddingFinished)
-      .Bool(_weightsAsTaper);
+  stream.UInt64(_imageWidth).UInt64(_imageHeight).Double(_pixelScaleX).Double(_pixelScaleY);
+
+  _grid.assign(_imageWidth * _imageHeight / 2, 0.0);
+  const size_t x_begin = stream.UInt64();
+  const size_t x_end = stream.UInt64();
+  const size_t y_end = stream.UInt64();
+  const size_t row_size = (x_end - x_begin) * sizeof(double);
+  for (size_t y = 0; y != y_end; ++y) {
+    std::memcpy(&_grid[x_begin + y * _imageWidth], stream.Chunk(row_size), row_size);
+  }
+
+  stream.Double(_totalSum).Bool(_isGriddingFinished).Bool(_weightsAsTaper);
 }
 
 template <size_t NumPolarizations>
@@ -165,6 +224,26 @@ void ImageWeights::Grid(MSProvider& msProvider) {
         break;
     }
   }
+}
+
+void ImageWeights::Add(const std::vector<const ImageWeights*>& others) {
+  assert(!_isGriddingFinished);
+  for (const ImageWeights* other : others) {
+    assert(!other->_isGriddingFinished && other->_grid.size() == _grid.size());
+    _totalSum += other->_totalSum;
+  }
+  // Adds the grids block by block, so that each block stays in the cache. The sum is the same as
+  // adding the grids one by one.
+  constexpr size_t kBlockSize = 4096;
+  schaapcommon::StaticFor<size_t> loop;
+  loop.Run(0, (_grid.size() + kBlockSize - 1) / kBlockSize, [&](size_t start, size_t end) {
+    for (size_t block = start; block != end; ++block) {
+      const size_t block_end = std::min(_grid.size(), (block + 1) * kBlockSize);
+      for (const ImageWeights* other : others) {
+        for (size_t i = block * kBlockSize; i != block_end; ++i) _grid[i] += other->_grid[i];
+      }
+    }
+  });
 }
 
 void ImageWeights::FinishGridding() {

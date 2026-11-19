@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <complex>
+#include <vector>
 
 #include <aocommon/io/serialstreamfwd.h>
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
@@ -20,12 +21,41 @@ namespace wsclean {
 class MSProvider;
 class MSReader;
 
+/**
+ * The settings to make ImageWeights with: the weighting mode, grid size, pixel scales and
+ * whether the weights are used as a taper. Unlike the weights themselves it is small, so a job can
+ * take it to another node and make the weights there.
+ */
+struct ImageWeightsLayout {
+  WeightMode weight_mode = WeightMode(WeightClass::Uniform);
+  size_t image_width = 0;
+  size_t image_height = 0;
+  double pixel_scale_x = 0.0;
+  double pixel_scale_y = 0.0;
+  bool weights_as_taper = false;
+
+  // An estimate of the memory that the weights use.
+  size_t MemorySize() const {
+    const double super_weight = weight_mode.SuperWeight();
+    return static_cast<size_t>(sizeof(double) * (image_width / super_weight) *
+                               (image_height / super_weight) / 2);
+  }
+
+  void Serialize(aocommon::SerialOStream& stream) const;
+  void Unserialize(aocommon::SerialIStream& stream);
+};
+
 class ImageWeights {
  public:
   /**
    * Constructor to be used when needing to unserialize an object.
    */
   ImageWeights();
+
+  explicit ImageWeights(const ImageWeightsLayout& layout)
+      : ImageWeights(layout.weight_mode, layout.image_width, layout.image_height,
+                     layout.pixel_scale_x, layout.pixel_scale_y, layout.weights_as_taper,
+                     layout.weight_mode.SuperWeight()) {}
 
   ImageWeights(const WeightMode& weightMode, size_t imageWidth, size_t imageHeight,
                double pixelScaleX, double pixelScaleY, bool weightsAsTaper, double superWeight);
@@ -45,6 +75,10 @@ class ImageWeights {
       _totalSum += weight;
     }
   }
+
+  // Adds the weights of other grids, in the given order. They must have the same layout as this
+  // grid, and FinishGridding() must not have been called on any of them.
+  void Add(const std::vector<const ImageWeights*>& others);
 
   void FinishGridding();
 

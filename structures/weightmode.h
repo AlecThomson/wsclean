@@ -66,19 +66,14 @@ class WeightMode {
   }
 
   void Serialize(aocommon::SerialOStream& stream) const {
-    stream.UInt32(static_cast<uint32_t>(class_));
-    if (class_ == WeightClass::Briggs) {
-      stream.Double(briggs_robustness_);
-      stream.Double(super_weight_);
-    }
+    stream.UInt32(static_cast<uint32_t>(class_)).Double(super_weight_);
+    if (class_ == WeightClass::Briggs) stream.Double(briggs_robustness_);
   }
 
   void Unserialize(aocommon::SerialIStream& stream) {
     class_ = WeightClass(stream.UInt32());
-    if (class_ == WeightClass::Briggs) {
-      stream.Double(briggs_robustness_);
-      stream.Double(super_weight_);
-    }
+    stream.Double(super_weight_);
+    if (class_ == WeightClass::Briggs) stream.Double(briggs_robustness_);
   }
 
  private:

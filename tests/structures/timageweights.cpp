@@ -1,5 +1,7 @@
 #include "../../structures/imageweights.h"
 
+#include <memory>
+#include <tuple>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -64,6 +66,40 @@ BOOST_AUTO_TEST_CASE(grid_ms_provider) {
     }
   }
   BOOST_CHECK(GetGrid(weights) == GetGrid(expected));
+}
+
+BOOST_AUTO_TEST_CASE(add) {
+  ImageWeights weights = MakeWeights();
+  ImageWeights other_a = MakeWeights();
+  ImageWeights other_b = MakeWeights();
+  ImageWeights expected = MakeWeights();
+  weights.Grid(10.0, 20.0, 1.0);
+  other_a.Grid(10.0, 20.0, 2.0);
+  other_b.Grid(-30.0, -40.0, 4.0);
+  for (const auto& [u, v, weight] :
+       {std::tuple{10.0, 20.0, 1.0}, std::tuple{10.0, 20.0, 2.0}, std::tuple{-30.0, -40.0, 4.0}}) {
+    expected.Grid(u, v, weight);
+  }
+  weights.Add({&other_a, &other_b});
+  BOOST_CHECK(GetGrid(weights) == GetGrid(expected));
+}
+
+BOOST_AUTO_TEST_CASE(add_several_blocks) {
+  // Large enough that ImageWeights::Add() adds it in several blocks, the last one only partly full.
+  static constexpr size_t kLargeWidth = 128;
+  static constexpr size_t kLargeHeight = 160;
+  const auto make_weights = [](double value) {
+    auto weights =
+        std::make_unique<ImageWeights>(WeightMode(WeightClass::Uniform), kLargeWidth, kLargeHeight,
+                                       kPixelScale, kPixelScale, false, 1.0);
+    weights->SetAllValues(value);
+    return weights;
+  };
+  const std::unique_ptr<ImageWeights> weights = make_weights(1.0);
+  const std::unique_ptr<ImageWeights> other_a = make_weights(2.0);
+  const std::unique_ptr<ImageWeights> other_b = make_weights(4.0);
+  weights->Add({other_a.get(), other_b.get()});
+  BOOST_CHECK(GetGrid(*weights) == std::vector<double>(kLargeWidth * kLargeHeight, 7.0));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

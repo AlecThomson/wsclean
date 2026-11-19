@@ -156,6 +156,8 @@ class WSClean {
   // Resets the model data of the facet groups with the reset distributed to nodes by channel, where
   // possible. Otherwise all jobs will run on the main node. See ChannelResetModelColumnsJob.
   void ResetModelColumns(const ImagingTable::Groups& facet_groups);
+  // Grids the MF weights on the nodes that handle their channels, see MakeMfWeightGriddingJobs().
+  void InitializeMfWeights();
   // Loads the PSF or dirty images of an earlier run, see LoadExistingImagesJob.
   void loadExistingImages(LoadExistingImagesJob::Kind kind,
                           std::vector<ImagingTableEntry*> entries);

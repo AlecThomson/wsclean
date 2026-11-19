@@ -14,12 +14,12 @@
 #include "jobs/facetstitchjob.h"
 #include "jobs/loadexistingimagesjob.h"
 #include "jobs/mfsimagesjob.h"
-#include "jobs/mfweightsjob.h"
 #include "jobs/primarybeamjob.h"
 #include "jobs/reorderjob.h"
 #include "jobs/resetmodelcolumnsjob.h"
 #include "jobs/restoreimagesjob.h"
 #include "jobs/sourcelistjob.h"
+#include "jobs/weightgriddingjob.h"
 #include "jobs/writeimagesjob.h"
 
 #include "../system/application.h"
@@ -160,6 +160,21 @@ void WSClean::ResetModelColumns(const ImagingTable::Groups& facet_groups) {
     job_scheduler_->Run(std::move(job), [](ChannelResetModelColumnsJob::Result&) {});
   }
   job_scheduler_->Finish();
+}
+
+void WSClean::InitializeMfWeights() {
+  std::vector<WeightGriddingJob> jobs =
+      MakeMfWeightGriddingJobs(_settings, _imagingTable, *_imageWeightCache, *_msHelper);
+  std::vector<std::unique_ptr<ImageWeights>> weights(jobs.size());
+  StartTopLevelJobs();
+  for (size_t index = 0; index != jobs.size(); ++index) {
+    job_scheduler_->Run(std::move(jobs[index]),
+                        [&weights, index](WeightGriddingJob::Result& result) {
+                          weights[index] = std::move(result.weights);
+                        });
+  }
+  job_scheduler_->Finish();
+  FinishMfWeights(_settings, std::move(weights), *_imageWeightCache);
 }
 
 void WSClean::loadExistingImages(LoadExistingImagesJob::Kind kind,
@@ -514,7 +529,7 @@ void WSClean::RunClean() {
     _imageWeightCache = createWeightCache();
 
     if (_settings.mfWeighting) {
-      RunJobAndWait(MfWeightsJob(_imagingTable, *_imageWeightCache, *_msHelper));
+      InitializeMfWeights();
     }
     _griddingJobFactory = std::make_unique<GriddingJobFactory>(
         *_msHelper, _settings, _observationInfo, _l_shift, _m_shift, _imagingTable.EntryCount(),
@@ -623,6 +638,13 @@ void WSClean::RunPredict() {
       updateFacetsInImagingTable(facets, false);
     }
 
+    if (_settings.mfWeighting && !_imageWeightCache) {
+      // The weights need the image size and pixel scale, which in prediction mode come from the
+      // model image.
+      InitializePredictImageSettings();
+      _imageWeightCache = createWeightCache();
+      InitializeMfWeights();
+    }
     predictGroup(_imagingTable);
     // The PSF and residual caches are owned by the job scheduler.
     psf_images_ = nullptr;
@@ -807,9 +829,8 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     if (!_imageWeightCache) {
       // The construction of the weight cache is delayed in prediction mode,
       // because only now the image size and scale is known.
+      // With MF weighting, RunPredict() made the weight cache already.
       _imageWeightCache = createWeightCache();
-      if (_settings.mfWeighting)
-        InitializeMfWeights(_settings, _imagingTable, *_imageWeightCache, *_msHelper);
     }
 
     WSCFitsWriter writer(reader);

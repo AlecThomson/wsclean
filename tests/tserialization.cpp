@@ -2,6 +2,7 @@
 
 #include "../idg/averagebeam.h"
 #include "../main/jobs/channelresetmodelcolumnsjob.h"
+#include "../main/jobs/weightgriddingjob.h"
 #include "../msproviders/msdatadescription.h"
 #include "../scheduling/griddingjob.h"
 #include "../scheduling/griddingjobresult.h"
@@ -169,6 +170,39 @@ BOOST_AUTO_TEST_CASE(channel_reset_model_columns_job) {
   BOOST_CHECK_EQUAL(job->unique_id, 7u);
 }
 
+BOOST_AUTO_TEST_CASE(weight_gridding_job) {
+  std::vector<MsListItem> ms_items(1);
+  ms_items[0].ms_description = MSDataDescription::ForContiguous(
+      "test.ms", "DATA", "MODEL_DATA", false, schaapcommon::reordering::StorageManagerType::Default,
+      {}, {}, aocommon::Polarization::StokesI, true);
+  ImageWeightsLayout layout;
+  layout.weight_mode = WeightMode::Briggs(0.5);
+  layout.image_width = 64;
+  layout.image_height = 32;
+  WeightGriddingJob a(JobDistribution::OnMainNode(), std::move(ms_items), layout);
+  a.unique_id = 7;
+
+  SerialOStream ostr;
+  SerializeJob(a, ostr);
+  SerialIStream istr(std::move(ostr));
+  const std::unique_ptr<Job> job = UnserializeJob(istr);
+  BOOST_REQUIRE(dynamic_cast<WeightGriddingJob*>(job.get()));
+  BOOST_CHECK_EQUAL(job->unique_id, 7u);
+
+  WeightGriddingJobResult result;
+  result.unique_id = 7;
+  result.weights = std::make_unique<ImageWeights>(layout);
+  SerialOStream result_ostr;
+  SerializeJobResult(result, result_ostr);
+  SerialIStream result_istr(std::move(result_ostr));
+  const std::unique_ptr<JobResult> received = UnserializeJobResult(result_istr);
+  const auto* received_result = dynamic_cast<WeightGriddingJobResult*>(received.get());
+  BOOST_REQUIRE(received_result);
+  BOOST_REQUIRE(received_result->weights);
+  BOOST_CHECK_EQUAL(received_result->weights->Width(), 64u);
+  BOOST_CHECK(received_result->weights->GetWeightMode() == layout.weight_mode);
+}
+
 BOOST_AUTO_TEST_CASE(image_weights) {
   ImageWeights weightsA(WeightMode::Briggs(0.5), 1024, 2048, 0.01, 0.01, false, 1.0);
   weightsA.SetAllValues(3.14);
@@ -189,6 +223,37 @@ BOOST_AUTO_TEST_CASE(image_weights) {
   weightsA.GetGrid(gridA.data());
   weightsB.GetGrid(gridB.data());
   BOOST_CHECK_EQUAL_COLLECTIONS(gridA.begin(), gridA.end(), gridB.begin(), gridB.end());
+}
+
+BOOST_AUTO_TEST_CASE(gridded_image_weights) {
+  // Tests weights in only some cells, as in real data, and no weights at all.
+  for (const bool is_empty : {false, true}) {
+    ImageWeights a(WeightMode::Briggs(0.5), 64, 32, 0.01, 0.01, false, 1.0);
+    if (!is_empty) {
+      a.Grid(10.0, 5.0, 2.0);
+      a.Grid(-20.0, 3.0, 1.5);
+      a.Grid(5.0, 0.0, 4.0);
+    }
+
+    SerialOStream ostr;
+    a.Serialize(ostr);
+    ImageWeights b;
+    SerialIStream istr(std::move(ostr));
+    b.Unserialize(istr);
+
+    std::vector<double> grid_a(a.Width() * a.Height());
+    std::vector<double> grid_b(b.Width() * b.Height());
+    a.GetGrid(grid_a.data());
+    b.GetGrid(grid_b.data());
+    BOOST_CHECK(grid_a == grid_b);
+
+    // Briggs weighting also uses the sum of the weights.
+    if (!is_empty) {
+      a.FinishGridding();
+      b.FinishGridding();
+      BOOST_CHECK_EQUAL(a.GetWeight(10.0, 5.0), b.GetWeight(10.0, 5.0));
+    }
+  }
 }
 
 BOOST_AUTO_TEST_CASE(msselection) {
