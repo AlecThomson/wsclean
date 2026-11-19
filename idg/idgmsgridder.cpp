@@ -7,11 +7,13 @@
 
 #include <idg-api.h>
 
+#include <aocommon/constants.h>
 #include <aocommon/coordinatesystem.h>
 #include <aocommon/fits/fitsreader.h>
 #include <aocommon/logger.h>
 
 #include "../msproviders/msprovider.h"
+#include "../msproviders/operations.h"
 #include "../msproviders/timestepbuffer.h"
 
 #include "../io/findmwacoefffile.h"
@@ -613,6 +615,32 @@ bool IdgMsGridder::prepareForMeasurementSet(const MsProviderCollection::MsData& 
   Logger::Debug << "Allocatable timesteps (" << nStations << " stations, " << nChannels
                 << " channels, " << memSize / (1024 * 1024 * 1024) << " GB mem): " << _buffersize
                 << '\n';
+
+  if (bufferSetType == idg::api::BufferSetType::degridding &&
+      GetSettings().applyTimeFrequencySmearing) {
+    std::optional<SynchronizedMS> optional_ms = ms_data.ms_provider->MsIfAvailable();
+    if (!optional_ms) {
+      throw std::runtime_error(
+          "Gridding with time frequency smearing is currently not "
+          "supported without an on-disk measurement set");
+    }
+    const double angular_speed =
+        2 * M_PI * GetMsInterval(**optional_ms) / aocommon::kSiderealDaySeconds;
+
+    // scaled_ncp_uvw_ is initialized with the NCP for epoch J2000.
+    // The expression is simpler than for the the current epoch (of the
+    // observation). The first element is zero and that is currently assumed
+    // where scaled_ncp_uvw_ is used. If the initialization here is modified to
+    // the more accurate current epoch with a non-zero first element, please
+    // update the usage as well
+    const float scaled_ncp_uvw_u = 0.0;
+    const float scaled_ncp_uvw_v = angular_speed * std::cos(PhaseCentreDec());
+    const float scaled_ncp_uvw_w = angular_speed * std::sin(PhaseCentreDec());
+
+    _bufferset->set_smearing_parameters(scaled_ncp_uvw_u, scaled_ncp_uvw_v, scaled_ncp_uvw_w,
+                                        selected_band.ChannelWidth(0));
+  }
+
   _bufferset->init_buffers(_buffersize, bands, nStations, max_baseline, _options, bufferSetType);
 
   return true;
