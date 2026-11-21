@@ -164,12 +164,14 @@ class MsGridder : public MsGridderData {
    * as multi-band data or frequency BDA, in which every row has its own data
    * descriptor and thus its own band and number of channels. The frequencies
    * of all bands are concatenated in ascending data descriptor order, and the
-   * visibilities of the rows are stored consecutively. With frequency BDA, the
-   * solutions are interpolated from the band with the most channels, @sa
-   * VisibilityModifier::InitializeBda().
-   *
+   * visibilities of the rows are stored consecutively.
    * @param row_lookup The lookup of the rows of this chunk, which is the same
    * for all facets.
+   * @param band_parm_responses The solution responses to use for every data
+   * descriptor, indexed by data descriptor id. With frequency BDA these are
+   * all the responses of the band with the most channels, from which the
+   * solutions are interpolated, @sa VisibilityModifier::InitializeBda().
+   * With multi-band data, every band has its own responses.
    */
   virtual void GridSharedIrregularMeasurementSetChunk(
       bool apply_corrections, size_t n_polarizations, size_t n_rows, const size_t* data_desc_ids,
@@ -178,7 +180,7 @@ class MsGridder : public MsGridderData {
       const std::complex<float>* visibilities, size_t n_visibilities,
       const std::pair<size_t, size_t>* antennas, const size_t* time_offsets,
       const double* intervals, size_t n_antennas,
-      const std::vector<std::complex<float>>& parm_response,
+      std::span<const std::complex<float>*> band_parm_responses,
       const BeamResponseCacheChunk& beam_response) {
     throw std::runtime_error(
         "Gridder does not yet support shared reading of multi-band data or frequency BDA");

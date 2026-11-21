@@ -1,5 +1,7 @@
 import glob
 import os
+import shutil
+import subprocess
 import sys
 from wsgiref import validate
 
@@ -89,6 +91,110 @@ def set_test_gains_in_solution_file(solution_file):
                 solset["phase000/val"][:, :, :, i] = 0
         solset["amplitude000/weight"][:] = 1
         solset["phase000/weight"][:] = 1
+
+
+def make_table_without_fixed_shapes(source, path, n_rows):
+    """
+    Makes an empty table with the columns of the source table, in which the
+    arrays have no fixed shape. This allows rows with a different number of
+    channels.
+    """
+    description = source.getdesc()
+    for column in source.colnames():
+        description[column]["dataManagerType"] = "StandardStMan"
+        description[column]["dataManagerGroup"] = "StandardStMan"
+        if "shape" in description[column]:
+            del description[column]["shape"]
+            description[column]["option"] = 0
+    return casacore.tables.table(path, description, nrow=n_rows)
+
+
+def split_into_two_spectral_windows(input_ms, output_ms, n_first_channels):
+    """
+    Copies a measurement set with one spectral window to a set in which the
+    first n_first_channels channels form one spectral window and the other
+    channels form a second one. Every row is split into a row for each of
+    the two spectral windows.
+    """
+    with casacore.tables.table(input_ms) as source:
+        n_rows = source.nrows()
+        n_channels = source.getcell("DATA", 0).shape[0]
+        ranges = [(0, n_first_channels), (n_first_channels, n_channels)]
+        ms = make_table_without_fixed_shapes(source, output_ms, 2 * n_rows)
+        for column in source.colnames():
+            if not source.iscelldefined(column, 0):
+                continue
+            values = source.getcol(column)
+            for window, (start, end) in enumerate(ranges):
+                if column == "DATA_DESC_ID":
+                    window_values = np.full(n_rows, window)
+                elif values.ndim == 3:
+                    window_values = values[:, start:end, :]
+                else:
+                    window_values = values
+                ms.putcol(column, window_values, window, n_rows, 2)
+        ms.putkeyword("MS_VERSION", source.getkeyword("MS_VERSION"))
+        for keyword, value in source.getkeywords().items():
+            if not isinstance(value, str) or not value.startswith("Table: "):
+                continue
+            subtable_path = os.path.join(output_ms, keyword)
+            with casacore.tables.table(value[len("Table: ") :]) as subtable:
+                if keyword == "SPECTRAL_WINDOW":
+                    windows = make_table_without_fixed_shapes(
+                        subtable, subtable_path, 2
+                    )
+                    for column in subtable.colnames():
+                        cell = subtable.getcell(column, 0)
+                        for window, (start, end) in enumerate(ranges):
+                            if column == "NUM_CHAN":
+                                windows.putcell(column, window, end - start)
+                            elif isinstance(cell, np.ndarray):
+                                windows.putcell(
+                                    column, window, cell[start:end]
+                                )
+                            else:
+                                windows.putcell(column, window, cell)
+                    windows.close()
+                else:
+                    subtable.copy(subtable_path, deep=True).close()
+            ms.putkeyword(keyword, "Table: " + subtable_path)
+        ms.close()
+    with casacore.tables.table(
+        os.path.join(output_ms, "DATA_DESCRIPTION"), readonly=False
+    ) as data_descriptions:
+        data_descriptions.addrows(1)
+        data_descriptions.putcell("SPECTRAL_WINDOW_ID", 1, 1)
+        for column in ["POLARIZATION_ID", "FLAG_ROW"]:
+            data_descriptions.putcell(
+                column, 1, data_descriptions.getcell(column, 0)
+            )
+
+
+def swap_spectral_windows(ms):
+    """
+    Swaps the data descriptors of a set with two spectral windows, so that the
+    data descriptors are in descending frequency order.
+    """
+    with casacore.tables.table(ms, readonly=False) as rows:
+        rows.putcol("DATA_DESC_ID", 1 - rows.getcol("DATA_DESC_ID"))
+    with casacore.tables.table(
+        os.path.join(ms, "DATA_DESCRIPTION"), readonly=False
+    ) as data_descriptions:
+        data_descriptions.putcol(
+            "SPECTRAL_WINDOW_ID", np.array([1, 0], dtype=np.int32)
+        )
+
+
+def reverse_channel_frequencies(ms, window):
+    """
+    Reverses the channel frequencies of a spectral window, so that these are
+    in descending order.
+    """
+    with casacore.tables.table(
+        os.path.join(ms, "SPECTRAL_WINDOW"), readonly=False
+    ) as windows:
+        frequencies = windows.getcell("CHAN_FREQ", window)
+        windows.putcell("CHAN_FREQ", window, frequencies[::-1].copy())
 
 
 @pytest.fixture
@@ -1146,6 +1252,117 @@ class TestLongSystem:
                 rms_target_pct=0.0005,
                 lenient_drms_factor=0.0005,
             )
+
+    def test_multi_spectral_window_shared_facets(
+        self, mwa_model_file_fixture, mwa_region_file_fixture
+    ):
+        """
+        Check that shared facet reads and writes with facet corrections give
+        the same results as reading and writing per facet, for a set with two
+        spectral windows that differ in their number of channels. The gains
+        depend on frequency, so that every spectral window needs its own
+        solutions. The second major iteration makes the residual depend on
+        the predicted model visibilities, so that the shared writes are
+        covered too. Smeared direction dependent psfs are compared as well,
+        since shared reads rotate and smear them while gridding.
+        """
+        require_everybeam()
+        solution_file = "multi_spectral_window_solutions.h5"
+        make_h5parm(solution_file, "diagonal", 8, tcf.MWA_MS, 4)
+        set_test_gains_in_solution_file(solution_file)
+        with h5py.File(solution_file, "a") as table:
+            # times, freq, ant, dir, pol
+            amplitudes = table["sol000/amplitude000/val"]
+            slope = np.linspace(1.0, 1.8, amplitudes.shape[1])
+            amplitudes[...] *= slope[
+                np.newaxis, :, np.newaxis, np.newaxis, np.newaxis
+            ]
+
+        single_window_set = "mwa-simulation-single-spectral-window.ms"
+        dp3_run = f"DP3 msin={tcf.MWA_MS} msin.ntimes=4 msout={single_window_set} msout.overwrite=True steps=[phaseshift,h5parmpredict] phaseshift.phasecenter=[10h12m45.111,-26d37m20.486] h5parmpredict.sourcedb=testmodel.txt h5parmpredict.usebeammodel=True h5parmpredict.applycal.parmdb={solution_file} h5parmpredict.applycal.correction=amplitude000 h5parmpredict.coefficients_path=mwa_full_embedded_element_pattern.h5 h5parmpredict.applycal.missingantennabehavior=unit"
+        validate_call(dp3_run.split())
+        validate_call(
+            f"taql update {single_window_set} set FLAG=False".split()
+        )
+
+        multi_window_set = "mwa-simulation-two-spectral-windows.ms"
+        if os.path.isdir(multi_window_set):
+            shutil.rmtree(multi_window_set)
+        split_into_two_spectral_windows(
+            single_window_set, multi_window_set, 128
+        )
+
+        base_cmd = f"{tcf.WSCLEAN} -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -apply-facet-solutions {solution_file} amplitude000,phase000 -apply-facet-beam -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 2 -mwa-path . -pb-grid-size 32"
+        per_facet_name = name("multi-spectral-window-per-facet")
+        shared_name = name("multi-spectral-window-shared")
+        validate_call(
+            f"{base_cmd} -name {per_facet_name} {multi_window_set}".split()
+        )
+        validate_call(
+            f"{base_cmd} -shared-facet-reads -shared-facet-writes -name {shared_name} {multi_window_set}".split()
+        )
+
+        for image_type in ["dirty", "residual", "model", "image", "psf"]:
+            compare_cleaned_images_equivalence(
+                f"{per_facet_name}-{image_type}.fits",
+                f"{shared_name}-{image_type}.fits",
+                rms_target_pct=0.0005,
+                lenient_drms_factor=0.0005,
+            )
+        # The corrections should restore the flux density of the sources.
+        for position in [(0, 0, 975, 977), (0, 0, 71, 945), (0, 0, 95, 101)]:
+            check_image_pixel(
+                position, 1.0, f"{shared_name}-image-pb.fits", 0.1
+            )
+
+        # With shared reads, the rotation and smearing of direction dependent
+        # psfs are applied while gridding, by the same callback as the facet
+        # corrections.
+        psf_cmd = f"{tcf.WSCLEAN} -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 2 -dd-psf-grid 2 2 -parallel-deconvolution 512 -apply-time-frequency-smearing"
+        per_facet_psf_name = name("multi-spectral-window-psfs-per-facet")
+        shared_psf_name = name("multi-spectral-window-psfs-shared")
+        validate_call(
+            f"{psf_cmd} -name {per_facet_psf_name} {multi_window_set}".split()
+        )
+        validate_call(
+            f"{psf_cmd} -shared-facet-reads -shared-facet-writes -name {shared_psf_name} {multi_window_set}".split()
+        )
+        for image_type in ["dirty", "residual", "model", "image"] + [
+            f"d{index:04d}-psf" for index in range(4)
+        ]:
+            compare_cleaned_images_equivalence(
+                f"{per_facet_psf_name}-{image_type}.fits",
+                f"{shared_psf_name}-{image_type}.fits",
+                rms_target_pct=0.0005,
+                lenient_drms_factor=0.0005,
+            )
+
+        # The order of the data descriptors should not affect the results.
+        swapped_set = "mwa-simulation-swapped-spectral-windows.ms"
+        if os.path.isdir(swapped_set):
+            shutil.rmtree(swapped_set)
+        shutil.copytree(multi_window_set, swapped_set)
+        swap_spectral_windows(swapped_set)
+        swapped_name = name("multi-spectral-window-swapped")
+        validate_call(
+            f"{base_cmd} -shared-facet-reads -shared-facet-writes -name {swapped_name} {swapped_set}".split()
+        )
+        for image_type in ["dirty", "residual", "model", "image", "psf"]:
+            compare_cleaned_images_equivalence(
+                f"{shared_name}-{image_type}.fits",
+                f"{swapped_name}-{image_type}.fits",
+                rms_target_pct=0.0005,
+                lenient_drms_factor=0.0005,
+            )
+
+        # The gridder requires ascending channel frequencies, which should be
+        # reported before the gridding starts. A negative return code means
+        # that the program was ended by a signal instead.
+        reverse_channel_frequencies(swapped_set, 1)
+        result = subprocess.run(
+            f"{base_cmd} -shared-facet-reads -shared-facet-writes -name {swapped_name} {swapped_set}".split()
+        )
+        assert result.returncode > 0
 
     def test_full_jones_facet_corrections(
         self, lofar_model_file_fixture, lofar_region_file_fixture

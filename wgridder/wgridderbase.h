@@ -49,6 +49,9 @@ struct VisibilityCallbackData {
    */
   // The band of every data descriptor, indexed by data descriptor id.
   const aocommon::MultiBandData *bands = nullptr;
+  // The solution responses of every data descriptor, indexed by data
+  // descriptor id. Used instead of parm_response.
+  std::span<const std::complex<float> *> band_parm_responses = {};
   // The data descriptor id of every row.
   std::span<const size_t> data_desc_ids = {};
   // The number of channels of every data descriptor, indexed by data

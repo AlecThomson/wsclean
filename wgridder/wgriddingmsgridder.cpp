@@ -156,7 +156,7 @@ void WGriddingMSGridder::GridSharedIrregularMeasurementSetChunk(
     std::span<const double> frequencies, const double* uvws,
     const std::complex<float>* visibilities, size_t n_visibilities,
     const std::pair<size_t, size_t>* antennas, const size_t* time_offsets, const double* intervals,
-    size_t n_antennas, const std::vector<std::complex<float>>& parm_response,
+    size_t n_antennas, std::span<const std::complex<float>*> band_parm_responses,
     const BeamResponseCacheChunk& beam_response) {
   const aocommon::VectorMap<size_t> n_channels_per_band =
       aocommon::GetDataDescIdToChannelCountMap(bands);
@@ -170,13 +170,14 @@ void WGriddingMSGridder::GridSharedIrregularMeasurementSetChunk(
                                         std::span(visibilities, n_visibilities));
     return;
   }
-  // The callback for irregular data does not use the first three values; it
-  // uses the band of each row instead.
+  // The callback for irregular data does not use the first three values and
+  // the solution response; it uses the band of each row instead.
   const aocommon::BandData& first_band = *bands.begin();
   VisibilityCallbackData data(first_band.ChannelCount(), first_band, 0, antennas, visibilities,
-                              uvws, time_offsets, intervals, this, n_antennas, parm_response.data(),
+                              uvws, time_offsets, intervals, this, n_antennas, nullptr,
                               beam_response);
   data.bands = &bands;
+  data.band_parm_responses = band_parm_responses;
   if (apply_corrections) {
     gridder_->AddIrregularInversionDataWithCorrectionCallback(
         GetGainMode(), n_polarizations, row_data_desc_ids, n_channels, row_lookup, frequencies,

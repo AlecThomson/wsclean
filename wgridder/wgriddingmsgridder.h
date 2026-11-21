@@ -37,7 +37,7 @@ class WGriddingMSGridder final : public MsGridder {
       const std::complex<float>* visibilities, size_t n_visibilities,
       const std::pair<size_t, size_t>* antennas, const size_t* time_offsets,
       const double* intervals, size_t n_antennas,
-      const std::vector<std::complex<float>>& parm_response,
+      std::span<const std::complex<float>*> band_parm_responses,
       const BeamResponseCacheChunk& beam_response) final;
   void FinishInversion() final;
 

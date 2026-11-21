@@ -128,9 +128,11 @@ const std::complex<float> VisibilityCallback(size_t index, const VisibilityCallb
     const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> empty_beam_response;
     const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> &cached_beam_response =
         ApplyBeam ? data.beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
+    const std::complex<float> *parm_response =
+        IsIrregular ? data.band_parm_responses[data_desc_id] : data.parm_response;
     gridder->FindAndApplySingleCorrection<Mode, NParms, ModifierBehaviour::kApply, ApplyBeam,
                                           ApplyForward, HasH5Parm>(
-        data.parm_response, channel, n_channels, data_desc_id, data.n_antennas, visibilities_temp,
+        parm_response, channel, n_channels, data_desc_id, data.n_antennas, visibilities_temp,
         nullptr, antenna_pair.first, antenna_pair.second, time_offset, nullptr,
         cached_beam_response);
   }
