@@ -800,7 +800,8 @@ class VisibilityModifier {
     }
   }
 
-  void SetFacetDirection(double ra, double dec) {
+  void SetFacetDirection(const std::string& facet_name, double ra, double dec) {
+    facet_name_ = facet_name;
     _facetDirectionRA = ra;
     _facetDirectionDec = dec;
   }
@@ -851,7 +852,8 @@ class VisibilityModifier {
   aocommon::MultiArray<std::complex<float>, std::complex<float>> interpolated_solutions_scratch_;
   aocommon::JaggedArray<uint32_t> channel_interpolation_table_;
 
-  void InitializeCacheParmResponseForDataDescId(std::vector<std::complex<float>>& band_response,
+  void InitializeCacheParmResponseForDataDescId(const std::string& h5_source_name,
+                                                std::vector<std::complex<float>>& band_response,
                                                 const std::vector<std::string>& antenna_names,
                                                 const aocommon::BandData& band, size_t ms_index,
                                                 size_t data_desc_id);
@@ -933,6 +935,7 @@ class VisibilityModifier {
   const std::vector<schaapcommon::h5parm::SolTab*>* _secondSolutions = nullptr;
   const std::vector<schaapcommon::h5parm::GainType>* _gainTypes = nullptr;
   /** @} */
+  std::string facet_name_;
   double _facetDirectionRA = 0.0;
   double _facetDirectionDec = 0.0;
   AverageCorrection correction_sum_;

@@ -1572,7 +1572,8 @@ void MSGridderManager::InitializeGridderForFacet(bool is_first_polarization, MsG
     gridder.SetImageHeight(facet->GetUntrimmedBoundingBox().Height());
     gridder.SetTrimSize(facet->GetTrimmedBoundingBox().Width(),
                         facet->GetTrimmedBoundingBox().Height());
-    gridder.GetVisibilityModifier().SetFacetDirection(facet->RA(), facet->Dec());
+    gridder.GetVisibilityModifier().SetFacetDirection(facet->DirectionLabel(), facet->RA(),
+                                                      facet->Dec());
   } else {
     gridder.SetImageWidth(settings_.paddedImageWidth);
     gridder.SetImageHeight(settings_.paddedImageHeight);

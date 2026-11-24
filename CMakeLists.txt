@@ -7,8 +7,8 @@ include(FetchContent)
 include(CMakeVersionInfo.txt)
 
 set(AOCOMMON_COMMIT 3d1f4611f19f922e787d06a98e479acb4cd62b3f)
-set(SCHAAPCOMMON_COMMIT 35f91f8039d5d5d0cd73ddbb75af03898d185f05)
-set(RADLER_COMMIT 703c1bd79aa97a27e9a69076ebf4f95f18f02bec)
+set(SCHAAPCOMMON_COMMIT e79ec8c6866a1bce6c6f8d46e7eb6f5e829f3f22)
+set(RADLER_COMMIT bb56daebde8eb8adfb3e5e1df937ba8dabe75f9b)
 
 add_compile_options(
   -O3

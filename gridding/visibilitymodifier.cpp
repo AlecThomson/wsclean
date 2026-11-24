@@ -3,6 +3,8 @@
 #include "../msproviders/synchronizedms.h"
 #include "../structures/observationinfo.h"
 
+#include <aocommon/logger.h>
+
 #ifdef HAVE_EVERYBEAM
 #include <EveryBeam/load.h>
 #include <EveryBeam/everybeam.h>
@@ -141,8 +143,9 @@ void VisibilityModifier::InitializeMockResponse(
 }
 
 void VisibilityModifier::InitializeCacheParmResponseForDataDescId(
-    std::vector<std::complex<float>>& band_response, const std::vector<std::string>& antenna_names,
-    const aocommon::BandData& band, size_t ms_index, size_t data_desc_id) {
+    const std::string& h5_source_name, std::vector<std::complex<float>>& band_response,
+    const std::vector<std::string>& antenna_names, const aocommon::BandData& band, size_t ms_index,
+    size_t data_desc_id) {
   using schaapcommon::h5parm::JonesParameters;
   const size_t n_parms = NValuesPerSolution(ms_index);
   const size_t n_times = _cachedMSTimes[ms_index]->size();
@@ -150,12 +153,10 @@ void VisibilityModifier::InitializeCacheParmResponseForDataDescId(
   const size_t solution_index = _h5parms->size() == 1 ? 0 : ms_index;
   const std::vector<double> freqs(band.begin(), band.end());
   const size_t response_size = n_times * freqs.size() * n_antenna * n_parms;
-  const std::string dir_name =
-      (*_h5parms)[solution_index].GetNearestSource(_facetDirectionRA, _facetDirectionDec);
   schaapcommon::h5parm::SolTab* first_solution = (*_firstSolutions)[solution_index];
   schaapcommon::h5parm::SolTab* second_solution =
       _secondSolutions->empty() ? nullptr : (*_secondSolutions)[solution_index];
-  const size_t dir_index = first_solution->GetDirIndex(dir_name);
+  const size_t dir_index = first_solution->GetDirIndex(h5_source_name);
   JonesParameters jones_parameters(
       freqs, *_cachedMSTimes[ms_index], antenna_names, (*_gainTypes)[solution_index],
       JonesParameters::InterpolationType::NEAREST, dir_index, first_solution, second_solution,
@@ -176,6 +177,20 @@ void VisibilityModifier::InitializeCacheParmResponse(const std::vector<std::stri
   // Only extract DD solutions if the corresponding cache entry is empty.
   SolutionsResponseMap& parm_response = _cachedParmResponse[ms_index];
   if (parm_response.Empty()) {
+    const size_t solution_index = _h5parms->size() == 1 ? 0 : ms_index;
+    const std::vector<schaapcommon::h5parm::H5Source> h5sources =
+        (*_h5parms)[solution_index].GetSources();
+    const schaapcommon::h5parm::H5Source* source =
+        schaapcommon::h5parm::GetSource(h5sources, facet_name_);
+    if (!source) {
+      source =
+          &schaapcommon::h5parm::GetNearestSource(h5sources, _facetDirectionRA, _facetDirectionDec);
+      aocommon::Logger::Warn << "Warning: can't find source for facet named '" << facet_name_
+                             << "' in h5parm file.\n"
+                                "Using nearest source, which is '"
+                             << source->name << "'.\n";
+    }
+
     if (uses_frequency_bda_) {
       // In BDA mode, the channels are interpolated from the data_desc_id with
       // the most channels.
@@ -183,8 +198,8 @@ void VisibilityModifier::InitializeCacheParmResponse(const std::vector<std::stri
       const aocommon::BandData& band(selected_bands[max_channel_id]);
       const size_t n_channels = band.ChannelCount();
       std::vector<std::complex<float>>& band_response = parm_response.AlwaysEmplace(0);
-      InitializeCacheParmResponseForDataDescId(band_response, antenna_names, band, ms_index,
-                                               max_channel_id);
+      InitializeCacheParmResponseForDataDescId(source->name, band_response, antenna_names, band,
+                                               ms_index, max_channel_id);
 
       const size_t n_parms = NValuesPerSolution(ms_index);
       interpolated_solutions_scratch_.Resize(n_channels * n_parms);
@@ -192,8 +207,8 @@ void VisibilityModifier::InitializeCacheParmResponse(const std::vector<std::stri
       for (size_t data_desc_id : selected_bands.DataDescIds()) {
         const aocommon::BandData& band = selected_bands[data_desc_id];
         std::vector<std::complex<float>>& band_response = parm_response.AlwaysEmplace(data_desc_id);
-        InitializeCacheParmResponseForDataDescId(band_response, antenna_names, band, ms_index,
-                                                 data_desc_id);
+        InitializeCacheParmResponseForDataDescId(source->name, band_response, antenna_names, band,
+                                                 ms_index, data_desc_id);
       }
     }
   }

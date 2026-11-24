@@ -161,7 +161,7 @@ BOOST_FIXTURE_TEST_CASE(load_and_average, ImageSetFixtureBase) {
   // The total linear integrated sum should be a complete
   // weighting of all input channels
   Image linearIntegrated(width, height);
-  imageSet.GetLinearIntegrated(linearIntegrated);
+  imageSet.GetIntegrated(linearIntegrated);
   BOOST_CHECK_CLOSE_FRACTION(linearIntegrated[0],
                              double(1 * 4 + 4 * 4 + 16 * 0 + 2 * 4 + 8 * 4 + 32 * 0 + 64 * 0 +
                                     256 * 1 + 1024 * 1 + 128 * 0 + 512 * 1 + 2048 * 1) /

@@ -197,22 +197,73 @@ def reverse_channel_frequencies(ms, window):
         windows.putcell("CHAN_FREQ", window, frequencies[::-1].copy())
 
 
-@pytest.fixture
-def lofar_model_file_fixture():
-    model_3c196 = """Format = Name, Patch, Type, Ra, Dec, I, Q, U, V, SpectralIndex, LogarithmicSI, ReferenceFrequency='150.e6', MajorAxis, MinorAxis, Orientation
+def make_lofar_model_file(merge_facets=False):
+    model_3c196 = f"""\
+Format = Name, Patch, Type, Ra, Dec, I, Q, U, V, SpectralIndex, LogarithmicSI, ReferenceFrequency='150.e6', MajorAxis, MinorAxis, Orientation
 ,A,POINT, 08:13:36.0, 48.13.03.000,
 ,B,POINT, 08:23:36.0, 48.13.03.000,
 ,C,POINT, 08:03:36.0, 48.13.03.000,
+"""
+
+    if not merge_facets:
+        model_3c196 += f"""\
 ,D,POINT, 08:13:36.0, 49.45.00.000,
 ,E,POINT, 08:13:36.0, 47.15.00.000,
+"""
+
+    top_facet = "B" if merge_facets else "D"
+    bottom_facet = "A" if merge_facets else "E"
+
+    enable_polarized = not merge_facets
+    if enable_polarized:
+        model_3c196 += f"""\
 3c196, A, POINT, 08:13:36.0, 48.13.03.000, 0, 1, 0, 0, [0.0], false, , , ,
 left, B, POINT, 08:23:36.0, 48.13.03.000, 0, 0, 1, 0, [0.0], false, , , ,
 right, C, POINT, 08:03:36.0, 48.13.03.000, 0, 0, 0, 1, [0.0], false, , , ,
-top, D, POINT, 08:13:36.0, 49.45.00.000, 1, 0, 0, 0, [0.0], false, , , ,
-bottom, E, POINT, 08:13:36.0, 47.15.00.000, 0, -1, 0, 0, [0.0], false, , , ,
+top, {top_facet}, POINT, 08:13:36.0, 49.45.00.000, 1, 0, 0, 0, [0.0], false, , , ,
+bottom, {bottom_facet}, POINT, 08:13:36.0, 47.15.00.000, 0, -1, 0, 0, [0.0], false, , , ,
 """
+    else:
+        model_3c196 += f"""\
+3c196, A, POINT, 08:13:36.0, 48.13.03.000, 1, 0, 0, 0, [0.0], false, , , ,
+left, B, POINT, 08:23:36.0, 48.13.03.000, 1, 0, 0, 0, [0.0], false, , , ,
+right, C, POINT, 08:03:36.0, 48.13.03.000, 1, 0, 0, 0, [0.0], false, , , ,
+top, {top_facet}, POINT, 08:13:36.0, 49.45.00.000, 1, 0, 0, 0, [0.0], false, , , ,
+bottom, {bottom_facet}, POINT, 08:13:36.0, 47.15.00.000, 1, 0, 0, 0, [0.0], false, , , ,
+"""
+
     with open("testmodel.txt", "w") as f:
         f.write(model_3c196)
+
+
+def make_lofar_region_file(merge_facets=False):
+    direction_names = (
+        ["A", "B", "C", "B", "A"]
+        if merge_facets
+        else ["A", "B", "C", "D", "E"]
+    )
+
+    # Created using:
+    # ds9_facet_generator.py --h5 out.h5 --ms LOFAR_3C196.ms/ --imsize 2500 --pixelscale 600 --outputfile 3c196-with-5-facets.reg
+    # The h5 parm can be created with Dp3, e.g.:
+    # DP3 msin=3c196-simulation.ms/ msout=test.ms msout.overwrite=True steps=[ddecal] ddecal.sourcedb=testmodel.txt ddecal.h5parm=out.h5 ddecal.solint=100 ddecal.mode=scalar ddecal.solveralgorithm=directioniterative
+    facets_3c196 = f"""# Region file format: DS9 version 4.1
+global color=green dashlist=8 3 width=1 font="helvetica 10 normal roman" select=1
+fk5
+
+polygon(124.65026,47.72693,124.65027,48.97713,122.14973,48.97713,122.14974,47.72693) # text={direction_names[0]}
+point(123.4,48.2175)
+polygon(170.51499,-18.67893,242.70949,37.18997,245.26832,39.29522,124.65027,48.97713,124.65026,47.72693,156.25106,-22.65241) # text={direction_names[1]}
+point(125.9,48.2175)
+polygon(4.05193,37.22353,76.33129,-18.69386,90.54899,-22.65230,122.14974,47.72693,122.14973,48.97713,1.53191,39.29548) # text={direction_names[2]}
+point(120.9,48.2175)
+polygon(1.53191,39.29548,122.14973,48.97713,124.65027,48.97713,245.26832,39.29522) # text={direction_names[3]}
+point(123.4,49.75)
+polygon(156.25106,-22.65241,124.65026,47.72693,122.14974,47.72693,90.54899,-22.65230) # text={direction_names[4]}
+point(123.4,47.25)
+"""
+    with open("3c196-with-5-facets.reg", "w") as f:
+        f.write(facets_3c196)
 
 
 @pytest.fixture
@@ -229,26 +280,6 @@ bottomright, D, POINT, 09:37:54.141, -33.44.39.62, 1, 0, 0, 0, [0.0], false, , ,
 """
     with open("testmodel.txt", "w") as f:
         f.write(model_mwa)
-
-
-@pytest.fixture
-def lofar_region_file_fixture():
-    # Created using:
-    # ds9_facet_generator.py --h5 out.h5 --ms LOFAR_3C196.ms/ --imsize 2500 --pixelscale 600 --outputfile 3c196-with-5-facets.reg
-    # The h5 parm can be created with Dp3, e.g.:
-    # DP3 msin=3c196-simulation.ms/ msout=test.ms msout.overwrite=True steps=[ddecal] ddecal.sourcedb=testmodel.txt ddecal.h5parm=out.h5 ddecal.solint=100 ddecal.mode=scalar ddecal.solveralgorithm=directioniterative
-    facets_3c196 = """# Region file format: DS9 version 4.1
-global color=green dashlist=8 3 width=1 font="helvetica 10 normal roman" select=1
-fk5
-
-polygon(124.65026,47.72693,124.65027,48.97713,122.14973,48.97713,122.14974,47.72693)
-polygon(170.51499,-18.67893,242.70949,37.18997,245.26832,39.29522,124.65027,48.97713,124.65026,47.72693,156.25106,-22.65241)
-polygon(4.05193,37.22353,76.33129,-18.69386,90.54899,-22.65230,122.14974,47.72693,122.14973,48.97713,1.53191,39.29548)
-polygon(1.53191,39.29548,122.14973,48.97713,124.65027,48.97713,245.26832,39.29522)
-polygon(156.25106,-22.65241,124.65026,47.72693,122.14974,47.72693,90.54899,-22.65230)
-"""
-    with open("3c196-with-5-facets.reg", "w") as f:
-        f.write(facets_3c196)
 
 
 @pytest.fixture
@@ -907,10 +938,10 @@ class TestLongSystem:
                 image_name = prefix + "-MFS-" + postfix
                 assert os.path.isfile(image_name)
 
-    def test_iquv_facet_beam_corrections(
-        self, lofar_model_file_fixture, lofar_region_file_fixture
-    ):
+    def test_iquv_facet_beam_corrections(self):
         require_everybeam()
+        make_lofar_region_file()
+        make_lofar_model_file()
         # Dp3 is used to predict 5 sources with different IQUV values into the measurement set
         dp3_run = f"DP3 msin={tcf.LOFAR_3C196_MS} msout=3c196-simulation.ms msout.overwrite=True steps=[predict] predict.sourcedb=testmodel.txt predict.usebeammodel=True"
         validate_call(dp3_run.split())
@@ -1004,9 +1035,59 @@ class TestLongSystem:
         # validate_call(predict_cmd.split())
         # assert_taql(taql_cmd, 0)
 
-    def test_facet_scalar_corrections(
-        self, lofar_model_file_fixture, lofar_region_file_fixture
-    ):
+    def test_duplicate_facet_names(self):
+        require_everybeam()
+        make_lofar_region_file(True)
+        make_lofar_model_file(True)
+
+        # Create the solution file
+        solution_file = "duplicate_facet_names.h5"
+        make_h5parm(solution_file, "scalar", 1)
+        set_test_gains_in_solution_file(solution_file)
+
+        # Predict 5 Stokes I sources into the measurement set
+        dp3_run = f"DP3 msin={tcf.LOFAR_3C196_MS} msout=3c196-simulation.ms msout.overwrite=True steps=[h5parmpredict] h5parmpredict.sourcedb=testmodel.txt h5parmpredict.usebeammodel=True h5parmpredict.applycal.parmdb={solution_file} h5parmpredict.applycal.correction=amplitude000"
+        validate_call(dp3_run.split())
+
+        # Run a I-only deconvolution with facets and beam
+        base_cmd = f"""{tcf.WSCLEAN} -name duplicate_facet_names
+-parallel-gridding 4 -facet-regions 3c196-with-5-facets.reg -apply-facet-beam
+-apply-facet-solutions {solution_file} amplitude000,phase000 -size 2500 2500
+-scale 10asec -taper-gaussian 1amin -niter 1000 -mgain 0.8
+-nmiter 1 -maxuvw-m 20000"""
+        cmd = base_cmd + " 3c196-simulation.ms"
+        validate_call(cmd.split())
+
+        check_image_pixel(
+            i_source_pos, 1.0, "duplicate_facet_names-image-pb.fits"
+        )
+        check_image_pixel(
+            q_source_pos, 1.0, "duplicate_facet_names-image-pb.fits"
+        )
+        check_image_pixel(
+            negative_q_source_pos, 1.0, "duplicate_facet_names-image-pb.fits"
+        )
+        check_image_pixel(
+            u_source_pos, 1.0, "duplicate_facet_names-image-pb.fits"
+        )
+        check_image_pixel(
+            v_source_pos, 1.0, "duplicate_facet_names-image-pb.fits"
+        )
+
+        # Check consistency of Stokes I predict
+        predict_base_cmd = f"""{tcf.WSCLEAN} -predict -name duplicate_facet_names
+-parallel-gridding 4 -facet-regions 3c196-with-5-facets.reg -apply-facet-beam
+-apply-facet-solutions {solution_file} amplitude000,phase000
+-maxuvw-m 20000 -model-column PREDICTED_DATA"""
+        predict_cmd = predict_base_cmd + " 3c196-simulation.ms"
+        validate_call(predict_cmd.split())
+
+        taql_cmd = f"select PREDICTED_DATA-MODEL_DATA FROM 3c196-simulation.ms WHERE sumsqr(UVW) < 20000*20000 && ANY(ABS(PREDICTED_DATA-MODEL_DATA) > 1e-3)"
+        assert_taql(taql_cmd, 0)
+
+    def test_facet_scalar_corrections(self):
+        make_lofar_region_file()
+        make_lofar_model_file()
         solution_file = "scalar_correction_solutions.h5"
         make_h5parm(solution_file, "scalar", 1)
         set_test_gains_in_solution_file(solution_file)
@@ -1037,10 +1118,9 @@ class TestLongSystem:
         taql_cmd = f"select PREDICTED_DATA-MODEL_DATA FROM 3c196-simulation.ms WHERE sumsqr(UVW) < 20000*20000 && ANY(PREDICTED_DATA-MODEL_DATA > 1e-3)"
         assert_taql(taql_cmd, 0)
 
-    def test_iquv_facet_dual_corrections(
-        self, lofar_model_file_fixture, lofar_region_file_fixture
-    ):
+    def test_iquv_facet_dual_corrections(self):
         require_everybeam()
+        make_lofar_region_file()
         # Perform simple solve to get a hdf5 parm file
         solution_file = "dual_correction_solutions.h5"
         make_h5parm(solution_file, "diagonal", 1)
@@ -1098,14 +1178,14 @@ class TestLongSystem:
             i_source_pos, 1.0, "facet-dual-corrections-image-pb.fits"
         )
 
-    def test_time_bda_facet_dual_corrections(
-        self, lofar_model_file_fixture, lofar_region_file_fixture
-    ):
+    def test_time_bda_facet_dual_corrections(self):
         """
         Predict a skymodel with corruptions in DP3, writing the output with BDA.
         Check that wsclean corrects for the corruptions correctly.
         """
         require_everybeam()
+        make_lofar_region_file()
+        make_lofar_model_file()
         solution_file = "time_bda_dual_correction_solutions.h5"
         make_h5parm(solution_file, "diagonal", 8)
         set_test_gains_in_solution_file(solution_file)
@@ -1179,7 +1259,7 @@ class TestLongSystem:
 
         validate_call(f"taql update {bda_set} set FLAG=False".split())
 
-        base_cmd = f"{tcf.WSCLEAN} -v -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -apply-facet-solutions {solution_file} amplitude000,phase000 -apply-facet-beam -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 1 -no-update-model-required -mwa-path . -pb-grid-size 32"
+        base_cmd = f"{tcf.WSCLEAN} -v -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -apply-facet-solutions {solution_file} amplitude000,phase000 -apply-facet-beam -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 1 -no-update-model-required -mwa-path . -pb-grid-size 32 -no-solution-directions-check"
         if use_bda == "bda with shared facets":
             base_cmd += " -shared-facet-reads -shared-facet-writes"
         cmd = f"{base_cmd} -name frequency-bda-facet-corrections {bda_set}"
@@ -1225,7 +1305,7 @@ class TestLongSystem:
 
         validate_call(f"taql update {bda_set} set FLAG=False".split())
 
-        base_cmd = f"{tcf.WSCLEAN} -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 2"
+        base_cmd = f"{tcf.WSCLEAN} -parallel-gridding 4 -facet-regions mwa-with-4-facets.reg -size 1024 1024 -scale 1amin -taper-gaussian 5amin -niter 1000 -mgain 0.8 -nmiter 2 -no-solution-directions-check"
         image_types = ["dirty", "residual", "model", "image"]
         if mode == "smeared dd psfs":
             base_cmd += " -dd-psf-grid 2 2 -parallel-deconvolution 512 -apply-time-frequency-smearing"
@@ -1364,10 +1444,10 @@ class TestLongSystem:
         )
         assert result.returncode > 0
 
-    def test_full_jones_facet_corrections(
-        self, lofar_model_file_fixture, lofar_region_file_fixture
-    ):
+    def test_full_jones_facet_corrections(self):
         require_everybeam()
+        make_lofar_region_file()
+        make_lofar_model_file()
         solution_file = "full_jones_correction_solutions.h5"
         make_h5parm(solution_file, "fulljones", 1)
 

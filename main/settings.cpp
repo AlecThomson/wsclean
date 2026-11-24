@@ -5,6 +5,7 @@
 #include <aocommon/logger.h>
 
 #include <schaapcommon/h5parm/h5parm.h>
+#include <schaapcommon/facets/ds9facetfile.h>
 
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 #include <casacore/tables/Tables/TableRecord.h>
@@ -142,17 +143,28 @@ void Settings::Validate() const {
             "input measurement sets.");
       }
 
-      const std::size_t nfacets = FacetReader::CountFacets(facetRegionFilename);
+      schaapcommon::facets::DS9FacetFile facet_file(facetRegionFilename);
+      const schaapcommon::facets::Facet::InitializationData facet_data(
+          pixelScaleX, pixelScaleY, trimmedImageWidth, trimmedImageHeight);
+      const std::vector<schaapcommon::facets::Facet> facets = facet_file.Read(facet_data);
+      std::set<std::string> unique_facet_names;
+      for (const schaapcommon::facets::Facet& facet : facets) {
+        unique_facet_names.insert(facet.DirectionLabel());
+      }
       for (const std::string& facetSolutionFile : facetSolutionFiles) {
         schaapcommon::h5parm::H5Parm h5parm = schaapcommon::h5parm::H5Parm(facetSolutionFile);
-        const size_t nsources = h5parm.GetNumSources();
-        if (nsources != nfacets) {
-          const std::string message = "The number of source directions (" +
-                                      std::to_string(nsources) + ") in h5 facet solution file " +
-                                      facetSolutionFile + " does not match the number of facets (" +
-                                      std::to_string(nfacets) + ") in the facet region file.";
+        const size_t n_sources = h5parm.GetSources().size();
+        if (n_sources != unique_facet_names.size() && n_sources != facets.size()) {
+          const std::string message =
+              "The number of source directions (" + std::to_string(n_sources) +
+              ") in h5 facet solution file " + facetSolutionFile +
+              " does not match the number of facets with unique direction names (" +
+              std::to_string(unique_facet_names.size()) + ") or the total number of directions (" +
+              std::to_string(facets.size()) + ") in the facet region file.";
           if (solutionDirectionsCheck)
-            throw std::runtime_error(message);
+            throw std::runtime_error(message +
+                                     " If this is expected, this error may be disabled with "
+                                     "-no-solution-directions-check.");
           else
             Logger::Warn << message << '\n';
         }
