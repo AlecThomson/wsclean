@@ -41,8 +41,11 @@ inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
                          [[maybe_unused]] aocommon::PolarizationEnum polarization) {
   if constexpr (PolarizationCount == 2) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
-      buffer[ch] = buffer[ch * PolarizationCount] +
-                   buffer[(ch * PolarizationCount + (PolarizationCount - 1))];
+      // Match the Stokes-I conversion from four correlations, which averages
+      // the two parallel hands.
+      buffer[ch] = (buffer[ch * PolarizationCount] +
+                    buffer[(ch * PolarizationCount + (PolarizationCount - 1))]) *
+                   0.5f;
     }
   } else if constexpr (PolarizationCount == 4) {
     for (size_t ch = 0; ch != n_channels; ++ch) {

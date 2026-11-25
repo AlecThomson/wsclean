@@ -931,7 +931,7 @@ class TestFacets:
                 )
             )
             weights = rng.uniform(0, 1, weight_spectrum_shape) + np.array(
-                [1, 2, 3, 4], ndmin=3
+                [1, 2, 3, 6], ndmin=3
             )
             t.putcol("WEIGHT_SPECTRUM", weights)
 

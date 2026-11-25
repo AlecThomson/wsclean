@@ -156,6 +156,14 @@ auto CreateMatrix2x2(MatrixArrayType data) {
     return aocommon::MC2x2F(data);
   }
 }
+
+template <GainMode Mode>
+inline double AverageVisibilityWeight(const float* weights) {
+  constexpr size_t n_visibilities = GetNVisibilities(Mode);
+  double weight_sum = 0.0;
+  for (size_t pol = 0; pol != n_visibilities; ++pol) weight_sum += weights[pol];
+  return weight_sum / n_visibilities;
+}
 }  // namespace internal
 
 /**
@@ -963,9 +971,9 @@ inline void VisibilityModifier::ApplyConjugatedBeamResponse(
     internal::ApplyConjugatedGain<Mode>(data, gain1, gain2);
   }
   if constexpr (internal::ShouldSumCorrection(Behaviour)) {
-    // This assumes that the weights of the polarizations are the same
-    correction_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(gain1), MakeDiagonalIfScalar<Mode>(gain2),
-                              image_weights[channel_index] * weights[0]);
+    correction_sum_.Add<Mode>(
+        MakeDiagonalIfScalar<Mode>(gain1), MakeDiagonalIfScalar<Mode>(gain2),
+        image_weights[channel_index] * internal::AverageVisibilityWeight<Mode>(weights));
   }
 }
 
@@ -992,12 +1000,12 @@ inline void VisibilityModifier::ApplyConjugatedDual(
     internal::ApplyConjugatedGain<Mode>(data, gain_combined_1, gain_combined_2);
   }
   if constexpr (internal::ShouldSumCorrection(Behaviour)) {
-    beam_correction_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(beam1),
-                                   MakeDiagonalIfScalar<Mode>(beam2),
-                                   weights[0] * image_weights[channel_index]);
-    correction_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(gain_combined_1),
-                              MakeDiagonalIfScalar<Mode>(gain_combined_2),
-                              weights[0] * image_weights[channel_index]);
+    beam_correction_sum_.Add<Mode>(
+        MakeDiagonalIfScalar<Mode>(beam1), MakeDiagonalIfScalar<Mode>(beam2),
+        internal::AverageVisibilityWeight<Mode>(weights) * image_weights[channel_index]);
+    correction_sum_.Add<Mode>(
+        MakeDiagonalIfScalar<Mode>(gain_combined_1), MakeDiagonalIfScalar<Mode>(gain_combined_2),
+        internal::AverageVisibilityWeight<Mode>(weights) * image_weights[channel_index]);
   }
 }
 #endif  // HAVE_EVERYBEAM
@@ -1019,10 +1027,11 @@ inline void VisibilityModifier::ApplyConjugatedParmResponse(
     internal::ApplyConjugatedGain<Mode>(data, gain1, gain2);
   }
   if constexpr (internal::ShouldSumCorrection(Behaviour)) {
-    // Assumes that the weights of the polarizations are the same
     const auto gain1 = CreateMatrix2x2OrDiag<NParms, Mode>(parm1);
     const auto gain2 = CreateMatrix2x2OrDiag<NParms, Mode>(parm2);
-    correction_sum_.Add<Mode>(gain1, gain2, image_weights[channel_index] * weights[0]);
+    correction_sum_.Add<Mode>(
+        gain1, gain2,
+        image_weights[channel_index] * internal::AverageVisibilityWeight<Mode>(weights));
   }
 }
 
