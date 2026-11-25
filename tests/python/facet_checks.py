@@ -538,9 +538,10 @@ class TestFacets:
                 "-dd-psf-grid 2 2 -parallel-deconvolution 125"
             )
             suffixes.append("dd-psf")
-            loop_settings = "-nmiter 2 -niter 50 -abs-threshold 0.001"
-        else:
-            loop_settings = "-nmiter 3 -niter 500 -abs-threshold 0.0001"
+        # A shallow clean, because a deep clean of this noiseless data turns
+        # the small differences between shared and per facet gridding into
+        # different choices of components
+        loop_settings = "-nmiter 2 -niter 50 -abs-threshold 0.001"
 
         name_suffix = f"-{'-'.join(suffixes)}"
         optional_args_string = " ".join(optional_args)
@@ -632,12 +633,17 @@ class TestFacets:
                         img_target_rms,
                         img_noise_threshold,
                     ),
-                    (
-                        f"-MFS{pol_infix}-image-pb.fits",
-                        pb_target_rms,
-                        pb_noise_threshold,
-                    ),
                 ]
+                # wsclean only writes a primary beam corrected image when a
+                # beam or solutions are applied
+                if do_apply_facet_beam or solutions == "with_solutions":
+                    image_types.append(
+                        (
+                            f"-MFS{pol_infix}-image-pb.fits",
+                            pb_target_rms,
+                            pb_noise_threshold,
+                        )
+                    )
 
                 for suffix_pattern, target_rms, noise_thresh in image_types:
                     compare_cleaned_images_equivalence(
@@ -879,9 +885,17 @@ class TestFacets:
                 + commands[1]
             )
 
+        loop_settings = "-nmiter 2 -niter 1000000 -auto-threshold 5"
+        if shared_reads == "with_shared_reads":
+            # Shared reads sum the visibilities of two copies in a different
+            # order than those of one (see the model data check below). A deep
+            # clean of this noiseless data turns such small differences into
+            # different choices of components, as a different number of
+            # threads does, so a shallow clean is used.
+            loop_settings = "-nmiter 2 -niter 50 -abs-threshold 0.001"
         # Note: -j 1 enabled to ensure deterministic iteration over visibilities
         for name, command in zip(names, commands):
-            s = f"{tcf.WSCLEAN} -j 1 -nmiter 2 -gridder wgridder -name {name} -facet-regions {tcf.FACETFILE_4FACETS} {tcf.DIMS_SMALL} -interval 10 14 -niter 1000000 -auto-threshold 5 -mgain 0.8 {command}"
+            s = f"{tcf.WSCLEAN} -j 1 -gridder wgridder -name {name} -facet-regions {tcf.FACETFILE_4FACETS} {tcf.DIMS_SMALL} -interval 10 14 {loop_settings} -mgain 0.8 {command}"
             validate_call(s.split())
 
         # Compare images.

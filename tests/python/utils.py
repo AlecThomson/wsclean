@@ -254,6 +254,8 @@ def compare_cleaned_images_equivalence(
         img2_raw = h2[0].data if h2[0].data is not None else h2[1].data
         img1 = np.copy(np.nan_to_num(img1_raw)).flatten()
         img2 = np.copy(np.nan_to_num(img2_raw)).flatten()
+        # Primary beam corrected images are NaN outside the beam
+        is_finite1 = np.isfinite(img1_raw).flatten()
 
     # TEST 1: Global RMS Percentage Difference
     rms1 = np.sqrt(np.mean(img1**2))
@@ -263,9 +265,14 @@ def compare_cleaned_images_equivalence(
     # TEST 2: Spatial dRMS Threshold
     dimage = img1 - img2
     drms = np.sqrt(np.mean(dimage**2))
-    bg_noise = mad_std(img1)
+    # The NaN pixels are left out, otherwise their zeros would lower the noise
+    bg_noise = mad_std(img1[is_finite1])
     lenient_drms_threshold = bg_noise * lenient_drms_factor
-    precision_floor = 1e-6
+    # A different order of adding the visibilities changes the image at the
+    # float precision, relative to its brightest pixel. The noise estimate does
+    # not account for that in noiseless images with an almost empty background,
+    # such as primary beam corrected images.
+    precision_floor = max(1e-6, 1e-6 * np.max(np.abs(img1)))
     if lenient_drms_threshold < precision_floor:
         lenient_drms_threshold = precision_floor
 
