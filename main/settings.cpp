@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include <algorithm>
 #include <sstream>
 
 #include <aocommon/logger.h>
@@ -560,8 +561,17 @@ void Settings::Propagate(bool verbose) {
   // requires XY before YX.
   const bool has_xy = polarizations.count(aocommon::Polarization::XY) != 0;
   const bool has_yx = polarizations.count(aocommon::Polarization::YX) != 0;
-  parallelize_polarizations =
-      !request_polarizations_at_once && polarizations.size() > 1 && (!has_xy || !has_yx);
+  // Without reordering, the predictions of all polarizations are stored in the
+  // same model column of the measurement set. Storing Stokes Q keeps the I that
+  // the column already holds (and V keeps U), so I has to be predicted before Q
+  // and U before V. Instrumental polarizations are stored in their own
+  // correlations, and in-memory data keeps the model of each polarization.
+  const size_t n_stokes = std::count_if(
+      polarizations.begin(), polarizations.end(),
+      [](aocommon::PolarizationEnum p) { return aocommon::Polarization::IsStokes(p); });
+  const bool shares_model_column = !doReorder && !inMemoryData && n_stokes > 1;
+  parallelize_polarizations = !request_polarizations_at_once && polarizations.size() > 1 &&
+                              (!has_xy || !has_yx) && !shares_model_column;
 }
 
 void Settings::RecalculateDerivedDimensions(bool verbose) {

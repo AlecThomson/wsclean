@@ -640,6 +640,41 @@ class TestFacets:
                         lenient_drms_factor=noise_thresh,
                     )
 
+    @pytest.mark.parametrize("use_facets", [False, True])
+    def test_no_reorder_stokes_predictions(
+        self, use_facets, tmp_mwa_mock_full, tmp_mwa_mock_facet
+    ):
+        """
+        Without reordering, the predictions of all polarizations are stored in
+        the model column of the measurement set, while with reordering every
+        polarization has its own model data. The residuals must be the same.
+        """
+        facets = (
+            f"-facet-regions {tcf.FACETFILE_4FACETS}" if use_facets else ""
+        )
+        suffix = "facets" if use_facets else "no-facets"
+        base_cmd = (
+            f"{tcf.WSCLEAN} -parallel-gridding 3 -pol iquv -join-polarizations "
+            "-channels-out 3 -join-channels -no-update-model-required "
+            f"{facets} {tcf.DIMS_SMALL} -nmiter 2 -niter 50 "
+            "-abs-threshold 0.001 -mgain 0.8"
+        )
+        for name, ms in [
+            ("reorder", tmp_mwa_mock_full),
+            ("no-reorder", tmp_mwa_mock_facet),
+        ]:
+            validate_call(
+                f"{base_cmd} -{name} -name stokes-{name}-{suffix} {ms}".split()
+            )
+
+        for pol in ["I", "Q", "U", "V"]:
+            compare_cleaned_images_equivalence(
+                f"stokes-reorder-{suffix}-MFS-{pol}-residual.fits",
+                f"stokes-no-reorder-{suffix}-MFS-{pol}-residual.fits",
+                rms_target_pct=0.0005,
+                lenient_drms_factor=0.0005,
+            )
+
     def test_parallel_gridding(self):
         """
         Run a single gridding cycle (no deconvolution / degridding).
