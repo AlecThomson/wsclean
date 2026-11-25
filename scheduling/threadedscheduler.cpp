@@ -58,6 +58,11 @@ void ThreadedScheduler::RunJob(std::unique_ptr<Job> job, JobCallback finish_call
     return;
   }
 
+  // Resolve the distributed-reordered descriptions before the job is split into
+  // per-facet entries: the facets of a job run concurrently, and resolving
+  // modifies the shared list.
+  ResolveDistributedReordered(gridding_job->msList);
+
   const std::size_t facet_count = gridding_job->facets.size();
   auto result = std::make_unique<GriddingJobResult>();
   result->facets.resize(facet_count);

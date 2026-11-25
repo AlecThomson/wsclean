@@ -6,10 +6,12 @@
 #include <concepts>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -22,6 +24,8 @@
 #include "../gridding/h5solutiondata.h"
 #include "../io/imagecaches.h"
 #include "../main/settings.h"
+#include "../structures/mslistitem.h"
+#include "../msproviders/reordering/reorderedhandle.h"
 #include "../structures/resources.h"
 
 namespace wsclean {
@@ -53,6 +57,54 @@ class JobScheduler {
    * must outlive the scheduler. Without metrics, no timings are recorded.
    */
   void SetMetrics(JobMetrics* metrics) { metrics_ = metrics; }
+
+  /**
+   * Lets this node take ownership of reordered data that a job wrote on it, see
+   * ReorderPieceJob. The scheduler keeps the handle until it is destroyed, which
+   * also removes the part files again (unless keep_files is set), and removes the
+   * given directory once it is empty.
+   */
+  void RegisterReorderedHandle(size_t ms_index, std::vector<size_t> output_channels,
+                               ReorderedHandle&& handle, std::filesystem::path directory,
+                               bool keep_files) {
+    std::lock_guard<std::mutex> lock(reordered_handles_mutex_);
+    reordered_handles_.emplace_back(ms_index, std::move(output_channels), std::move(directory),
+                                    std::move(handle), keep_files);
+  }
+
+  // The handle of the piece that this node wrote, see ReorderPieceJob. The requested
+  // output channel is the part with the returned index. Returns a copy, so that no
+  // reference into the registry escapes the lock. Throws if this node did not write
+  // the output channel of the measurement set.
+  ReorderedHandle GetReorderedHandle(size_t ms_index, size_t output_channel,
+                                     size_t& part_index) const {
+    std::lock_guard<std::mutex> lock(reordered_handles_mutex_);
+    for (const OwnedReorderedData& data : reordered_handles_) {
+      if (data.Matches(ms_index, output_channel, part_index)) return data.Handle();
+    }
+    throw std::runtime_error("Requested reordered data of measurement set " +
+                             std::to_string(ms_index) + ", output channel " +
+                             std::to_string(output_channel) +
+                             ", which was not written on this node");
+  }
+
+  // Replaces the distributed-reordered descriptions of the list by the concrete
+  // descriptions of the pieces that this node wrote. Called once on the node that
+  // executes the job, before the providers are used: by the scheduler, before a
+  // gridding job is split into per-facet tasks, and by the remaining jobs at the
+  // start of their Run().
+  void ResolveDistributedReordered(std::vector<MsListItem>& items) const {
+    for (MsListItem& item : items) {
+      const MSDataDescription& description = *item.ms_description;
+      if (description.IsDistributedReordered()) {
+        size_t part_index;
+        ReorderedHandle handle =
+            GetReorderedHandle(description.MsIndex(), description.OutputChannelIndex(), part_index);
+        item.ms_description = MSDataDescription::ForReordered(std::move(handle), part_index,
+                                                              description.Polarization(), true);
+      }
+    }
+  }
 
   /**
    * Returns the image cache (PSF or residual) of the given interval, creating
@@ -191,6 +243,50 @@ class JobScheduler {
    */
   ImageCacheRegistry own_image_cache_registry_;
   ImageCacheRegistry* image_cache_registry_ = &own_image_cache_registry_;
+
+  // The reordered data that jobs of this node wrote, see
+  // RegisterReorderedHandle(). Destroying it releases the handles, which removes
+  // the part files, and removes the directories. The entries live in a deque,
+  // which never relocates them, so references into them stay valid; they are
+  // therefore neither copyable nor movable.
+  class OwnedReorderedData {
+   public:
+    OwnedReorderedData(size_t ms_index, std::vector<size_t> output_channels,
+                       std::filesystem::path path, ReorderedHandle&& reordered, bool keep)
+        : ms_index_(ms_index),
+          output_channels_(std::move(output_channels)),
+          directory_(std::move(path)),
+          handle_(std::move(reordered)),
+          keep_files_(keep) {}
+
+    ~OwnedReorderedData();
+
+    OwnedReorderedData(const OwnedReorderedData&) = delete;
+    OwnedReorderedData& operator=(const OwnedReorderedData&) = delete;
+
+    // True if this entry contains the given output channel of the given
+    // measurement set; sets part_index to the part index of that channel.
+    bool Matches(size_t ms_index, size_t output_channel, size_t& part_index) const {
+      for (size_t index = 0; index != output_channels_.size(); ++index) {
+        if (ms_index_ == ms_index && output_channels_[index] == output_channel) {
+          part_index = index;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const ReorderedHandle& Handle() const { return handle_; }
+
+   private:
+    size_t ms_index_;
+    std::vector<size_t> output_channels_;
+    std::filesystem::path directory_;
+    ReorderedHandle handle_;
+    bool keep_files_;
+  };
+  mutable std::mutex reordered_handles_mutex_;
+  std::deque<OwnedReorderedData> reordered_handles_;
 
   /**
    * Instead of deleting schedulers after use keep a reusable cache. That way we

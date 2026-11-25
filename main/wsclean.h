@@ -153,6 +153,9 @@ class WSClean {
    * to be reset.
    */
   bool overrideImageSettings(const aocommon::FitsReader& reader);
+  // Prepares the measurement sets for gridding, see ReorderJob, or with -distributed-reorder
+  // ReorderPieceJob.
+  void Reorder(bool is_predict_mode);
   // Resets the model data of the facet groups with the reset distributed to nodes by channel, where
   // possible. Otherwise all jobs will run on the main node. See ChannelResetModelColumnsJob.
   void ResetModelColumns(const ImagingTable::Groups& facet_groups);

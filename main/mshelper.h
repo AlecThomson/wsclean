@@ -1,7 +1,9 @@
 #ifndef WSCLEAN_MSHELPER_H_
 #define WSCLEAN_MSHELPER_H_
 
+#include <map>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <aocommon/multibanddata.h>
@@ -14,6 +16,7 @@
 #include "../structures/mslistitem.h"
 #include "../structures/msselection.h"
 
+#include "jobs/reorderpiecejob.h"
 #include "settings.h"
 
 namespace wsclean {
@@ -40,6 +43,8 @@ class MsHelper {
   const std::vector<ReorderedHandle>& GetReorderedMsHandles() const {
     return reordered_ms_handles_;
   }
+
+  const schaapcommon::reordering::MSSelection& GlobalSelection() const { return global_selection_; }
 
   std::vector<aocommon::VectorMap<schaapcommon::reordering::ChannelRange>> GenerateChannelInfo(
       const ImagingTable& imaging_table, size_t ms_index) const;

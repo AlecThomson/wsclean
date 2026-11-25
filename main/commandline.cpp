@@ -115,6 +115,8 @@ Options can be:
    Force or disable reordering of Measurement Set. This can be faster when the measurement set needs to
    be iterated several times, such as with many major iterations or in channel imaging mode.
    Default: only reorder when in channel imaging mode.
+-distributed-reorder
+   Experimental: with wsclean-mp, each node reorders the measurement sets for its own output channels.
 -in-memory
    Read entire data into memory at the start of the run.
 -sort-ms
@@ -1298,6 +1300,8 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     } else if (param == "reorder") {
       settings.forceReorder = true;
       settings.forceNoReorder = false;
+    } else if (param == "distributed-reorder") {
+      settings.distributed_reorder = true;
     } else if (param == "no-reorder") {
       settings.forceNoReorder = true;
       settings.forceReorder = false;

@@ -149,6 +149,25 @@ std::unique_ptr<typename std::decay_t<JobT>::Result> WSClean::RunJobAndWait(JobT
   return std::unique_ptr<ResultT>(static_cast<ResultT*>(result.release()));
 }
 
+void WSClean::Reorder(bool is_predict_mode) {
+  if (!ReorderJob::IsNeeded(_settings, is_predict_mode)) return;
+  if (!_settings.distributed_reorder) {
+    RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, is_predict_mode));
+    return;
+  }
+  std::vector<ReorderPieceJob> jobs =
+      ReorderPieceJob::Make(_settings, *_msHelper, _imagingTable, is_predict_mode);
+  // Reordering is mostly reading and writing, so each node runs as many pieces at once as it has
+  // threads.
+  constexpr size_t kNWriterGroups = 0;
+  job_scheduler_->Start(kNWriterGroups,
+                        std::max<size_t>(1, std::min(_settings.threadCount, jobs.size())));
+  for (ReorderPieceJob& job : jobs) {
+    job_scheduler_->Run(std::move(job), [](ReorderPieceJob::Result&) {});
+  }
+  job_scheduler_->Finish();
+}
+
 void WSClean::ResetModelColumns(const ImagingTable::Groups& facet_groups) {
   if (!ChannelResetModelColumnsJob::IsPossible(*_msHelper, facet_groups)) {
     RunJobAndWait(ResetModelColumnsJob(*_msHelper, facet_groups));
@@ -518,9 +537,7 @@ void WSClean::RunClean() {
 
     job_scheduler_ = MakeJobScheduler();
     constexpr bool kIsPredictMode = false;
-    if (ReorderJob::IsNeeded(_settings, kIsPredictMode)) {
-      RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, kIsPredictMode));
-    }
+    Reorder(kIsPredictMode);
 
     _infoPerChannel.assign(
         _settings.channelsOut,
@@ -607,9 +624,7 @@ void WSClean::RunPredict() {
     _msHelper = std::make_unique<MsHelper>(_settings, _globalSelection, _msBands);
     job_scheduler_ = MakeJobScheduler();
     constexpr bool kIsPredictMode = true;
-    if (ReorderJob::IsNeeded(_settings, kIsPredictMode)) {
-      RunJobAndWait(ReorderJob(*_msHelper, _imagingTable, kIsPredictMode));
-    }
+    Reorder(kIsPredictMode);
 
     _griddingJobFactory = std::make_unique<GriddingJobFactory>(
         *_msHelper, _settings, _observationInfo, _l_shift, _m_shift, _imagingTable.EntryCount(),

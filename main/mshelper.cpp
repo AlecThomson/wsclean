@@ -1,7 +1,10 @@
 #include "mshelper.h"
 
+#include <algorithm>
 #include <mutex>
 #include <semaphore>
+#include <set>
+#include <stdexcept>
 
 #include <aocommon/counting_semaphore.h>
 #include <aocommon/logger.h>
@@ -139,9 +142,6 @@ void MsHelper::PerformReordering(const ImagingTable& imaging_table, bool is_pred
   std::mutex mutex;
 
   reordered_ms_handles_.resize(settings_.filenames.size());
-  bool use_model = settings_.deconvolutionMGain != 1.0 || is_predict_mode ||
-                   settings_.subtractModel || settings_.continuedRun;
-  bool initial_model_required = settings_.subtractModel || settings_.continuedRun;
 
   if (settings_.parallelReordering != 1) Logger::Info << "Reordering...\n";
 
@@ -151,10 +151,9 @@ void MsHelper::PerformReordering(const ImagingTable& imaging_table, bool is_pred
     aocommon::ScopedCountingSemaphoreLock semaphore_lock(semaphore);
     std::vector<aocommon::VectorMap<ChannelRange>> channels =
         GenerateChannelInfo(imaging_table, ms_index);
-    ReorderedHandle part_ms =
-        ReorderMS(settings_.filenames[ms_index], channels, global_selection_,
-                  settings_.dataColumnName, settings_.modelColumnName,
-                  settings_.modelStorageManager, use_model, initial_model_required, settings_);
+    ReorderedHandle part_ms = ReorderMS(settings_.filenames[ms_index], channels, global_selection_,
+                                        settings_.dataColumnName, settings_.modelColumnName,
+                                        settings_.modelStorageManager, is_predict_mode, settings_);
     std::lock_guard<std::mutex> lock(mutex);
     reordered_ms_handles_[ms_index] = std::move(part_ms);
     if (settings_.parallelReordering != 1)
@@ -242,6 +241,9 @@ std::vector<MsListItem> MsHelper::InitializeMsList(const ImagingTableEntry& entr
         item.ms_description = MSDataDescription::ForInMemory(in_memory_handles_[ms_index],
                                                              entry.part_index_per_ms[ms_index],
                                                              polarization, settings_.UseMpi());
+      } else if (settings_.distributed_reorder) {
+        item.ms_description = MSDataDescription::ForDistributedReordered(
+            ms_index, entry.outputChannelIndex, polarization, settings_.UseMpi());
       } else if (settings_.doReorder) {
         item.ms_description = MSDataDescription::ForReordered(reordered_ms_handles_[ms_index],
                                                               entry.part_index_per_ms[ms_index],

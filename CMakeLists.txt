@@ -301,6 +301,7 @@ add_library(
   main/jobs/mfsimagesjob.cpp
   main/jobs/primarybeamjob.cpp
   main/jobs/reorderjob.cpp
+  main/jobs/reorderpiecejob.cpp
   main/jobs/resetmodelcolumnsjob.cpp
   main/jobs/restoreimagesjob.cpp
   main/jobs/sourcelistjob.cpp

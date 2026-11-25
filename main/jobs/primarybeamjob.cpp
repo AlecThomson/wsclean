@@ -4,6 +4,8 @@
 
 #include "../../io/imagefilename.h"
 #include "../../structures/imageweights.h"
+
+#include "../../scheduling/jobscheduler.h"
 #include "../../structures/mslistitem.h"
 #include "../imageweightinitializer.h"
 #include "../mshelper.h"
@@ -27,6 +29,9 @@ std::unique_ptr<JobResult> PrimaryBeamJob::Run(JobContext& context) {
       if (!is_last_polarization) continue;
 
       const ImageFilename image_name(entry->outputChannelIndex, entry->outputIntervalIndex);
+      // With -distributed-reorder, the list is left unresolved. The settings do not allow using
+      // a beam together with distributed reordering, and facet solutions alone only need a
+      // unitary beam, which reads no data.
       std::vector<MsListItem> ms_list = ms_helper_->InitializeMsList(*entry);
       std::shared_ptr<ImageWeights> weights =
           InitializeWeights(settings, *entry, ms_list, *weight_cache_);

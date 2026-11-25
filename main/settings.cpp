@@ -352,6 +352,46 @@ void Settings::Validate() const {
   if (forceReorder && forceNoReorder)
     throw std::runtime_error("Can not both force reordering and force not reordering!");
 
+  if (distributed_reorder) {
+    if (!UseMpi()) throw std::runtime_error("-distributed-reorder requires wsclean-mp.");
+    if (reuseReorder)
+      throw std::runtime_error(
+          "-distributed-reorder can not be combined with -reuse-reordered yet.");
+    bool single_node = true;
+    for (size_t node : channelToNode) {
+      if (node != channelToNode[0]) {
+        single_node = false;
+        break;
+      }
+    }
+    if (single_node)
+      throw std::runtime_error("-distributed-reorder requires at least two nodes that grid.");
+    if (modelUpdateRequired)
+      throw std::runtime_error(
+          "-distributed-reorder does not support writing the model data back to the "
+          "measurement set: the pieces would write the same rows concurrently and overwrite "
+          "each other's model data. Use -no-update-model-required.");
+    // Without MF weighting, the weights are gridded on the main node, which would have to
+    // read the piece files of the other nodes. The MF weights are gridded by jobs on the
+    // node of their channels, see InitializeMfWeights().
+    if (!mfWeighting)
+      throw std::runtime_error(
+          "-distributed-reorder requires MF weighting, since without it the weights are "
+          "gridded on the main node, which can not read the pieces of the other nodes: use "
+          "-join-channels.");
+    // The primary beam is currently made on the main node, which can not read the pieces of the
+    // other nodes.
+    if (applyPrimaryBeam || applyFacetBeam)
+      throw std::runtime_error(
+          "-distributed-reorder does not support -apply-primary-beam or -apply-facet-beam yet, "
+          "since the beam is made on the main node, which can not read the pieces of the other "
+          "nodes.");
+    if (forceNoReorder)
+      throw std::runtime_error(
+          "-distributed-reorder always writes reordered piece files; it can not be combined "
+          "with -no-reorder.");
+  }
+
   if (deconvolutionChannelCount > channelsOut) {
     throw std::runtime_error("The '-deconvolution-channels' option is set to " +
                              std::to_string(deconvolutionChannelCount) +

@@ -41,13 +41,19 @@ ReorderedHandle ReorderMS(
     const std::vector<aocommon::VectorMap<schaapcommon::reordering::ChannelRange>>& channels,
     const schaapcommon::reordering::MSSelection& selection, const std::string& data_column_name,
     const std::string& model_column_name,
-    schaapcommon::reordering::StorageManagerType model_storage_manager, bool include_model,
-    bool initial_model_required, const Settings& settings) {
+    schaapcommon::reordering::StorageManagerType model_storage_manager, bool is_predict_mode,
+    const Settings& settings, const std::string& temporary_directory) {
+  // A model column is written when it is used, and it must be present from the
+  // start when the run continues from or subtracts an existing model.
+  const bool use_model = settings.deconvolutionMGain != 1.0 || is_predict_mode ||
+                         settings.subtractModel || settings.continuedRun;
+  const bool initial_model_required = settings.subtractModel || settings.continuedRun;
   const bool model_update_required = settings.modelUpdateRequired;
   std::set<aocommon::PolarizationEnum> pols_out;
   for (aocommon::PolarizationEnum p : settings.polarizations)
     pols_out.insert(settings.GetProviderPolarization(p));
-  const std::string& temporary_directory = settings.temporaryDirectory;
+  const std::string output_directory =
+      temporary_directory.empty() ? settings.temporaryDirectory : temporary_directory;
 
   const size_t channel_parts = channels.size();
 
@@ -117,7 +123,7 @@ ReorderedHandle ReorderMS(
   const std::vector<aocommon::MultiBandData> bands_per_part =
       MakeSelectedBands(original_bands, channels);
   auto handle_data = std::make_unique<schaapcommon::reordering::HandleData>(
-      ms_path, data_column_name, model_column_name, model_storage_manager, temporary_directory,
+      ms_path, data_column_name, model_column_name, model_storage_manager, output_directory,
       channels, initial_model_required, model_update_required, pols_out, selection,
       settings.sortMsInTime, bands_per_part, has_frequency_bda, nAntennas, settings.saveReorder,
       WriteReorderedToMS);
@@ -174,10 +180,10 @@ ReorderedHandle ReorderMS(
   row_provider->OutputStatistics();
 
   reordered_file_writer.UpdateMetaHeaders();
-  reordered_file_writer.UpdatePartHeaders(include_model);
+  reordered_file_writer.UpdatePartHeaders(use_model);
 
   std::unique_ptr<aocommon::ProgressBar> model_column_progress;
-  if (include_model && !initial_model_required) {
+  if (use_model && !initial_model_required) {
     if (settings.parallelReordering == 1) {
       model_column_progress =
           std::make_unique<aocommon::ProgressBar>("Initializing model visibilities");

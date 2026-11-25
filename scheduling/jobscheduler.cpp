@@ -2,6 +2,7 @@
 
 #include <numeric>
 #include <mutex>
+#include <system_error>
 #include <vector>
 
 #include "griddingjob.h"
@@ -11,6 +12,7 @@
 
 #include "../gridding/h5solutiondata.h"
 #include "../gridding/msgriddermanager.h"
+#include "../main/jobs/reorderpiecejob.h"
 #include "../main/settings.h"
 #include "../structures/resources.h"
 
@@ -20,6 +22,17 @@ JobScheduler::JobScheduler(const Settings& settings)
     : settings_(settings), solution_data_(settings), writer_lock_manager_(this) {}
 
 JobScheduler::~JobScheduler() = default;
+
+JobScheduler::OwnedReorderedData::~OwnedReorderedData() {
+  if (keep_files_) return;  // -save-reordered: keep the directory, descriptor included.
+  // Release the handle first: its HandleData removes the part files, so that
+  // the directory is empty when it is removed below.
+  handle_ = ReorderedHandle();
+  std::error_code error;
+  // Not part of the handle's file list; remove it separately.
+  std::filesystem::remove(directory_ / ReorderPieceJob::kDescriptorFilename, error);
+  std::filesystem::remove(directory_, error);  // Ignore errors: it may already be gone.
+}
 
 std::unique_ptr<JobScheduler> JobScheduler::Make(const Settings& settings) {
   if (settings.UseMpi()) {

@@ -203,6 +203,52 @@ BOOST_AUTO_TEST_CASE(weight_gridding_job) {
   BOOST_CHECK(received_result->weights->GetWeightMode() == layout.weight_mode);
 }
 
+BOOST_AUTO_TEST_CASE(reorder_piece_job) {
+  MSSelection selection;
+  selection.SetChannelRange(3, 9);
+  selection.SetInterval(2, 7);
+  // A VectorMap is indexed by data_desc_id: Size() is the highest id + 1, and it
+  // may contain empty gaps, which are value-initialized entries. The second map
+  // has such a gap at index 1, which unserialization must read back by position.
+  std::vector<aocommon::VectorMap<schaapcommon::reordering::ChannelRange>> channels(2);
+  channels[0].AlwaysEmplace(0u, schaapcommon::reordering::ChannelRange{0u, 10u, 20u});
+  channels[1].AlwaysEmplace(0u, schaapcommon::reordering::ChannelRange{0u, 30u, 40u});
+  channels[1].AlwaysEmplace(2u, schaapcommon::reordering::ChannelRange{2u, 50u, 60u});
+  ReorderPieceJob a(JobDistribution::ByChannel(1), 2, {1, 3}, channels, selection, true, 5);
+  a.unique_id = 8;
+
+  SerialOStream ostr;
+  SerializeJob(a, ostr);
+  SerialIStream istr(std::move(ostr));
+  const std::unique_ptr<Job> job = UnserializeJob(istr);
+  BOOST_REQUIRE(dynamic_cast<ReorderPieceJob*>(job.get()));
+  const ReorderPieceJob& b = static_cast<ReorderPieceJob&>(*job);
+  BOOST_CHECK_EQUAL(b.unique_id, 8u);
+  BOOST_CHECK_EQUAL(b.MsIndex(), 2u);
+  BOOST_CHECK_EQUAL(b.PieceIndex(), 5u);
+  BOOST_CHECK(b.OutputChannels() == std::vector<size_t>({1, 3}));
+  BOOST_CHECK_EQUAL(b.Selection().ChannelRangeStart(), 3u);
+  BOOST_CHECK_EQUAL(b.Selection().ChannelRangeEnd(), 9u);
+  BOOST_CHECK_EQUAL(b.Selection().IntervalStart(), 2u);
+  BOOST_CHECK_EQUAL(b.Selection().IntervalEnd(), 7u);
+  BOOST_REQUIRE_EQUAL(b.Channels().size(), 2u);
+  BOOST_REQUIRE_EQUAL(b.Channels()[0].Size(), 1u);
+  const schaapcommon::reordering::ChannelRange& b_range = b.Channels()[0][0];
+  BOOST_CHECK_EQUAL(b_range.data_desc_id, 0u);
+  BOOST_CHECK_EQUAL(b_range.start, 10u);
+  BOOST_CHECK_EQUAL(b_range.end, 20u);
+  BOOST_REQUIRE_EQUAL(b.Channels()[1].Size(), 3u);
+  const schaapcommon::reordering::ChannelRange& b_range2 = b.Channels()[1][0];
+  BOOST_CHECK_EQUAL(b_range2.data_desc_id, 0u);
+  BOOST_CHECK_EQUAL(b_range2.start, 30u);
+  BOOST_CHECK_EQUAL(b_range2.end, 40u);
+  // Index 1 of the second map is the empty gap.
+  const schaapcommon::reordering::ChannelRange& b_range3 = b.Channels()[1][2];
+  BOOST_CHECK_EQUAL(b_range3.data_desc_id, 2u);
+  BOOST_CHECK_EQUAL(b_range3.start, 50u);
+  BOOST_CHECK_EQUAL(b_range3.end, 60u);
+}
+
 BOOST_AUTO_TEST_CASE(image_weights) {
   ImageWeights weightsA(WeightMode::Briggs(0.5), 1024, 2048, 0.01, 0.01, false, 1.0);
   weightsA.SetAllValues(3.14);

@@ -14,12 +14,17 @@
 
 #include <cassert>
 #include <memory>
+#include <stdexcept>
 
 using schaapcommon::reordering::StorageManagerType;
 
 namespace wsclean {
 
 std::unique_ptr<MSProvider> MSDataDescription::GetProvider() const {
+  if (_isDistributedReordered)
+    throw std::runtime_error(
+        "A distributed reordered description must be resolved on the node that executes "
+        "the job, see JobScheduler::ResolveDistributedReordered()");
   if (_isInMemory) {
     return std::make_unique<InMemoryProvider>(
         _inMemoryHandle->GetExistingPart(_polarization, _partIndex));
@@ -35,6 +40,7 @@ void MSDataDescription::Serialize(aocommon::SerialOStream& stream) const {
   // Serialization is only used with MPI.
   assert(_useMPI);
   stream.Bool(_isReordered)
+      .Bool(_isDistributedReordered)
       .Bool(_isInMemory)
       .UInt16(_polarization)
       .String(_filename)
@@ -48,6 +54,7 @@ void MSDataDescription::Serialize(aocommon::SerialOStream& stream) const {
     stream.UInt64(range.data_desc_id).UInt64(range.start).UInt64(range.end);
   }
   stream.Object(_reorderedHandle).UInt64(_partIndex);
+  if (_isDistributedReordered) stream.UInt64(_msIndex).UInt64(_outputChannelIndex);
 
   // TODO We don't sent _inMemoryHandle here as it contains all the data. To
   // make MPI mode work with in-memory data, the data should first be sent to
@@ -58,6 +65,7 @@ void MSDataDescription::Serialize(aocommon::SerialOStream& stream) const {
 std::unique_ptr<MSDataDescription> MSDataDescription::Unserialize(aocommon::SerialIStream& stream) {
   std::unique_ptr<MSDataDescription> mdd(new MSDataDescription());
   stream.Bool(mdd->_isReordered)
+      .Bool(mdd->_isDistributedReordered)
       .Bool(mdd->_isInMemory)
       .UInt16(mdd->_polarization)
       .String(mdd->_filename)
@@ -72,6 +80,10 @@ std::unique_ptr<MSDataDescription> MSDataDescription::Unserialize(aocommon::Seri
     stream.UInt64(range.data_desc_id).UInt64(range.start).UInt64(range.end);
   }
   stream.Object(mdd->_reorderedHandle).UInt64(mdd->_partIndex);
+  if (mdd->_isDistributedReordered) {
+    mdd->_msIndex = stream.UInt64();
+    mdd->_outputChannelIndex = stream.UInt64();
+  }
   mdd->_useMPI = true;  // Serialization only happens with MPI.
   // TODO see comment in Serialize() about _inMemoryHandle.
   if (mdd->_isInMemory) throw std::runtime_error("Can't unserialize in-memory data");

@@ -63,6 +63,21 @@ class MSDataDescription {
     return mdd;
   }
 
+  // The description names the measurement set and output channel; the node that
+  // executes the job resolves them against the pieces it wrote itself, see
+  // ReorderPieceJob.
+  static std::unique_ptr<MSDataDescription> ForDistributedReordered(
+      size_t ms_index, size_t output_channel_index, aocommon::PolarizationEnum polarization,
+      bool useMPI) {
+    std::unique_ptr<MSDataDescription> mdd(new MSDataDescription());
+    mdd->_isDistributedReordered = true;
+    mdd->_useMPI = useMPI;
+    mdd->_polarization = polarization;
+    mdd->_msIndex = ms_index;
+    mdd->_outputChannelIndex = output_channel_index;
+    return mdd;
+  }
+
   static std::unique_ptr<MSDataDescription> ForInMemory(InMemoryHandle& in_memory_handle,
                                                         size_t partIndex,
                                                         aocommon::PolarizationEnum polarization,
@@ -77,6 +92,12 @@ class MSDataDescription {
     return mdd;
   }
 
+  // True if the description names the measurement set and output channel of a piece
+  // that has to be resolved on the executing node, see ForDistributedReordered().
+  bool IsDistributedReordered() const { return _isDistributedReordered; }
+  size_t MsIndex() const { return _msIndex; }
+  size_t OutputChannelIndex() const { return _outputChannelIndex; }
+  aocommon::PolarizationEnum Polarization() const { return _polarization; }
   std::unique_ptr<MSProvider> GetProvider() const;
 
   // True if the data is read from reordered files, which hold the data of one output channel.
@@ -112,6 +133,10 @@ class MSDataDescription {
   // Reordered
   ReorderedHandle _reorderedHandle;
   size_t _partIndex;
+  // Distributed reordered
+  bool _isDistributedReordered = false;
+  size_t _msIndex = 0;
+  size_t _outputChannelIndex = 0;
 
   // In memory
   InMemoryHandle* _inMemoryHandle;

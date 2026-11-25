@@ -128,6 +128,8 @@ class Settings {
   bool forceNoReorder = false;
   bool doReorder = true;
   bool reuseReorder = false;
+  // See -distributed-reorder.
+  bool distributed_reorder = false;
   bool saveReorder = false;
   bool inMemoryData = false;
   bool sortMsInTime = false;

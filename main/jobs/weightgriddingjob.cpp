@@ -9,6 +9,8 @@
 
 #include "../../msproviders/msprovider.h"
 
+#include "../../scheduling/jobscheduler.h"
+
 namespace wsclean {
 
 void WeightGriddingJobResult::Serialize(aocommon::SerialOStream& stream) const {
@@ -18,6 +20,7 @@ void WeightGriddingJobResult::Serialize(aocommon::SerialOStream& stream) const {
 void WeightGriddingJobResult::Unserialize(aocommon::SerialIStream& stream) { stream.Ptr(weights); }
 
 std::unique_ptr<JobResult> WeightGriddingJob::Run(JobContext& context) {
+  context.scheduler.ResolveDistributedReordered(ms_items_);
   auto result = std::make_unique<Result>();
   result->weights = Grid(context.resources.NCpus(), context.resources.Memory());
   return result;

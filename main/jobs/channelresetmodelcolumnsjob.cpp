@@ -8,6 +8,8 @@
 #include "../mshelper.h"
 
 #include "../../msproviders/msdatadescription.h"
+
+#include "../../scheduling/jobscheduler.h"
 #include "../../msproviders/msprovider.h"
 
 namespace wsclean {
@@ -17,7 +19,8 @@ bool ChannelResetModelColumnsJob::IsPossible(MsHelper& ms_helper,
   for (const ImagingTable::Group& facet_group : facet_groups) {
     for (const MsListItem& item : ms_helper.InitializeMsList(*facet_group.front())) {
       // Only reordered data has a model data file per channel, which can be reset on its own.
-      if (!item.ms_description->IsReordered()) return false;
+      if (!item.ms_description->IsReordered() && !item.ms_description->IsDistributedReordered())
+        return false;
     }
   }
   return true;
@@ -38,6 +41,7 @@ std::vector<ChannelResetModelColumnsJob> ChannelResetModelColumnsJob::Make(
 }
 
 std::unique_ptr<JobResult> ChannelResetModelColumnsJob::Run(JobContext& context) {
+  context.scheduler.ResolveDistributedReordered(ms_list_);
   for (const MsListItem& item : ms_list_) {
     item.ms_description->GetProvider()->ResetModelColumn();
   }
