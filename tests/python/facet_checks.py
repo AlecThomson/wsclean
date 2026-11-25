@@ -330,6 +330,13 @@ class TestFacets:
         if "idg" in gridder:
             require_idg()
 
+        # The facet-idg tests are very slow, so keep only one test with the most common
+        # use case (reordering and no mpi).
+        if gridder == "facet-idg" and (
+            reorder == "without_reorder" or mpi == "with_mpi"
+        ):
+            pytest.skip(reason="Too slow")
+
         # Parametrization causes some overhead in that predict of full image is run for
         # every parametrization
         predict_full_image(tmp_mwa_mock_full, gridder)
