@@ -14,6 +14,8 @@ namespace wsclean {
 /**
  * Makes the multi-frequency synthesis (MFS) images of an interval by
  * combining the images of the output channels, which are read from disk.
+ * Images that belong together are made by one task, and the tasks run in
+ * parallel on the thread pool.
  */
 class MfsImagesJob final : public LocalJob {
  public:

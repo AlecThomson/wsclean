@@ -1,13 +1,19 @@
 #include "imageoperations.h"
 
+#include "../io/fitsiomutex.h"
 #include "../io/wscfitswriter.h"
 
 #include "../main/settings.h"
 
 #include "../math/renderer.h"
 
+#include <algorithm>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <aocommon/logger.h>
 #include <aocommon/fits/fitsreader.h>
@@ -16,6 +22,10 @@
 
 #include <schaapcommon/math/restoreimage.h>
 #include <schaapcommon/fitters/gaussianfitter.h>
+#include <schaapcommon/threading/dynamicfor.h>
+#include <schaapcommon/threading/recursivefor.h>
+#include <schaapcommon/threading/staticfor.h>
+#include <schaapcommon/threading/threadpool.h>
 
 using aocommon::Logger;
 using aocommon::units::Angle;
@@ -43,6 +53,61 @@ void FitBeamSize(const Settings& settings, double& bMaj, double& bMin, double& b
   }
   bMaj = bMaj * 0.5 * (settings.pixelScaleX + settings.pixelScaleY);
   bMin = bMin * 0.5 * (settings.pixelScaleX + settings.pixelScaleY);
+}
+
+// The number of channel images that MakeMFSImage() reads at once, limited by the threads, the
+// channels and max_read_memory. At least one image is read at a time, also when it doesn't fit.
+size_t NParallelReads(size_t n_threads, size_t image_size, size_t n_channels,
+                      size_t max_read_memory) {
+  const size_t image_bytes = std::max<size_t>(1, image_size * sizeof(float));
+  const size_t memory_limit = max_read_memory / image_bytes;
+  if (memory_limit == 0) {
+    Logger::Warn << "Warning: one channel image takes more memory than is available for making "
+                    "an MFS image, reading it anyway.\n";
+  }
+  return std::max<size_t>(1, std::min({n_threads, n_channels, memory_limit}));
+}
+
+// Adds the channel images, each weighted by its channel's weight, to mfs_image and weight_image,
+// reading n_parallel_reads images at a time. Each pixel sums the channels in order, so the result
+// doesn't depend on the batching. Returns the frequency range of each channel image.
+std::vector<std::pair<double, double>> AddChannelImages(
+    const std::vector<std::string>& names, const std::vector<OutputChannelInfo>& info_per_channel,
+    size_t n_parallel_reads, aocommon::Image& mfs_image, aocommon::UVector<double>& weight_image) {
+  // Several MFS images can be made at once, so the loops below use the shared RecursiveFor, see
+  // RecursiveFor::GetSharedInstance().
+  const std::shared_ptr<schaapcommon::RecursiveFor> recursive_for =
+      schaapcommon::RecursiveFor::GetSharedInstance();
+  const size_t size = mfs_image.Size();
+  std::vector<aocommon::UVector<float>> channel_images(n_parallel_reads);
+  std::vector<std::pair<double, double>> bands(names.size());
+  for (size_t batch_start = 0; batch_start < names.size(); batch_start += n_parallel_reads) {
+    const size_t batch_end = std::min(batch_start + n_parallel_reads, names.size());
+    schaapcommon::DynamicFor<size_t>().Run(batch_start, batch_end, [&](size_t channel) {
+      std::lock_guard read_lock(io::FitsIOMutex());
+      aocommon::FitsReader reader(names[channel]);
+      assert(reader.ImageWidth() * reader.ImageHeight() == size);
+      const double start_frequency = reader.Frequency() - reader.Bandwidth() * 0.5;
+      const double end_frequency = reader.Frequency() + reader.Bandwidth() * 0.5;
+      bands[channel] = {start_frequency, end_frequency};
+      aocommon::UVector<float>& image = channel_images[channel - batch_start];
+      image.resize(size);
+      reader.Read(image.data());
+    });
+    schaapcommon::StaticFor<size_t>().Run(0, size, [&](size_t start, size_t end) {
+      for (size_t channel = batch_start; channel != batch_end; ++channel) {
+        const double weight = info_per_channel[channel].weight;
+        const aocommon::UVector<float>& image = channel_images[channel - batch_start];
+        for (size_t i = start; i != end; ++i) {
+          if (std::isfinite(image[i])) {
+            mfs_image[i] += image[i] * weight;
+            weight_image[i] += weight;
+          }
+        }
+      }
+    });
+  }
+  return bands;
 }
 
 }  // namespace
@@ -126,132 +191,133 @@ void DetermineBeamSize(const Settings& settings, double& bMaj, double& bMin, dou
   }
 }
 
-void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>& infoPerChannel,
-                  OutputChannelInfo& mfsInfo, const std::string& suffix, size_t intervalIndex,
+void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>& info_per_channel,
+                  OutputChannelInfo& mfs_info, const std::string& suffix, size_t interval_index,
                   aocommon::PolarizationEnum pol, ImageFilenameType image_type,
-                  std::optional<size_t> directionIndex) {
-  double lowestFreq = 0.0, highestFreq = 0.0;
-  aocommon::Image mfsImage;
-  aocommon::UVector<double> addedImage;
-  aocommon::UVector<double> weightImage;
-  double weightSum = 0.0;
-  aocommon::FitsWriter writer;
+                  std::optional<size_t> direction_index, size_t max_read_memory) {
   const std::string suffix_with_extension = suffix.empty() ? ".fits" : '-' + suffix + ".fits";
+  std::vector<std::string> names;
   for (size_t ch = 0; ch != settings.channelsOut; ++ch) {
     const std::string prefix =
-        ImageFilename::GetPrefix(image_type, settings, pol, ch, intervalIndex, directionIndex);
-    const std::string name = prefix + suffix_with_extension;
+        ImageFilename::GetPrefix(image_type, settings, pol, ch, interval_index, direction_index);
+    names.emplace_back(prefix + suffix_with_extension);
     // In the case of beam images, not all 16 beam images might be present, so
     // immediately leave in that case.
-    if (image_type == ImageFilenameType::Beam && !std::filesystem::exists(name)) return;
-    aocommon::FitsReader reader(name);
-    const size_t size = reader.ImageWidth() * reader.ImageHeight();
-    if (mfsImage.Empty()) {
-      mfsImage = aocommon::Image(reader.ImageWidth(), reader.ImageHeight(), 0.0);
-      weightImage.assign(size, 0.0);
-      addedImage.resize(size);
-    }
-    assert(mfsImage.Size() == size);
-    if (ch == 0) {
-      WSCFitsWriter wscWriter(reader);
-      writer = wscWriter.Writer();
-      lowestFreq = reader.Frequency() - reader.Bandwidth() * 0.5;
-      highestFreq = reader.Frequency() + reader.Bandwidth() * 0.5;
-    } else {
-      lowestFreq = std::min(lowestFreq, reader.Frequency() - reader.Bandwidth() * 0.5);
-      highestFreq = std::max(highestFreq, reader.Frequency() + reader.Bandwidth() * 0.5);
-    }
-    const double weight = infoPerChannel[ch].weight;
-    weightSum += weight;
-    reader.Read(addedImage.data());
-    for (size_t i = 0; i != size; ++i) {
-      if (std::isfinite(addedImage[i])) {
-        mfsImage[i] += addedImage[i] * weight;
-        weightImage[i] += weight;
-      }
+    if (image_type == ImageFilenameType::Beam && !std::filesystem::exists(names.back())) {
+      return;
     }
   }
-  for (size_t i = 0; i != mfsImage.Size(); ++i) mfsImage[i] /= weightImage[i];
+
+  // Several MFS images can be made at once, so their FITS I/O is serialized.
+  std::unique_lock fits_lock(io::FitsIOMutex());
+  aocommon::FitsReader first_reader(names.front());
+  fits_lock.unlock();
+  aocommon::FitsWriter writer = WSCFitsWriter(first_reader).Writer();
+  aocommon::Image mfs_image(first_reader.ImageWidth(), first_reader.ImageHeight(), 0.0f);
+  aocommon::UVector<double> weight_image(mfs_image.Size(), 0.0);
+  const size_t n_parallel_reads = NParallelReads(schaapcommon::ThreadPool::GetInstance().NThreads(),
+                                                 mfs_image.Size(), names.size(), max_read_memory);
+  const std::vector<std::pair<double, double>> bands =
+      AddChannelImages(names, info_per_channel, n_parallel_reads, mfs_image, weight_image);
+  double lowest_freq = bands.front().first;
+  double highest_freq = bands.front().second;
+  double weight_sum = 0.0;
+  for (size_t ch = 0; ch != names.size(); ++ch) {
+    lowest_freq = std::min(lowest_freq, bands[ch].first);
+    highest_freq = std::max(highest_freq, bands[ch].second);
+    weight_sum += info_per_channel[ch].weight;
+  }
+  for (size_t i = 0; i != mfs_image.Size(); ++i) {
+    mfs_image[i] /= weight_image[i];
+  }
 
   if (image_type == ImageFilenameType::Psf) {
-    const double pixelScale = std::min(settings.pixelScaleX, settings.pixelScaleY);
-    const double smallestTheoreticBeamSize =
-        std::max(SmallestTheoreticBeamSize(infoPerChannel), pixelScale);
+    const double pixel_scale = std::min(settings.pixelScaleX, settings.pixelScaleY);
+    const double smallest_theoretic_beam_size =
+        std::max(SmallestTheoreticBeamSize(info_per_channel), pixel_scale);
 
-    DetermineBeamSize(settings, mfsInfo.beamMaj, mfsInfo.beamMin, mfsInfo.beamPA,
-                      mfsInfo.theoreticBeamSize, mfsImage, smallestTheoreticBeamSize);
+    DetermineBeamSize(settings, mfs_info.beamMaj, mfs_info.beamMin, mfs_info.beamPA,
+                      mfs_info.theoreticBeamSize, mfs_image, smallest_theoretic_beam_size);
   }
-  if (std::isfinite(mfsInfo.beamMaj))
-    writer.SetBeamInfo(mfsInfo.beamMaj, mfsInfo.beamMin, mfsInfo.beamPA);
-  else
+  if (std::isfinite(mfs_info.beamMaj)) {
+    writer.SetBeamInfo(mfs_info.beamMaj, mfs_info.beamMin, mfs_info.beamPA);
+  } else {
     writer.SetNoBeamInfo();
+  }
 
   std::string mfs_name(
-      ImageFilename::GetMFSPrefix(settings, pol, intervalIndex, image_type, directionIndex) +
+      ImageFilename::GetMFSPrefix(settings, pol, interval_index, image_type, direction_index) +
       suffix_with_extension);
   Logger::Info << "Writing " << mfs_name << "...\n";
-  writer.SetFrequency((lowestFreq + highestFreq) * 0.5, highestFreq - lowestFreq);
-  writer.SetExtraKeyword("WSCIMGWG", weightSum);
+  writer.SetFrequency((lowest_freq + highest_freq) * 0.5, highest_freq - lowest_freq);
+  writer.SetExtraKeyword("WSCIMGWG", weight_sum);
   writer.RemoveExtraKeyword("WSCCHANS");
   writer.RemoveExtraKeyword("WSCCHANE");
-  writer.Write(mfs_name, mfsImage.Data());
+  std::lock_guard write_lock(io::FitsIOMutex());
+  writer.Write(mfs_name, mfs_image.Data());
 }
 
-void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfsInfo,
-                    size_t intervalIndex, aocommon::PolarizationEnum pol, bool isImaginary,
-                    bool isPBCorrected) {
+void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
+                    size_t interval_index, aocommon::PolarizationEnum pol, bool is_imaginary,
+                    bool is_pb_corrected) {
   const size_t size = settings.trimmedImageWidth * settings.trimmedImageHeight;
 
   ImageFilenameType filename_type =
-      isImaginary ? ImageFilenameType::Imaginary : ImageFilenameType::Normal;
+      is_imaginary ? ImageFilenameType::Imaginary : ImageFilenameType::Normal;
   const std::string mfs_prefix(
-      ImageFilename::GetMFSPrefix(settings, pol, intervalIndex, filename_type));
-  const std::string postfix = isPBCorrected ? "-pb.fits" : ".fits";
-  aocommon::FitsReader residualReader(mfs_prefix + "-residual" + postfix);
-  aocommon::FitsReader modelReader(mfs_prefix + "-model" + postfix);
-  aocommon::UVector<float> image(size), modelImage(size);
-  residualReader.Read(image.data());
-  modelReader.Read(modelImage.data());
+      ImageFilename::GetMFSPrefix(settings, pol, interval_index, filename_type));
+  const std::string postfix = is_pb_corrected ? "-pb.fits" : ".fits";
+  std::unique_lock fits_lock(io::FitsIOMutex());
+  aocommon::FitsReader residual_reader(mfs_prefix + "-residual" + postfix);
+  aocommon::FitsReader model_reader(mfs_prefix + "-model" + postfix);
+  aocommon::UVector<float> image(size), model_image(size);
+  residual_reader.Read(image.data());
+  model_reader.Read(model_image.data());
+  fits_lock.unlock();
 
-  double beamMaj = mfsInfo.beamMaj;
-  double beamMin, beamPA;
-  std::string beamStr;
-  if (std::isfinite(beamMaj)) {
-    beamMin = mfsInfo.beamMin;
-    beamPA = mfsInfo.beamPA;
-    beamStr = "(beam=" + Angle::ToNiceString(beamMin) + "-" + Angle::ToNiceString(beamMaj) +
-              ", PA=" + Angle::ToNiceString(beamPA) + ")";
+  double beam_maj = mfs_info.beamMaj;
+  double beam_min, beam_pa;
+  std::string beam_str;
+  if (std::isfinite(beam_maj)) {
+    beam_min = mfs_info.beamMin;
+    beam_pa = mfs_info.beamPA;
+    beam_str = "(beam=" + Angle::ToNiceString(beam_min) + "-" + Angle::ToNiceString(beam_maj) +
+               ", PA=" + Angle::ToNiceString(beam_pa) + ")";
   } else {
-    beamStr = "(beam is neither fitted nor estimated -- using delta scales!)";
-    beamMaj = 0.0;
-    beamMin = 0.0;
-    beamPA = 0.0;
+    beam_str = "(beam is neither fitted nor estimated -- using delta scales!)";
+    beam_maj = 0.0;
+    beam_min = 0.0;
+    beam_pa = 0.0;
   }
-  Logger::Info << "Rendering sources to restored image " + beamStr + "... ";
-  Logger::Info.Flush();
-  bool hasWarned = false;
-  for (float& v : modelImage) {
+  bool has_warned = false;
+  for (float& v : model_image) {
     if (!std::isfinite(v) || std::fabs(v) > 1.0e9) {
-      if (!hasWarned) {
-        Logger::Warn << "\nWarning: Some beam corrected model components are NaN or of "
-                        "extremely high flux (> 10^9). These won't\n"
-                        "be restored on the pb mf image.\n"
-                        "This can be caused by an undefined or zero beam inside the "
-                        "FOV. Be sure to check the individual model\n"
-                        "images to check if the mf image is as expected.\n";
-        hasWarned = true;
+      if (!has_warned) {
+        Logger::Warn << "Warning: Some beam corrected model components in " << mfs_prefix
+                     << "-model" << postfix << " are NaN or of extremely high flux (> 10^9). "
+                     << "They are not restored into " << mfs_prefix << "-image" << postfix
+                     << ". This can be caused by an undefined or zero beam inside the FOV. Be sure "
+                        "to check the individual model images to see whether the MFS image is as "
+                        "expected.\n";
+        has_warned = true;
       }
       v = 0.0;
     }
   }
-  schaapcommon::math::RestoreImage(image.data(), modelImage.data(), settings.trimmedImageWidth,
-                                   settings.trimmedImageHeight, beamMaj, beamMin, beamPA,
+  // Several MFS images can be made at once, so the loops below use the shared RecursiveFor, see
+  // RecursiveFor::GetSharedInstance().
+  const std::shared_ptr<schaapcommon::RecursiveFor> recursive_for =
+      schaapcommon::RecursiveFor::GetSharedInstance();
+  schaapcommon::math::RestoreImage(image.data(), model_image.data(), settings.trimmedImageWidth,
+                                   settings.trimmedImageHeight, beam_maj, beam_min, beam_pa,
                                    settings.pixelScaleX, settings.pixelScaleY);
-  Logger::Info << "DONE\n";
+  Logger::Info << "Rendered the sources into " << mfs_prefix << "-image" << postfix << " "
+               << beam_str << ".\n";
 
   Logger::Info << "Writing " << mfs_prefix << "-image" << postfix << "...\n";
-  aocommon::FitsWriter imageWriter(residualReader);
-  imageWriter.Write(mfs_prefix + "-image" + postfix, image.data());
+  aocommon::FitsWriter image_writer(residual_reader);
+  fits_lock.lock();
+  image_writer.Write(mfs_prefix + "-image" + postfix, image.data());
 }
 
 }  // namespace wsclean::math

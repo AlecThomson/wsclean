@@ -17,6 +17,7 @@ add_executable(
   main/tcommandline.cpp
   main/tfacetstitching.cpp
   main/jobs/tfacetpartitionjob.cpp
+  main/jobs/tmfsimagesjob.cpp
   main/jobs/twriteimagesjob.cpp
   math/timageoperations.cpp
   main/tmshelper.cpp

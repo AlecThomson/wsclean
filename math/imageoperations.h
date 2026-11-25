@@ -41,14 +41,20 @@ void CorrectDualImagesForMuellerMatrix(const aocommon::HMC4x4& mueller_correctio
 void DetermineBeamSize(const Settings& settings, double& bMaj, double& bMin, double& bPA,
                        double& bTheoretical, const aocommon::Image& image, double initialEstimate);
 
-void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>& infoPerChannel,
-                  OutputChannelInfo& mfsInfo, const std::string& suffix, size_t intervalIndex,
+/**
+ * Makes the MFS image by averaging the images of the channels, reading as many channel images at
+ * once as the threads and max_read_memory allow. max_read_memory is in bytes and only limits the
+ * channel images that are read at once. This function also holds the MFS image and its weights,
+ * but doesn't subtract them from max_read_memory, so the caller has to leave room for them.
+ */
+void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>& info_per_channel,
+                  OutputChannelInfo& mfs_info, const std::string& suffix, size_t interval_index,
                   aocommon::PolarizationEnum pol, ImageFilenameType image_type,
-                  std::optional<size_t> directionIndex = std::nullopt);
+                  std::optional<size_t> direction_index, size_t max_read_memory);
 
-void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfsInfo,
-                    size_t intervalIndex, aocommon::PolarizationEnum pol, bool isImaginary,
-                    bool isPBCorrected);
+void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
+                    size_t interval_index, aocommon::PolarizationEnum pol, bool is_imaginary,
+                    bool is_pb_corrected);
 
 }  // namespace math
 }  // namespace wsclean
