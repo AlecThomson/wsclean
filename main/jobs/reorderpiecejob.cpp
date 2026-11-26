@@ -136,6 +136,9 @@ std::unique_ptr<JobResult> ReorderPieceJob::Run(JobContext& context) {
 }
 
 std::filesystem::path ReorderPieceJob::RootDirectory(const Settings& settings) {
+  if (!settings.node_local_temporary_directory.empty()) {
+    return std::filesystem::path(settings.node_local_temporary_directory);
+  }
   if (!settings.temporaryDirectory.empty()) {
     return std::filesystem::path(settings.temporaryDirectory);
   }
