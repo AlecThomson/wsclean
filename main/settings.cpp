@@ -379,13 +379,6 @@ void Settings::Validate() const {
           "-distributed-reorder requires MF weighting, since without it the weights are "
           "gridded on the main node, which can not read the pieces of the other nodes: use "
           "-join-channels.");
-    // The primary beam is currently made on the main node, which can not read the pieces of the
-    // other nodes.
-    if (applyPrimaryBeam || applyFacetBeam)
-      throw std::runtime_error(
-          "-distributed-reorder does not support -apply-primary-beam or -apply-facet-beam yet, "
-          "since the beam is made on the main node, which can not read the pieces of the other "
-          "nodes.");
     if (forceNoReorder)
       throw std::runtime_error(
           "-distributed-reorder always writes reordered piece files; it can not be combined "

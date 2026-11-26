@@ -8,8 +8,15 @@ import os
 import shutil
 import sys
 
+import numpy as np
 import pytest
-from utils import compare_rms_fits, require_mpi, validate_call
+from astropy.io import fits
+from utils import (
+    compare_rms_fits,
+    require_everybeam,
+    require_mpi,
+    validate_call,
+)
 
 # Append current directory to system path in order to import testconfig
 sys.path.append(".")
@@ -81,3 +88,57 @@ def test_major_cycles_match_threaded(reference, name, command):
             not leftover_pieces
         ), f"Reorder pieces were not cleaned up: {leftover_pieces}"
         shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+@pytest.mark.parametrize(
+    "name, corrections, mpi_options",
+    [
+        pytest.param(
+            "beam", "-mwa-path . -apply-facet-beam", "", id="facet-beam"
+        ),
+        # Facet solutions alone make a unitary beam
+        pytest.param(
+            "solutions",
+            f"-apply-facet-solutions {tcf.MOCK_SOLTAB_2POL} ampl000,phase000",
+            "",
+            id="facet-solutions",
+        ),
+        # Each node makes the beam from the reordered pieces that it wrote itself
+        pytest.param(
+            "beam-distributed-reorder",
+            "-mwa-path . -apply-facet-beam",
+            "-distributed-reorder",
+            id="facet-beam-distributed-reorder",
+        ),
+    ],
+)
+def test_primary_beam_matches_threaded(name, corrections, mpi_options):
+    """
+    With MPI, the beam images of a channel are made on the node of the
+    channel, and the main node corrects the images with them.
+    """
+    require_mpi()
+    # Facet solutions alone need no EveryBeam, since their beam is unitary.
+    if "-apply-facet-beam" in corrections:
+        require_everybeam()
+    threaded = f"mpi-checks-{name}-threaded"
+    mpi = f"mpi-checks-{name}-mpi"
+    run(f"{tcf.WSCLEAN} -j 2 {corrections}", threaded)
+    run(
+        f"{tcf.MPIRUN} -np 3 {tcf.WSCLEAN_MP} -j 2 {mpi_options} {corrections}",
+        mpi,
+    )
+    for image in ["0000-beam", "0001-beam", "MFS-image", "MFS-residual"]:
+        compare_rms_fits(
+            f"{threaded}-{image}.fits", f"{mpi}-{image}.fits", THRESHOLD
+        )
+    # The corrected images are NaN outside the beam, and the correction
+    # scales up the differences that the numbers of threads cause.
+    for image in ["MFS-image-pb", "MFS-residual-pb"]:
+        threaded_data = fits.getdata(f"{threaded}-{image}.fits")
+        mpi_data = fits.getdata(f"{mpi}-{image}.fits")
+        finite = np.isfinite(threaded_data)
+        assert np.array_equal(finite, np.isfinite(mpi_data))
+        difference = threaded_data[finite] - mpi_data[finite]
+        rms = np.sqrt(np.mean(threaded_data[finite] ** 2))
+        assert np.sqrt(np.mean(difference**2)) <= THRESHOLD * rms

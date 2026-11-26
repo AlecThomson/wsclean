@@ -2,6 +2,7 @@
 
 #include "../idg/averagebeam.h"
 #include "../main/jobs/channelresetmodelcolumnsjob.h"
+#include "../main/jobs/primarybeamjob.h"
 #include "../main/jobs/weightgriddingjob.h"
 #include "../msproviders/msdatadescription.h"
 #include "../scheduling/griddingjob.h"
@@ -247,6 +248,102 @@ BOOST_AUTO_TEST_CASE(reorder_piece_job) {
   BOOST_CHECK_EQUAL(b_range3.data_desc_id, 2u);
   BOOST_CHECK_EQUAL(b_range3.start, 50u);
   BOOST_CHECK_EQUAL(b_range3.end, 60u);
+}
+
+BOOST_AUTO_TEST_CASE(imaging_table_entry) {
+  ImagingTableEntry a;
+  a.index = 3;
+  a.lowestFrequency = 100.0e6;
+  a.highestFrequency = 110.0e6;
+  a.bandStartFrequency = 99.0e6;
+  a.bandEndFrequency = 111.0e6;
+  a.siCorrection = 0.5;
+  a.inputChannelCount = 12;
+  a.polarization = aocommon::Polarization::YX;
+  a.facetGroupIndex = 4;
+  a.facetIndex = 5;
+  a.isDdPsf = true;
+  a.centreShiftX = -7;
+  a.centreShiftY = 8;
+  a.outputChannelIndex = 9;
+  a.outputIntervalIndex = 10;
+  a.part_index_per_ms = {11, 12};
+  a.squaredDeconvolutionIndex = 13;
+  a.joinedGroupIndex = 14;
+  a.imageCount = 2;
+  a.tmpFilePrefix = "prefix";
+  a.imageWeight = 15.0;
+  a.normalizationFactor = 16.0;
+
+  SerialOStream ostr;
+  a.Serialize(ostr);
+  SerialIStream istr(std::move(ostr));
+  ImagingTableEntry b;
+  b.Unserialize(istr);
+
+  BOOST_CHECK_EQUAL(b.index, a.index);
+  BOOST_CHECK_EQUAL(b.lowestFrequency, a.lowestFrequency);
+  BOOST_CHECK_EQUAL(b.highestFrequency, a.highestFrequency);
+  BOOST_CHECK_EQUAL(b.bandStartFrequency, a.bandStartFrequency);
+  BOOST_CHECK_EQUAL(b.bandEndFrequency, a.bandEndFrequency);
+  BOOST_CHECK_EQUAL(b.siCorrection, a.siCorrection);
+  BOOST_CHECK_EQUAL(b.inputChannelCount, a.inputChannelCount);
+  BOOST_CHECK(b.polarization == a.polarization);
+  BOOST_CHECK_EQUAL(b.facetGroupIndex, a.facetGroupIndex);
+  BOOST_CHECK_EQUAL(b.facetIndex, a.facetIndex);
+  BOOST_CHECK(!b.facet);
+  BOOST_CHECK_EQUAL(b.isDdPsf, a.isDdPsf);
+  BOOST_CHECK_EQUAL(b.centreShiftX, a.centreShiftX);
+  BOOST_CHECK_EQUAL(b.centreShiftY, a.centreShiftY);
+  BOOST_CHECK_EQUAL(b.outputChannelIndex, a.outputChannelIndex);
+  BOOST_CHECK_EQUAL(b.outputIntervalIndex, a.outputIntervalIndex);
+  BOOST_CHECK(b.part_index_per_ms == a.part_index_per_ms);
+  BOOST_CHECK_EQUAL(b.squaredDeconvolutionIndex, a.squaredDeconvolutionIndex);
+  BOOST_CHECK_EQUAL(b.joinedGroupIndex, a.joinedGroupIndex);
+  BOOST_CHECK_EQUAL(b.imageCount, a.imageCount);
+  BOOST_CHECK_EQUAL(b.tmpFilePrefix, a.tmpFilePrefix);
+  BOOST_CHECK_EQUAL(b.imageWeight, a.imageWeight);
+  BOOST_CHECK_EQUAL(b.normalizationFactor, a.normalizationFactor);
+}
+
+BOOST_AUTO_TEST_CASE(primary_beam_job) {
+  ImagingTableEntry entry;
+  entry.outputChannelIndex = 3;
+  entry.bandStartFrequency = 99.0e6;
+  std::vector<MsListItem> ms_list(1);
+  ms_list[0].ms_description = MSDataDescription::ForContiguous(
+      "test.ms", "DATA", "MODEL_DATA", false, schaapcommon::reordering::StorageManagerType::Default,
+      {}, {}, aocommon::Polarization::StokesI, true);
+  ImageWeightsLayout layout;
+  layout.weight_mode = WeightMode::Briggs(0.5);
+  layout.image_width = 64;
+  layout.image_height = 32;
+  ObservationInfo observation_info;
+  observation_info.phaseCentreRA = 1.5;
+  PrimaryBeamJob a(JobDistribution::OnMainNode(), entry, std::move(ms_list),
+                   std::make_shared<ImageWeights>(layout), observation_info, 0.25, -0.5);
+  a.unique_id = 7;
+
+  SerialOStream ostr;
+  SerializeJob(a, ostr);
+  SerialIStream istr(std::move(ostr));
+  const std::unique_ptr<Job> job = UnserializeJob(istr);
+  BOOST_REQUIRE(dynamic_cast<PrimaryBeamJob*>(job.get()));
+  BOOST_CHECK_EQUAL(job->unique_id, 7u);
+
+  // Without weights, as for a unitary beam.
+  PrimaryBeamJob b(JobDistribution::OnMainNode(), entry, {}, nullptr, observation_info, 0.0, 0.0);
+  SerialOStream ostr_b;
+  SerializeJob(b, ostr_b);
+  SerialIStream istr_b(std::move(ostr_b));
+  BOOST_REQUIRE(dynamic_cast<PrimaryBeamJob*>(UnserializeJob(istr_b).get()));
+
+  PrimaryBeamJobResult result;
+  result.unique_id = 7;
+  SerialOStream result_ostr;
+  SerializeJobResult(result, result_ostr);
+  SerialIStream result_istr(std::move(result_ostr));
+  BOOST_CHECK(dynamic_cast<PrimaryBeamJobResult*>(UnserializeJobResult(result_istr).get()));
 }
 
 BOOST_AUTO_TEST_CASE(image_weights) {

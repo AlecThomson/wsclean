@@ -1004,13 +1004,25 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
     }
   }
   for (ImagingTable::Groups& facet_groups : facetGroupsQueue) {
-    // TODO: Run the primary beam job in parallel with the gridding jobs below.
+    // TODO: Run the primary beam jobs in parallel with the gridding jobs below.
     // Before it was a job, the beam was made while the gridding ran. Now that
     // top-level jobs run one at a time, making the beam adds to the run time.
     if (PrimaryBeamJob::IsNeeded(_settings)) {
-      std::unique_ptr<PrimaryBeamJob::Result> result = RunJobAndWait(PrimaryBeamJob(
-          facet_groups, *_msHelper, *_imageWeightCache, _observationInfo, _l_shift, _m_shift));
-      if (result->primary_beam) primaryBeam = std::move(result->primary_beam);
+      std::vector<PrimaryBeamJob> jobs =
+          PrimaryBeamJob::Make(_settings, facet_groups, *_msHelper, *_imageWeightCache,
+                               _observationInfo, _l_shift, _m_shift);
+      if (!jobs.empty()) {
+        StartTopLevelJobs();
+        for (PrimaryBeamJob& job : jobs) {
+          job_scheduler_->Run(std::move(job), [](PrimaryBeamJob::Result&) {});
+        }
+        job_scheduler_->Finish();
+        // The images are corrected with the beam images on disk, which every
+        // node can read, so this primary beam doesn't need the measurement sets.
+        primaryBeam = std::make_unique<PrimaryBeam>(_settings);
+        primaryBeam->SetPhaseCentre(_observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec,
+                                    _l_shift, _m_shift);
+      }
     }
 
     if (_settings.reuseDirty) {

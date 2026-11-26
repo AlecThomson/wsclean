@@ -2,7 +2,11 @@
 
 #include <memory>
 
+#include <aocommon/io/serialistream.h>
+#include <aocommon/io/serialostream.h>
+
 #include <radler/work_table_entry.h>
+#include <schaapcommon/facets/facet.h>
 
 #include "../io/cachedimageaccessor.h"
 
@@ -66,6 +70,41 @@ std::unique_ptr<radler::WorkTableEntry> ImagingTableEntry::CreateDeconvolutionEn
       residual_images, polarization, outputChannelIndex, is_imaginary);
 
   return entry;
+}
+
+template <typename Self, typename Stream>
+void ImagingTableEntry::SerializeImpl(Self&& self, Stream& stream) {
+  stream.UInt64(self.index)
+      .Double(self.lowestFrequency)
+      .Double(self.highestFrequency)
+      .Double(self.bandStartFrequency)
+      .Double(self.bandEndFrequency)
+      .Double(self.siCorrection)
+      .UInt64(self.inputChannelCount)
+      .EnumUInt32(self.polarization)
+      .UInt64(self.facetGroupIndex)
+      .UInt64(self.facetIndex)
+      .Ptr(self.facet)
+      .Bool(self.isDdPsf)
+      .Int32(self.centreShiftX)
+      .Int32(self.centreShiftY)
+      .UInt64(self.outputChannelIndex)
+      .UInt64(self.outputIntervalIndex)
+      .VectorUInt64(self.part_index_per_ms)
+      .UInt64(self.squaredDeconvolutionIndex)
+      .UInt64(self.joinedGroupIndex)
+      .UInt64(self.imageCount)
+      .String(self.tmpFilePrefix)
+      .Double(self.imageWeight)
+      .Double(self.normalizationFactor);
+}
+
+void ImagingTableEntry::Serialize(aocommon::SerialOStream& stream) const {
+  SerializeImpl(*this, stream);
+}
+
+void ImagingTableEntry::Unserialize(aocommon::SerialIStream& stream) {
+  SerializeImpl(*this, stream);
 }
 
 }  // namespace wsclean

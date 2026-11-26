@@ -1,6 +1,7 @@
 #ifndef WSCLEAN_IMAGING_TABLE_ENTRY_H
 #define WSCLEAN_IMAGING_TABLE_ENTRY_H
 
+#include <aocommon/io/serialstreamfwd.h>
 #include <aocommon/polarization.h>
 
 #include <radler/work_table.h>
@@ -149,6 +150,14 @@ struct ImagingTableEntry {
     imageWeight = source.imageWeight;
     normalizationFactor = source.normalizationFactor;
   }
+
+  // For jobs that send entries to another MPI node.
+  void Serialize(aocommon::SerialOStream& stream) const;
+  void Unserialize(aocommon::SerialIStream& stream);
+
+ private:
+  template <typename Self, typename Stream>
+  static void SerializeImpl(Self&& self, Stream& stream);
 };
 
 }  // namespace wsclean
