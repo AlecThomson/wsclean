@@ -422,15 +422,26 @@ void Settings::Validate() const {
         "or use IDG to apply the beam.");
 
   if (saveSourceList) {
-    if (polarizations.size() != 1 || (*polarizations.begin() != aocommon::Polarization::StokesI &&
-                                      *polarizations.begin() != aocommon::Polarization::XX &&
-                                      *polarizations.begin() != aocommon::Polarization::YY &&
-                                      *polarizations.begin() != aocommon::Polarization::LL &&
-                                      *polarizations.begin() != aocommon::Polarization::RR)) {
+    if (polarizations.size() > 1) {
+      // With joined polarizations, all polarizations share one component list
+      // (same positions and scales), which is written as one file per
+      // polarization. Without joining, each polarization would have its own
+      // independent deconvolution, which is not supported.
+      if (!joinedPolarizationDeconvolution)
+        throw std::runtime_error(
+            "Saving a source list for multiple polarizations requires joined "
+            "polarization deconvolution: add -join-polarizations.");
+    } else if (*polarizations.begin() != aocommon::Polarization::StokesI &&
+               *polarizations.begin() != aocommon::Polarization::XX &&
+               *polarizations.begin() != aocommon::Polarization::YY &&
+               *polarizations.begin() != aocommon::Polarization::LL &&
+               *polarizations.begin() != aocommon::Polarization::RR) {
       throw std::runtime_error(
-          "Saving a source list currently only works for Stokes I or pseudo "
-          "Stokes I (XX, YY, LL or RR) imaging.");
-    } else if (!IsSpectralFittingEnabled() && channelsOut > 1 && joinedFrequencyDeconvolution) {
+          "Saving a source list for a single polarization only works for "
+          "Stokes I or pseudo Stokes I (XX, YY, LL or RR) imaging. Multiple "
+          "polarizations can be saved when using -join-polarizations.");
+    }
+    if (!IsSpectralFittingEnabled() && channelsOut > 1 && joinedFrequencyDeconvolution) {
       throw std::runtime_error(
           "Saving a source list with multiple channels requires specifying a "
           "fitting method");

@@ -55,13 +55,67 @@ std::vector<std::vector<double>> AverageCorrectionFactors(
 
 }  // namespace
 
+std::vector<ComponentListWriter::PolarizationSlot> ComponentListWriter::GetPolarizationSlots()
+    const {
+  std::vector<PolarizationSlot> slots;
+  // All channel groups have the same polarization layout, so the first one
+  // is representative. A complex polarization (XY) is stored as two
+  // consecutive entries with the same polarization: real, then imaginary.
+  for (const radler::WorkTableEntry* entry : deconvolution_table_->OriginalGroups().front()) {
+    const bool is_imaginary =
+        !slots.empty() && slots.back().polarization == entry->polarization;
+    slots.push_back({entry->polarization, is_imaginary});
+  }
+  return slots;
+}
+
+void ComponentListWriter::WritePerPolarization(
+    const radler::Radler& deconvolution, const std::string& suffix, bool only_scalar_correctable,
+    const std::function<void(radler::ComponentList&)>& correct, long double phase_centre_ra,
+    long double phase_centre_dec, long double l_shift, long double m_shift) const {
+  const std::vector<PolarizationSlot> slots = GetPolarizationSlots();
+  radler::ComponentList full_list = deconvolution.GetComponentList();
+  if (slots.size() == 1) {
+    // Single polarization: no splitting needed, keep the original filename.
+    correct(full_list);
+    full_list.WriteSources(deconvolution, settings_.prefixName + suffix, settings_.pixelScaleX,
+                           settings_.pixelScaleY, phase_centre_ra, phase_centre_dec, l_shift,
+                           m_shift);
+    return;
+  }
+  for (size_t index = 0; index != slots.size(); ++index) {
+    const PolarizationSlot& slot = slots[index];
+    const std::string name = aocommon::Polarization::TypeToShortString(slot.polarization) +
+                             (slot.is_imaginary ? "i" : "");
+    // A Stokes I beam correction factor is only a valid (approximate)
+    // correction for Stokes I and the pseudo-Stokes I polarizations. This is
+    // the same restriction that applies to single-polarization source lists.
+    const bool is_scalar_correctable =
+        slot.polarization == aocommon::Polarization::StokesI ||
+        slot.polarization == aocommon::Polarization::XX ||
+        slot.polarization == aocommon::Polarization::YY ||
+        slot.polarization == aocommon::Polarization::RR ||
+        slot.polarization == aocommon::Polarization::LL;
+    if (only_scalar_correctable && !is_scalar_correctable) {
+      Logger::Warn << "Not writing " << suffix << " source list for polarization " << name
+                   << ": the beam can only be corrected for Stokes I, XX, YY, RR or LL.\n";
+      continue;
+    }
+    radler::ComponentList list = full_list.ExtractPolarization(index, slots.size());
+    correct(list);
+    const std::string filename = settings_.prefixName + "-" + name + suffix;
+    Logger::Debug << "Writing source list " << filename << '\n';
+    list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
+                      phase_centre_ra, phase_centre_dec, l_shift, m_shift);
+  }
+}
+
 void ComponentListWriter::SaveSourceList(const radler::Radler& deconvolution,
                                          long double phase_centre_ra, long double phase_centre_dec,
                                          long double l_shift, long double m_shift) const {
-  const std::string filename = settings_.prefixName + "-sources.txt";
-  radler::ComponentList list = deconvolution.GetComponentList();
-  list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
-                    phase_centre_ra, phase_centre_dec, l_shift, m_shift);
+  WritePerPolarization(
+      deconvolution, "-sources.txt", false, [](radler::ComponentList&) {}, phase_centre_ra,
+      phase_centre_dec, l_shift, m_shift);
 }
 
 void ComponentListWriter::SavePbCorrectedSourceList(const radler::Radler& deconvolution,
@@ -69,25 +123,23 @@ void ComponentListWriter::SavePbCorrectedSourceList(const radler::Radler& deconv
                                                     long double phase_centre_dec,
                                                     long double l_shift,
                                                     long double m_shift) const {
-  const std::string filename = settings_.prefixName + "-sources-pb.txt";
-  radler::ComponentList list = deconvolution.GetComponentList();
-
-  if (settings_.deconvolutionChannelCount == 0 ||
-      settings_.deconvolutionChannelCount == deconvolution_table_->OriginalGroups().size()) {
-    // No beam averaging is required
-    for (const radler::WorkTable::Group& channel_group : deconvolution_table_->OriginalGroups()) {
-      CorrectChannelForPrimaryBeam(list, *channel_group.front());
+  const auto correct = [&](radler::ComponentList& list) {
+    if (settings_.deconvolutionChannelCount == 0 ||
+        settings_.deconvolutionChannelCount == deconvolution_table_->OriginalGroups().size()) {
+      // No beam averaging is required
+      for (const radler::WorkTable::Group& channel_group : deconvolution_table_->OriginalGroups()) {
+        CorrectChannelForPrimaryBeam(list, *channel_group.front());
+      }
+    } else {
+      for (size_t ch = 0; ch != settings_.deconvolutionChannelCount; ++ch) {
+        Logger::Debug << "Correcting source list of channel " << ch << " for averaged beam\n";
+        PrimaryBeamImageSet beam_images = LoadAveragePrimaryBeam(ch);
+        beam_images.CorrectComponentList(list, ch);
+      }
     }
-  } else {
-    for (size_t ch = 0; ch != settings_.deconvolutionChannelCount; ++ch) {
-      Logger::Debug << "Correcting source list of channel " << ch << " for averaged beam\n";
-      PrimaryBeamImageSet beam_images = LoadAveragePrimaryBeam(ch);
-      beam_images.CorrectComponentList(list, ch);
-    }
-  }
-
-  list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
-                    phase_centre_ra, phase_centre_dec, l_shift, m_shift);
+  };
+  WritePerPolarization(deconvolution, "-sources-pb.txt", true, correct, phase_centre_ra,
+                       phase_centre_dec, l_shift, m_shift);
 }
 
 std::vector<std::vector<double>> GetFacetPbCorrectionMap(
@@ -109,20 +161,6 @@ void ComponentListWriter::SaveFacetPbCorrectedSourceList(
     std::span<const double> weights_per_channel, const ImagingTable& imaging_table,
     long double phase_centre_ra, long double phase_centre_dec, long double l_shift,
     long double m_shift) const {
-  const std::string filename = settings_.prefixName + "-sources-fpb.txt";
-  radler::ComponentList component_list = deconvolution.GetComponentList();
-
-  assert(component_list.NFrequencies() > 0);
-  assert(correction_factors.size() >= component_list.NFrequencies());
-
-  std::vector<std::vector<double>> averaged_factors;
-  if (correction_factors.size() > component_list.NFrequencies()) {
-    averaged_factors = AverageCorrectionFactors(correction_factors, weights_per_channel,
-                                                component_list.NFrequencies());
-  } else {
-    averaged_factors = correction_factors;
-  }
-
   // Make a list of the facets
   const size_t n_facets = imaging_table.FacetCount();
   std::vector<const schaapcommon::facets::Facet*> facets;
@@ -132,39 +170,52 @@ void ComponentListWriter::SaveFacetPbCorrectedSourceList(
     facets.emplace_back(table.Front().facet.get());
   }
 
-  // Correct all sources for their facet correction
-  const size_t n_channels = averaged_factors.size();
-  for (size_t scale_index = 0; scale_index != component_list.NScales(); ++scale_index) {
-    const aocommon::UVector<radler::ComponentList::Position>& positions =
-        component_list.GetPositions(scale_index);
-    size_t previous_facet = 0;
-    for (size_t position_index = 0; position_index != positions.size(); ++position_index) {
-      const schaapcommon::facets::PixelPosition pos(positions[position_index].x,
-                                                    positions[position_index].y);
-      const size_t facet_index = schaapcommon::facets::FindFacet(facets, pos, previous_facet);
-      if (facet_index < facets.size()) {
-        previous_facet = facet_index;
+  // Correct all sources of a (single polarization) list for their facet correction
+  const auto correct = [&](radler::ComponentList& component_list) {
+    assert(component_list.NFrequencies() > 0);
+    assert(correction_factors.size() >= component_list.NFrequencies());
 
-        for (size_t channel_index = 0; channel_index != n_channels; ++channel_index) {
-          const double correction_factor = std::sqrt(averaged_factors[channel_index][facet_index]);
-          component_list.MultiplyScaleComponent(scale_index, position_index, channel_index,
-                                                correction_factor);
-        }
-      } else {
-        for (size_t channel_index = 0; channel_index != n_channels; ++channel_index) {
-          // A source could be outside a facet if it is e.g. in the feathering boundary. In this
-          // case, it is best to remove the source as we have no way of correcting it to a
-          // physical flux density.
-          const double correction_factor = 0.0;
-          component_list.MultiplyScaleComponent(scale_index, position_index, channel_index,
-                                                correction_factor);
+    std::vector<std::vector<double>> averaged_factors;
+    if (correction_factors.size() > component_list.NFrequencies()) {
+      averaged_factors = AverageCorrectionFactors(correction_factors, weights_per_channel,
+                                                  component_list.NFrequencies());
+    } else {
+      averaged_factors = correction_factors;
+    }
+
+    const size_t n_channels = averaged_factors.size();
+    for (size_t scale_index = 0; scale_index != component_list.NScales(); ++scale_index) {
+      const aocommon::UVector<radler::ComponentList::Position>& positions =
+          component_list.GetPositions(scale_index);
+      size_t previous_facet = 0;
+      for (size_t position_index = 0; position_index != positions.size(); ++position_index) {
+        const schaapcommon::facets::PixelPosition pos(positions[position_index].x,
+                                                      positions[position_index].y);
+        const size_t facet_index = schaapcommon::facets::FindFacet(facets, pos, previous_facet);
+        if (facet_index < facets.size()) {
+          previous_facet = facet_index;
+
+          for (size_t channel_index = 0; channel_index != n_channels; ++channel_index) {
+            const double correction_factor =
+                std::sqrt(averaged_factors[channel_index][facet_index]);
+            component_list.MultiplyScaleComponent(scale_index, position_index, channel_index,
+                                                  correction_factor);
+          }
+        } else {
+          for (size_t channel_index = 0; channel_index != n_channels; ++channel_index) {
+            // A source could be outside a facet if it is e.g. in the feathering boundary. In this
+            // case, it is best to remove the source as we have no way of correcting it to a
+            // physical flux density.
+            const double correction_factor = 0.0;
+            component_list.MultiplyScaleComponent(scale_index, position_index, channel_index,
+                                                  correction_factor);
+          }
         }
       }
     }
-  }
-
-  component_list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
-                              phase_centre_ra, phase_centre_dec, l_shift, m_shift);
+  };
+  WritePerPolarization(deconvolution, "-sources-fpb.txt", true, correct, phase_centre_ra,
+                       phase_centre_dec, l_shift, m_shift);
 }
 
 void ComponentListWriter::CorrectChannelForPrimaryBeam(radler::ComponentList& list,

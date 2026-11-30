@@ -423,6 +423,33 @@ class TestLongSystem:
         # Check whether source files is generated
         assert os.path.isfile(component_file)
 
+    def test_save_components_joined_polarizations(self):
+        # With joined polarizations, one source list is written per
+        # polarization, all with the same components.
+        test_name = name("joined-pol-components")
+        pols = ["XX", "XY", "XYi", "YY"]
+        component_files = [f"{test_name}-{pol}-sources.txt" for pol in pols]
+        for component_file in component_files:
+            if os.path.exists(component_file):
+                os.remove(component_file)
+
+        s = f"{tcf.WSCLEAN} -name {test_name} -save-source-list -gridder wstacking \
+            -pol xx,xy,yx,yy -join-polarizations -channels-out 2 -join-channels \
+                -fit-spectral-pol 2 -multiscale -auto-threshold 1 -mgain 0.8 \
+                    -niter 1000000 {tcf.DIMS_RECTANGULAR} {tcf.MWA_MS}"
+        validate_call(s.split())
+
+        component_names = []
+        for component_file in component_files:
+            assert os.path.isfile(component_file)
+            with open(component_file) as f:
+                component_names.append(
+                    [line.split(",")[0] for line in f.readlines()[1:]]
+                )
+        assert len(component_names[0]) > 0
+        for names in component_names[1:]:
+            assert names == component_names[0]
+
     def test_stokes_without_joining_polarizations(self):
         s = f"{tcf.WSCLEAN} -name {name('stokes-data-without-joining')} -niter 1000 \
             -interval 5 15 -channel-range 0 24 -pol IQUV -mgain 0.85 -parallel-gridding 4 \
