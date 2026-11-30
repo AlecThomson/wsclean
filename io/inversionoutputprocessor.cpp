@@ -86,6 +86,8 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
     channel_info.normalizationFactor = facet_output.normalization_factor;
     if (!facet_output.average_correction.IsZero()) {
       channel_info.averageFacetCorrection[facet_index] = facet_output.average_correction;
+      channel_info.averageFacetCorrectionWithSmearing[facet_index] =
+          facet_output.average_correction_with_smearing;
       channel_info.averageBeamFacetCorrection[facet_index] = facet_output.average_beam_correction;
     }
 
@@ -154,6 +156,8 @@ bool InversionOutputProcessor::ProcessPsfs(InversionOutput& output,
       channel_info.averageDdPsfCorrection[facet_index] = facet_output.average_correction;
     } else {
       channel_info.averageFacetCorrection[facet_index] = facet_output.average_correction;
+      channel_info.averageFacetCorrectionWithSmearing[facet_index] =
+          facet_output.average_correction_with_smearing;
       channel_info.averageBeamFacetCorrection[facet_index] = facet_output.average_beam_correction;
     }
 

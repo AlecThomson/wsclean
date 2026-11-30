@@ -35,6 +35,7 @@ struct FacetInversionOutput {
   size_t w_grid_size = 0;
   double effective_visibility_count = 0.0;
   AverageCorrection average_correction;
+  AverageCorrection average_correction_with_smearing;
   AverageCorrection average_beam_correction;
 };
 

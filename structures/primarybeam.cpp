@@ -169,16 +169,26 @@ void ApplyFacetCorrections(const ImageFilename& image_name, const Settings& sett
       // result in a smooth image. Otherwise, the beam and solution
       // contributions aren't easily separable (as they are averages of
       // squares), so we just use (full_correction / beam_correction) as
-      // factor. The final image needs to be divided by this factor. However,
-      // since we are scaling the beam images, we need to apply the inverse of
-      // that.
-      const double beam_factor =
+      // factor. With time-frequency smearing, the full correction also holds
+      // the average smearing of the facet, so that the facet-based part also
+      // corrects the images for smearing.
+      const double beam_correction =
           channel_info.averageBeamFacetCorrection[entry->facetIndex].GetStokesIValue();
-      const double full_factor =
-          channel_info.averageFacetCorrection[entry->facetIndex].GetStokesIValue();
-      const double correction = beam_factor == 0.0 ? full_factor : full_factor / beam_factor;
+      double full_factor;
+      if (settings.applyTimeFrequencySmearing) {
+        const double correction_without_smearing =
+            channel_info.averageFacetCorrection[entry->facetIndex].GetStokesIValue();
+        const double correction_with_smearing =
+            channel_info.averageFacetCorrectionWithSmearing[entry->facetIndex].GetStokesIValue();
+        full_factor = correction_with_smearing / std::sqrt(correction_without_smearing);
+      } else {
+        full_factor =
+            std::sqrt(channel_info.averageFacetCorrection[entry->facetIndex].GetStokesIValue());
+      }
+      const double beam_response = std::sqrt(beam_correction);
+      const double correction = beam_response == 0.0 ? full_factor : full_factor / beam_response;
       facet_image.SetFacet(*entry->facet, true);
-      facet_image.MultiplyImageInsideFacet(image_pointer, std::sqrt(correction));
+      facet_image.MultiplyImageInsideFacet(image_pointer, correction);
     }
 
     WriteBeamElement(image_name, beam_image, settings, {}, writer);

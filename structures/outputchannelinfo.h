@@ -16,6 +16,7 @@ namespace wsclean {
 struct OutputChannelInfo {
   OutputChannelInfo(size_t n_facets = 0, size_t n_dd_psfs = 0)
       : averageFacetCorrection(n_facets),
+        averageFacetCorrectionWithSmearing(n_facets),
         averageBeamFacetCorrection(n_facets),
         averageDdPsfCorrection(n_dd_psfs) {}
   double weight = 0.0;
@@ -37,6 +38,7 @@ struct OutputChannelInfo {
   std::size_t centralPsfIndex = 0;
   // See VisibilityModifier for an explanation
   std::vector<AverageCorrection> averageFacetCorrection;
+  std::vector<AverageCorrection> averageFacetCorrectionWithSmearing;
   std::vector<AverageCorrection> averageBeamFacetCorrection;
   // Same as averageFacetCorrection, but then for the DD PSF facets
   std::vector<AverageCorrection> averageDdPsfCorrection;
@@ -79,6 +81,8 @@ struct OutputChannelInfo {
         averageDdPsfCorrection[index] = source.averageDdPsfCorrection[index];
       } else {
         averageFacetCorrection[index] = source.averageFacetCorrection[index];
+        averageFacetCorrectionWithSmearing[index] =
+            source.averageFacetCorrectionWithSmearing[index];
         averageBeamFacetCorrection[index] = source.averageBeamFacetCorrection[index];
       }
     }
@@ -101,6 +105,7 @@ struct OutputChannelInfo {
         .Double(self.psfNormalizationFactor)
         .UInt64(self.centralPsfIndex)
         .ObjectVector(self.averageFacetCorrection)
+        .ObjectVector(self.averageFacetCorrectionWithSmearing)
         .ObjectVector(self.averageBeamFacetCorrection)
         .ObjectVector(self.averageDdPsfCorrection);
   }

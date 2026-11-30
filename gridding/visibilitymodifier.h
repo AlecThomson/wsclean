@@ -20,6 +20,7 @@
 
 #include "averagecorrection.h"
 #include "gainmode.h"
+#include "smearingterms.h"
 #include "solutionchannelinterpolation.h"
 
 #include "../structures/preallocatedvector.h"
@@ -164,6 +165,7 @@ inline double AverageVisibilityWeight(const float* weights) {
   for (size_t pol = 0; pol != n_visibilities; ++pol) weight_sum += weights[pol];
   return weight_sum / n_visibilities;
 }
+
 }  // namespace internal
 
 /**
@@ -326,7 +328,7 @@ class VisibilityModifier {
                                                        size_t antenna2, size_t time_offset) {
     const auto [parm1, parm2] =
         GetParmResponseForRow(ms_index, data_desc_id, n_antennas, antenna1, antenna2, time_offset);
-    const size_t n_visibilities = GetNVisibilities(Mode);
+    constexpr size_t n_visibilities = GetNVisibilities(Mode);
     for (size_t channel_index = 0; channel_index < n_channels; ++channel_index) {
       ApplyConjugatedParmResponse<Behaviour, Mode, NParms, ApplyForward>(
           data, weights, image_weights, channel_index, parm1 + channel_index * NParms,
@@ -339,11 +341,12 @@ class VisibilityModifier {
       }
     }
   }
-  template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward>
+  template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward,
+            bool ApplySmearing = false>
   void ApplyConjugatedParmResponse(std::complex<float>* data, const float* weights,
                                    const float* image_weights, size_t channel_index,
                                    const std::complex<float>* parm1,
-                                   const std::complex<float>* parm2);
+                                   const std::complex<float>* parm2, double smearing_factor = 1.0);
 
   template <GainMode GainEntry>
   void ApplyParmResponseForRow(std::complex<float>* data, size_t ms_index, size_t n_channels,
@@ -366,6 +369,10 @@ class VisibilityModifier {
    */
   double TimeFrequencySmearingFactor(const double* uvw, double interval,
                                      const aocommon::BandData& band, size_t channel) const;
+
+  SmearingTerms GetTimeFrequencySmearingTerms(const double* uvw, double interval) const {
+    return ComputeSmearingTerms(dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
+  }
 
   void SetMSTimes(size_t ms_index, std::shared_ptr<std::vector<double>> times) {
     _cachedMSTimes[ms_index] = std::move(times);
@@ -639,7 +646,7 @@ class VisibilityModifier {
                                          const aocommon::BandData& band, size_t antenna1,
                                          size_t antenna2) {
     const size_t n_channels = band.ChannelCount();
-    const size_t n_visibilities = GetNVisibilities(Mode);
+    constexpr size_t n_visibilities = GetNVisibilities(Mode);
     const std::array<const aocommon::MC2x2F*, 2> responses =
         GetBeamResponseForRow(data_desc_id, antenna1, antenna2);
     for (size_t channel_index = 0; channel_index != n_channels; ++channel_index) {
@@ -656,10 +663,12 @@ class VisibilityModifier {
     }
   }
 
-  template <ModifierBehaviour Behaviour, GainMode Mode, bool ApplyForward>
+  template <ModifierBehaviour Behaviour, GainMode Mode, bool ApplyForward,
+            bool ApplySmearing = false>
   void ApplyConjugatedBeamResponse(std::complex<float>* data, const float* weights,
                                    const float* image_weights, size_t channel_index,
-                                   const aocommon::MC2x2F& gain1, const aocommon::MC2x2F& gain2);
+                                   const aocommon::MC2x2F& gain1, const aocommon::MC2x2F& gain2,
+                                   double smearing_factor = 1.0);
 
   /**
    * Correct the data for both the conjugated beam and the
@@ -682,7 +691,7 @@ class VisibilityModifier {
                                          size_t antenna2, size_t ms_index, size_t time_offset) {
     const auto [parms1, parms2] =
         GetParmResponseForRow(ms_index, data_desc_id, n_antennas, antenna1, antenna2, time_offset);
-    const size_t n_visibilities = GetNVisibilities(Mode);
+    constexpr size_t n_visibilities = GetNVisibilities(Mode);
     const std::array<const aocommon::MC2x2F*, 2> beam_responses =
         GetBeamResponseForRow(data_desc_id, antenna1, antenna2);
     for (size_t channel_index = 0; channel_index < n_channels; ++channel_index) {
@@ -698,11 +707,13 @@ class VisibilityModifier {
       }
     }
   }
-  template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward>
+  template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward,
+            bool ApplySmearing = false>
   void ApplyConjugatedDual(std::complex<float>* data, const float* weights,
                            const float* image_weights, size_t channel_index,
                            const std::complex<float>* parm1, const std::complex<float>* parm2,
-                           const aocommon::MC2x2F& beam1, const aocommon::MC2x2F& beam2);
+                           const aocommon::MC2x2F& beam1, const aocommon::MC2x2F& beam2,
+                           double smearing_factor = 1.0);
 #endif  // HAVE_EVERYBEAM
 
   /**
@@ -782,29 +793,31 @@ class VisibilityModifier {
    * ApplyConjugatedParmResponse for more information
    */
   template <GainMode Mode, size_t NParms, ModifierBehaviour Behaviour, bool ApplyBeam,
-            bool ApplyForward, bool HasH5Parm>
+            bool ApplyForward, bool HasH5Parm, bool ApplySmearing = false>
   inline void ApplySingleCorrection(std::complex<float>* visibility_row, const float* weight_buffer,
                                     const float* image_weights, size_t channel_index,
                                     const std::complex<float>* parm1,
                                     const std::complex<float>* parm2, const aocommon::MC2x2F& beam1,
-                                    const aocommon::MC2x2F& beam2) {
+                                    const aocommon::MC2x2F& beam2, double smearing_factor = 1.0) {
     if constexpr (ApplyBeam) {
 #ifdef HAVE_EVERYBEAM
       if constexpr (HasH5Parm) {
         // Apply (in conjugate) both the beam and the h5parm solutions
-        ApplyConjugatedDual<Behaviour, Mode, NParms, ApplyForward>(visibility_row, weight_buffer,
-                                                                   image_weights, channel_index,
-                                                                   parm1, parm2, beam1, beam2);
+        ApplyConjugatedDual<Behaviour, Mode, NParms, ApplyForward, ApplySmearing>(
+            visibility_row, weight_buffer, image_weights, channel_index, parm1, parm2, beam1, beam2,
+            smearing_factor);
       } else {
         // Apply only the conjugate beam
-        ApplyConjugatedBeamResponse<Behaviour, Mode, ApplyForward>(
-            visibility_row, weight_buffer, image_weights, channel_index, beam1, beam2);
+        ApplyConjugatedBeamResponse<Behaviour, Mode, ApplyForward, ApplySmearing>(
+            visibility_row, weight_buffer, image_weights, channel_index, beam1, beam2,
+            smearing_factor);
       }
 #endif
     } else if constexpr (HasH5Parm) {
       // Apply the h5parm solutions
-      ApplyConjugatedParmResponse<Behaviour, Mode, NParms, ApplyForward>(
-          visibility_row, weight_buffer, image_weights, channel_index, parm1, parm2);
+      ApplyConjugatedParmResponse<Behaviour, Mode, NParms, ApplyForward, ApplySmearing>(
+          visibility_row, weight_buffer, image_weights, channel_index, parm1, parm2,
+          smearing_factor);
     }
   }
 
@@ -817,19 +830,54 @@ class VisibilityModifier {
   double FacetDirectionDec() const { return _facetDirectionDec; }
   void ResetSums() {
     correction_sum_ = AverageCorrection();
+    correction_with_smearing_sum_ = AverageCorrection();
     beam_correction_sum_ = AverageCorrection();
   }
   /**
-   * Sum of the full corrections applied to the visibilities. In case both
-   * beam and h5parm solutions are applied, this is the weighed sum over the
-   * (squared) product of both. Otherwise it is over the (squared) contribution
-   * of either the beam or solutions.
+   * Sum of the full corrections applied to the visibilities (though, excluding smearing). In case
+   * both beam and h5parm solutions are applied, this is the weighed sum over the (squared) product
+   * of both. Otherwise it is over the (squared) contribution of either the beam or solutions.
    *
-   * It is not an average yet, because this class doesn't store the sum of
-   * weights. It would be a redundant calculation, because the gridder
-   * already calculates the sum of weights.
+   * It is not an average yet, because this class doesn't store the sum of weights. It would be a
+   * redundant calculation, because the gridder already calculates the sum of weights.
    */
   const AverageCorrection& TotalCorrectionSum() const { return correction_sum_; }
+  /**
+   * Sum of the full corrections applied to the visibilities, including linear weighting
+   * by time-frequency smearing.
+   *
+   * Accumulation is done both with and without smearing, because
+   * it is only applied in the forward (prediction) direction and in the final beam
+   * application. This is because applying smearing in the backward direction would improve noise
+   * properties but lower the resolution (much like natural vs uniform weighting).
+   *
+   * To be able to correct facets in the flat noise -> flat gain conversion of the
+   * model image after deconvolution, this value is required. In contrast to the
+   * other average corrections, the dirty image should not be corrected by this value
+   * after gridding. Since sinc smearing factors can be negative, this weighted
+   * response sum is not necessarily positive semidefinite.
+   *
+   * Here is the mathematical procedure, assuming for simplicity that gains are also real scalar
+   * values and ignoring weights:
+   * - The input data is the true sky T multiplied by gains g_i = g_ant1 x g_ant2*, and smearing:
+   *   V_i = T_i s_i g_i.
+   * - During gridding, visibilities are weighted by their gains:
+   *   gridded = sum V_i g_i = sum T_i s_i g_i^2.
+   * - During stitching, the average corrections are taken out to convert to flat noise:
+   *   stitched = gridded / sqrt(sum g_i^2) = sum T_i s_i g_i^2 / sqrt(sum g_i^2).
+   *   The sum g_i^2 term is the TotalCorrectionSum.
+   * - Before predicting, this is converted to flat gain by dividing by sum(s_i g_i^2) / sqrt(sum
+   * g_i^2): predicted = stitched / (sum(s_i g_i^2) / sqrt(sum g_i^2)) = sum T_i s_i g_i^2 / sum(s_i
+   * g_i^2). This is therefore a division by TotalCorrectionWithSmearingSum /
+   * sqrt(TotalCorrectionSum). During beam correction, the dirty image is corrected similarly: with
+   * / sqrt(without).
+   *
+   * Note that the sum functions return raw sums and need to be normalized by the weight. This is
+   * also ignored in the above calculations.
+   */
+  const AverageCorrection& TotalCorrectionWithSmearingSum() const {
+    return correction_with_smearing_sum_;
+  }
   /**
    * In case both beam and solution gains are applied, this represents the beam
    * part of the corrections. In that case, it is the weighed sum of the squared
@@ -842,7 +890,6 @@ class VisibilityModifier {
    * weights to turn it into the average correction.
    */
   const AverageCorrection& BeamCorrectionSum() const { return beam_correction_sum_; }
-
   /**
    * Number of complex values per solution: 4 in the case of fulljones,
    * otherwise 2 (scalar solutions are already converted to dual solutions
@@ -947,6 +994,7 @@ class VisibilityModifier {
   double _facetDirectionRA = 0.0;
   double _facetDirectionDec = 0.0;
   AverageCorrection correction_sum_;
+  AverageCorrection correction_with_smearing_sum_;
   AverageCorrection beam_correction_sum_;
   // See InitializeTimeFrequencySmearing() for info
   double cos_phase_centre_dec_ = 1.0;
@@ -958,10 +1006,11 @@ class VisibilityModifier {
 };
 
 #ifdef HAVE_EVERYBEAM
-template <ModifierBehaviour Behaviour, GainMode Mode, bool ApplyForward>
+template <ModifierBehaviour Behaviour, GainMode Mode, bool ApplyForward, bool ApplySmearing>
 inline void VisibilityModifier::ApplyConjugatedBeamResponse(
     std::complex<float>* data, const float* weights, const float* image_weights,
-    size_t channel_index, const aocommon::MC2x2F& gain1, const aocommon::MC2x2F& gain2) {
+    size_t channel_index, const aocommon::MC2x2F& gain1, const aocommon::MC2x2F& gain2,
+    double smearing_factor) {
   using internal::MakeDiagonalIfScalar;
 
   if constexpr (internal::ShouldApplyCorrection(Behaviour)) {
@@ -971,17 +1020,24 @@ inline void VisibilityModifier::ApplyConjugatedBeamResponse(
     internal::ApplyConjugatedGain<Mode>(data, gain1, gain2);
   }
   if constexpr (internal::ShouldSumCorrection(Behaviour)) {
-    correction_sum_.Add<Mode>(
-        MakeDiagonalIfScalar<Mode>(gain1), MakeDiagonalIfScalar<Mode>(gain2),
-        image_weights[channel_index] * internal::AverageVisibilityWeight<Mode>(weights));
+    const double weight =
+        image_weights[channel_index] * internal::AverageVisibilityWeight<Mode>(weights);
+    correction_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(gain1), MakeDiagonalIfScalar<Mode>(gain2),
+                              weight);
+    if constexpr (ApplySmearing) {
+      correction_with_smearing_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(gain1),
+                                              MakeDiagonalIfScalar<Mode>(gain2),
+                                              weight * smearing_factor);
+    }
   }
 }
 
-template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward>
+template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward,
+          bool ApplySmearing>
 inline void VisibilityModifier::ApplyConjugatedDual(
     std::complex<float>* data, const float* weights, const float* image_weights,
     size_t channel_index, const std::complex<float>* parm1, const std::complex<float>* parm2,
-    const aocommon::MC2x2F& beam1, const aocommon::MC2x2F& beam2) {
+    const aocommon::MC2x2F& beam1, const aocommon::MC2x2F& beam2, double smearing_factor) {
   using internal::CreateMatrix2x2OrDiag;
   using internal::MakeDiagonalIfScalar;
 
@@ -1003,17 +1059,25 @@ inline void VisibilityModifier::ApplyConjugatedDual(
     beam_correction_sum_.Add<Mode>(
         MakeDiagonalIfScalar<Mode>(beam1), MakeDiagonalIfScalar<Mode>(beam2),
         internal::AverageVisibilityWeight<Mode>(weights) * image_weights[channel_index]);
-    correction_sum_.Add<Mode>(
-        MakeDiagonalIfScalar<Mode>(gain_combined_1), MakeDiagonalIfScalar<Mode>(gain_combined_2),
-        internal::AverageVisibilityWeight<Mode>(weights) * image_weights[channel_index]);
+    const double weight =
+        internal::AverageVisibilityWeight<Mode>(weights) * image_weights[channel_index];
+    correction_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(gain_combined_1),
+                              MakeDiagonalIfScalar<Mode>(gain_combined_2), weight);
+    if constexpr (ApplySmearing) {
+      correction_with_smearing_sum_.Add<Mode>(MakeDiagonalIfScalar<Mode>(gain_combined_1),
+                                              MakeDiagonalIfScalar<Mode>(gain_combined_2),
+                                              weight * smearing_factor);
+    }
   }
 }
 #endif  // HAVE_EVERYBEAM
 
-template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward>
+template <ModifierBehaviour Behaviour, GainMode Mode, size_t NParms, bool ApplyForward,
+          bool ApplySmearing>
 inline void VisibilityModifier::ApplyConjugatedParmResponse(
     std::complex<float>* data, const float* weights, const float* image_weights,
-    size_t channel_index, const std::complex<float>* parm1, const std::complex<float>* parm2) {
+    size_t channel_index, const std::complex<float>* parm1, const std::complex<float>* parm2,
+    double smearing_factor) {
   using internal::CreateMatrix2x2;
   using internal::CreateMatrix2x2OrDiag;
   using internal::MakeDiagonalIfScalar;
@@ -1029,86 +1093,22 @@ inline void VisibilityModifier::ApplyConjugatedParmResponse(
   if constexpr (internal::ShouldSumCorrection(Behaviour)) {
     const auto gain1 = CreateMatrix2x2OrDiag<NParms, Mode>(parm1);
     const auto gain2 = CreateMatrix2x2OrDiag<NParms, Mode>(parm2);
-    correction_sum_.Add<Mode>(
-        gain1, gain2,
-        image_weights[channel_index] * internal::AverageVisibilityWeight<Mode>(weights));
+    const double weight =
+        image_weights[channel_index] * internal::AverageVisibilityWeight<Mode>(weights);
+    correction_sum_.Add<Mode>(gain1, gain2, weight);
+    if constexpr (ApplySmearing) {
+      correction_with_smearing_sum_.Add<Mode>(gain1, gain2, weight * smearing_factor);
+    }
   }
 }
-
-namespace internal {
-inline double Sinc(double x) { return std::abs(x) < 1e-6 ? 1.0 : std::sin(x) / x; }
-}  // namespace internal
-
-namespace internal {
-/**
- * The two parts of the time and frequency smearing of a visibility: the
- * frequency smearing term, which multiplied with the width of a channel gives
- * the argument of the sinc for the frequency smearing of that channel, and the
- * time smearing term, which multiplied with a channel frequency gives the
- * argument of the sinc for the time smearing of that channel.
- */
-struct SmearingTerms {
-  /// Bandwidth smearing coefficient (π × geometric delay)
-  double delta_frequency;
-  /// The differential time associated with the baseline rotation
-  double delta_time;
-
-  /**
-   * The smearing factor of a channel. The width is taken per channel,
-   * because the channels of a band can differ in width. With BDA, the last
-   * channel of a band is wider when the averaging factor does not divide the
-   * number of channels (when the BDA data is made with DP3).
-   */
-  double Factor(const aocommon::BandData& band, size_t channel) const {
-    return Sinc(delta_frequency * band.ChannelWidth(channel)) *
-           Sinc(delta_time * band.ChannelFrequency(channel));
-  }
-};
-
-inline SmearingTerms ComputeSmearingTerms(const double* dlmn, double cos_phase_centre_dec,
-                                          double sin_phase_centre_dec, const double* uvw,
-                                          double interval) {
-  /**
-   * Length of a sidereal day in seconds.
-   */
-  constexpr double kSiderealDay = 86164.0905;
-  constexpr double kSpeedFactor = 2.0 * M_PI / kSiderealDay;
-
-  const double angular_speed = interval * kSpeedFactor;
-
-  // scaled_ncp_uvw is initialized with the NCP for epoch J2000.
-  // The expression is simpler than for the the current epoch (of the
-  // observation). The first element is zero and that is currently assumed where
-  // scaled_ncp_uvw_ is used. If the initialization here is modified to the more
-  // accurate current epoch with a non-zero first element, please update the
-  // usage as well
-  const double scaled_ncp_uvw[3]{0.0, angular_speed * cos_phase_centre_dec,
-                                 angular_speed * sin_phase_centre_dec};
-
-  const double delta_frequency =
-      M_PI * (uvw[0] * dlmn[0] + uvw[1] * dlmn[1] + uvw[2] * dlmn[2]) / aocommon::kSpeedOfLight;
-
-  // Below terms with scaled_ncp_uvw_[0] are commented out because for epoch
-  // J2000 this element is zero. In case the initialization of
-  // scaled_ncp_uvw_ is modified to the current epoch,
-  // these terms need to be uncommented, because then they are non-zero.
-  const double delta_time =
-      M_PI *
-      (dlmn[0] * (uvw[1] * scaled_ncp_uvw[2] - uvw[2] * scaled_ncp_uvw[1]) +
-       dlmn[1] * (/* uvw[2] * scaled_ncp_uvw[0] */ -uvw[0] * scaled_ncp_uvw[2]) +
-       dlmn[2] * (uvw[0] * scaled_ncp_uvw[1] /* - uvw[1] * scaled_ncp_uvw[0] */)) /
-      aocommon::kSpeedOfLight;
-  return {delta_frequency, delta_time};
-}
-}  // namespace internal
 
 inline void VisibilityModifier::ApplyTimeFrequencySmearing(std::complex<float>* data,
                                                            const double* uvw, double interval,
                                                            const aocommon::BandData& band,
                                                            size_t n_pol_per_vis) const {
   if (dlmn_[0] != 0.0 || dlmn_[1] != 0.0) {
-    const internal::SmearingTerms terms = internal::ComputeSmearingTerms(
-        dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
+    const SmearingTerms terms =
+        ComputeSmearingTerms(dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
     const size_t n_channels = band.ChannelCount();
     for (size_t ch = 0; ch != n_channels; ++ch) {
       const double full_factor = terms.Factor(band, ch);
@@ -1124,8 +1124,8 @@ inline double VisibilityModifier::TimeFrequencySmearingFactor(const double* uvw,
                                                               const aocommon::BandData& band,
                                                               size_t channel) const {
   if (dlmn_[0] == 0.0 && dlmn_[1] == 0.0) return 1.0;
-  const internal::SmearingTerms terms = internal::ComputeSmearingTerms(
-      dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
+  const SmearingTerms terms =
+      ComputeSmearingTerms(dlmn_, cos_phase_centre_dec_, sin_phase_centre_dec_, uvw, interval);
   return terms.Factor(band, channel);
 }
 

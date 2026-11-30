@@ -782,7 +782,8 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
                       ms_data.antenna_names.size(), row_view_in.visibilities_, band,
                       row_view_in.metadata_->data_desc_id, row_view_in.weights_,
                       row_view_in.metadata_->antenna1, row_view_in.metadata_->antenna2, time_offset,
-                      image_weights_temp.data(), beam_response);
+                      image_weights_temp.data(), chunk_view_out.uvws_,
+                      row_view_in.metadata_->interval, beam_response);
             }
           }
 
@@ -1482,6 +1483,7 @@ InversionOutput MSGridderManager::CollectInversionOutput() {
     facet_output.w_grid_size = gridder->ActualWGridSize();
     facet_output.effective_visibility_count = gridder->EffectiveGriddedVisibilityCount();
     facet_output.average_correction = gridder->GetAverageCorrection();
+    facet_output.average_correction_with_smearing = gridder->GetAverageCorrectionWithSmearing();
     facet_output.average_beam_correction = gridder->GetAverageBeamCorrection();
   }
   return output;
