@@ -59,7 +59,20 @@ Note that the value 1 is subtracted in the base. This makes sure that :math:`S_0
 **ReferenceFrequency** gives the frequency in Hz at which the polynomial or logarithmic polynomial is normalized.
 
 The **MajorAxis**, **MinorAxis** and **Orientation** columns define the shape of the Gaussian. The axes are given in units of arcseconds, and orientation is in degrees. Note that currently the major and minor axis of scales are always the same, and thus the orientation has no effect (and is therefore always zero).
- 
+
+Multiple polarizations
+----------------------
+
+A source list can be saved for a single Stokes I or pseudo-Stokes I polarization (``-pol i``, ``xx``, ``yy``, ``rr`` or ``ll``), or for multiple polarizations when these are deconvolved jointly with ``-join-polarizations``. For example:
+
+.. code-block:: bash
+
+    wsclean -pol xx,xy,yx,yy -join-polarizations -save-source-list [..] obs.ms
+
+In joined polarization mode all polarizations share one set of components: every component has the same position and shape in all polarizations, with a separate flux density (and spectral fit) per polarization. One file is written per polarization, named like the images: ``<prefix>-XX-sources.txt``, ``<prefix>-XY-sources.txt``, ``<prefix>-XYi-sources.txt``, ``<prefix>-YY-sources.txt``. The **I** column of each file holds the flux density of that polarization. Complex polarizations are split in a real and an imaginary (``i``) part, and since the sky brightness is Hermitian, YX is the complex conjugate of XY and is not written separately. The component names and their order are the same in all files, so components can be matched by name, e.g. to predict instrumental polarizations for diagonal or full-Jones calibration.
+
+When a primary beam is used, the primary-beam corrected lists (``-sources-pb.txt`` and ``-sources-fpb.txt``) are only written for Stokes I and the pseudo-Stokes I polarizations (XX, YY, RR and LL), as for single-polarization imaging. Without ``-join-polarizations``, saving a source list for multiple polarizations is not possible.
+
 History
 -------
 

@@ -531,6 +531,8 @@ but subtract components from individual channels.
 -save-source-list
    Saves the found clean components as a BBS/DP3 text sky model. This parameter
    enables Gaussian shapes during multi-scale cleaning (-multiscale-shape gaussian).
+   With multiple joined polarizations (-join-polarizations), one list is saved per
+   polarization, e.g. <prefix>-XX-sources.txt.
 -clean-border <percentage>
    Set the border size in which no cleaning is performed, in percentage of the width/height of the image.
    With an image size of 1000 and clean border of 1%, each border is 10 pixels. Default: 0%
