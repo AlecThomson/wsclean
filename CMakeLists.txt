@@ -8,7 +8,10 @@ include(CMakeVersionInfo.txt)
 
 set(AOCOMMON_COMMIT 5792e591d2781a6f5394a566ac4e2ab372cba6ac)
 set(SCHAAPCOMMON_COMMIT 303697fab826c34dff700994cf2841a8cc0a412e)
-set(RADLER_COMMIT bb56daebde8eb8adfb3e5e1df937ba8dabe75f9b)
+# Temporarily points at a Radler fork that adds ComponentList::ExtractPolarization().
+# Revert to upstream once that change is merged into Radler.
+set(RADLER_REPOSITORY https://github.com/AlecThomson/radler.git)
+set(RADLER_COMMIT ad916c6256206241f28466bd6826386b4eb72786)
 
 add_compile_options(
   -O3
@@ -70,7 +73,7 @@ include_directories("${SCHAAPCOMMON_SOURCE_DIR}/include")
 
 FetchContent_Declare(
   radler
-  GIT_REPOSITORY https://git.astron.nl/RD/radler.git
+  GIT_REPOSITORY ${RADLER_REPOSITORY}
   GIT_TAG ${RADLER_COMMIT})
 FetchContent_MakeAvailable(radler)
 set(RADLER_SOURCE_DIR "${radler_SOURCE_DIR}")
