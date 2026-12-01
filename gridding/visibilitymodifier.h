@@ -910,8 +910,7 @@ class VisibilityModifier {
   void InitializeCacheParmResponseForDataDescId(const std::string& h5_source_name,
                                                 std::vector<std::complex<float>>& band_response,
                                                 const std::vector<std::string>& antenna_names,
-                                                const aocommon::BandData& band, size_t ms_index,
-                                                size_t data_desc_id);
+                                                const aocommon::BandData& band, size_t ms_index);
 
 #ifdef HAVE_EVERYBEAM
   void GetBeamResponse(const aocommon::BandData& band, size_t field_id,

@@ -144,8 +144,8 @@ void VisibilityModifier::InitializeMockResponse(
 
 void VisibilityModifier::InitializeCacheParmResponseForDataDescId(
     const std::string& h5_source_name, std::vector<std::complex<float>>& band_response,
-    const std::vector<std::string>& antenna_names, const aocommon::BandData& band, size_t ms_index,
-    size_t data_desc_id) {
+    const std::vector<std::string>& antenna_names, const aocommon::BandData& band,
+    size_t ms_index) {
   using schaapcommon::h5parm::JonesParameters;
   const size_t n_parms = NValuesPerSolution(ms_index);
   const size_t n_times = _cachedMSTimes[ms_index]->size();
@@ -199,7 +199,7 @@ void VisibilityModifier::InitializeCacheParmResponse(const std::vector<std::stri
       const size_t n_channels = band.ChannelCount();
       std::vector<std::complex<float>>& band_response = parm_response.AlwaysEmplace(0);
       InitializeCacheParmResponseForDataDescId(source->name, band_response, antenna_names, band,
-                                               ms_index, max_channel_id);
+                                               ms_index);
 
       const size_t n_parms = NValuesPerSolution(ms_index);
       interpolated_solutions_scratch_.Resize(n_channels * n_parms);
@@ -208,7 +208,7 @@ void VisibilityModifier::InitializeCacheParmResponse(const std::vector<std::stri
         const aocommon::BandData& band = selected_bands[data_desc_id];
         std::vector<std::complex<float>>& band_response = parm_response.AlwaysEmplace(data_desc_id);
         InitializeCacheParmResponseForDataDescId(source->name, band_response, antenna_names, band,
-                                                 ms_index, data_desc_id);
+                                                 ms_index);
       }
     }
   }

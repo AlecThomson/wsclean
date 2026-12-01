@@ -54,7 +54,7 @@ GenerateSingleChannelInfo(const MsHelper& ms_helper, const ImagingTable& imaging
     if (entry.outputChannelIndex == output_channel) {
       aocommon::VectorMap<schaapcommon::reordering::ChannelRange> range =
           ms_helper.GenerateChannelPartInfo(entry, ms_index);
-      if (!range.Empty()) return std::move(range);
+      if (!range.Empty()) return range;
     }
   }
   return std::nullopt;
