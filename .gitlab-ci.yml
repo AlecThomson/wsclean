@@ -69,7 +69,7 @@ build-debug-without-everybeam:
     - if [[ $CI_PIPELINE_SOURCE == "push" ]] ; then make unitchecks; else make check; fi
     - cd $CI_PROJECT_DIR
 
-build-with-everybeam-gcc12:
+build-with-everybeam:
   stage: build
   extends: .dependencies
   script:
@@ -85,8 +85,15 @@ build-with-everybeam-gcc12:
     # For a push pipeline, run unittests only, otherwise run both unit and integration tests
     - if [[ $CI_PIPELINE_SOURCE == "push" ]] ; then make unitchecks; else make check; fi
     - gcovr --merge-mode-functions=separate -r .. -e '.*/external/.*' -e '.*/build/.*' -e '.*/tests/.*' --txt --xml coverage.xml --json coverage.json .
+    # Pass only the runtime files needed by featurechecks, not the full build tree.
+    - mkdir -p $CI_PROJECT_DIR/.ci-featurechecks/bin
+    - cp $CI_PROJECT_DIR/build/wsclean $CI_PROJECT_DIR/build/libwsclean.so $CI_PROJECT_DIR/build/libschaapthreading.so $CI_PROJECT_DIR/.ci-featurechecks/bin/
+    - strip --strip-unneeded $CI_PROJECT_DIR/.ci-featurechecks/bin/*
+    - cp -a /opt/everybeam/lib $CI_PROJECT_DIR/.ci-featurechecks/
+    - if [ -d /opt/everybeam/include ]; then cp -a /opt/everybeam/include $CI_PROJECT_DIR/.ci-featurechecks/; fi
   artifacts:
     paths:
+      - .ci-featurechecks/
       - build/coverage.json
     reports:
       coverage_report:
@@ -94,9 +101,28 @@ build-with-everybeam-gcc12:
         path: build/coverage.xml
   coverage: '/^TOTAL.*\s+(\d+\%)$/'
 
+build-featurechecks:
+  stage: build
+  extends: .dependencies
+  when: manual
+  allow_failure: true
+  needs:
+    - job: build-with-everybeam
+      artifacts: true
+  script:
+    - apt-get install -y -qq python3-astropy python3-pytest casacore-tools
+    - mkdir -p /opt/everybeam
+    - cp -a $CI_PROJECT_DIR/.ci-featurechecks/lib /opt/everybeam/
+    - if [ -d $CI_PROJECT_DIR/.ci-featurechecks/include ]; then cp -a $CI_PROJECT_DIR/.ci-featurechecks/include /opt/everybeam/; fi
+    - mkdir -p $CI_PROJECT_DIR/build && cd $CI_PROJECT_DIR/build
+    - cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH='/opt/everybeam' -DCMAKE_CXX_FLAGS="-coverage -fprofile-update=atomic" -DCMAKE_EXE_LINKER_FLAGS="-coverage" ../
+    - cp $CI_PROJECT_DIR/.ci-featurechecks/bin/* .
+    - export LD_LIBRARY_PATH="$CI_PROJECT_DIR/build:/opt/everybeam/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    - make featurechecks
+
 pages:
   stage: package
-  needs: ["build-with-everybeam-gcc12"]
+  needs: ["build-with-everybeam"]
   variables:
     OUTPUT: public/$CI_COMMIT_REF_SLUG
   before_script:
