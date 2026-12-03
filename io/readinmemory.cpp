@@ -53,7 +53,7 @@ std::vector<InMemoryRow> ReadMsRows(casacore::MeasurementSet& ms,
   casacore::ArrayColumn<float> weight_column(ms, ms.columnName(ms.WEIGHT_SPECTRUM));
 
   casacore::ScalarColumn<int> antenna1_column(ms, ms.columnName(ms.ANTENNA1));
-  casacore::ScalarColumn<int> antenna2_column(ms, ms.columnName(ms.ANTENNA1));
+  casacore::ScalarColumn<int> antenna2_column(ms, ms.columnName(ms.ANTENNA2));
   casacore::ScalarColumn<int> data_desc_id_column(ms, ms.columnName(ms.DATA_DESC_ID));
   casacore::ScalarColumn<int> field_id_column(ms, ms.columnName(ms.FIELD_ID));
   casacore::ScalarColumn<double> time_column(ms, ms.columnName(ms.TIME));
@@ -74,7 +74,7 @@ std::vector<InMemoryRow> ReadMsRows(casacore::MeasurementSet& ms,
 
   std::vector<InMemoryRow> in_memory_rows;
   in_memory_rows.reserve(ms.nrow());
-  for (size_t row_index = 0; row_index != ms.nrow(); ++row_index) {
+  for (size_t row_index = start_row; row_index != end_row; ++row_index) {
     const int antenna1 = antenna1_column(row_index);
     const int antenna2 = antenna2_column(row_index);
     const int field_id = field_id_column(row_index);

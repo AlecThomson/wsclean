@@ -695,6 +695,8 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
   }
 
   Settings& settings = wsclean.GetSettings();
+  settings.inMemoryData = use_in_memory_data;
+
   int argi = 1;
   bool mfWeighting = false, noMFWeighting = false, dryRun = false;
   std::optional<double> atermKernelSize;
@@ -1530,8 +1532,6 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
 
     ++argi;
   }
-
-  settings.inMemoryData = use_in_memory_data;
 
   // Allow overwriting the image name prefix when using the in-memory interface.
   if (!prefix_name.empty()) {

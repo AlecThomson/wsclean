@@ -542,6 +542,11 @@ void Settings::checkPolarizations() const {
         "w-stacking gridder. Either add '-gridder wstacking' to the command "
         "line, or image a different set of polarizations (e.g. iquv).");
   }
+
+  if (inMemoryData && subtractModel) {
+    throw std::runtime_error(
+        "In-memory data can not be combined with subtracting the model column");
+  }
 }
 
 void Settings::Propagate(bool verbose) {
@@ -584,7 +589,8 @@ void Settings::Propagate(bool verbose) {
   if (mode == ImagingMode || mode == PredictMode) {
     RecalculateDerivedDimensions(verbose);
     doReorder = determineReorder();
-    if (!inMemoryData) dataColumnName = determineDataColumn(verbose);
+    // Skip determining column when in-memory data is provided
+    if (!filenames.empty()) dataColumnName = determineDataColumn(verbose);
   }
 
   // In the case of IDG we have to directly ask for all four polarizations.
