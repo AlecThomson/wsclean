@@ -99,7 +99,8 @@ BOOST_AUTO_TEST_CASE(read_write) {
   std::fill_n(row3.Weights().begin(), data3.size(), 16.0f);
   data.rows.emplace_back(row3);
 
-  InMemoryProvider provider(data);
+  const std::string kFilename = "";
+  InMemoryProvider provider(data, kFilename);
   BOOST_CHECK(provider.GetAntennaNames() == kAntennas);
   BOOST_CHECK(provider.GetObservationInfo() == GetObservationInfo());
   BOOST_CHECK_EQUAL(provider.NAntennas(), kAntennas.size());

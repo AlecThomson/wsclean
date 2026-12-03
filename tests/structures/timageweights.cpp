@@ -50,7 +50,8 @@ BOOST_AUTO_TEST_CASE(grid_ms_provider) {
     part_row.data_model_weights.Resize(channels.size() * 2);
     for (size_t i = 0; i != channels.size() * 2; ++i) part_row.Weights()[i] = row * 10.0 + i;
   }
-  InMemoryProvider provider(data);
+  const std::string kFilename = "";
+  InMemoryProvider provider(data, kFilename);
 
   ImageWeights weights = MakeWeights();
   weights.Grid(provider);

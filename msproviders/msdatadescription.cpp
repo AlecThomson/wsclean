@@ -27,7 +27,7 @@ std::unique_ptr<MSProvider> MSDataDescription::GetProvider() const {
         "the job, see JobScheduler::ResolveDistributedReordered()");
   if (_isInMemory) {
     return std::make_unique<InMemoryProvider>(
-        _inMemoryHandle->GetExistingPart(_polarization, _partIndex));
+        _inMemoryHandle->GetExistingPart(_polarization, _partIndex), _filename);
   } else if (_isReordered) {
     return std::make_unique<ReorderedMsProvider>(_reorderedHandle, _partIndex, _polarization);
   } else

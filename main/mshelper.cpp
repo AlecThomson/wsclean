@@ -238,7 +238,10 @@ std::vector<MsListItem> MsHelper::InitializeMsList(const ImagingTableEntry& entr
     aocommon::VectorMap<ChannelRange> channels = GenerateChannelPartInfo(entry, ms_index);
     if (!channels.Empty()) {
       if (settings_.inMemoryData) {
-        item.ms_description = MSDataDescription::ForInMemory(in_memory_handles_[ms_index],
+        // For an in-memory ms, there might be no filename(s) available
+        const std::string filename =
+            settings_.filenames.size() > ms_index ? settings_.filenames[ms_index] : "";
+        item.ms_description = MSDataDescription::ForInMemory(in_memory_handles_[ms_index], filename,
                                                              entry.part_index_per_ms[ms_index],
                                                              polarization, settings_.UseMpi());
       } else if (settings_.distributed_reorder) {

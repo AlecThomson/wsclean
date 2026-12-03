@@ -35,6 +35,33 @@ def equal_fits_images(filename_a, filename_b):
     return np.array_equal(img_a, img_b)
 
 
+def test_in_memory_primary_beam_clean(tmp_path, capfd):
+    require_everybeam()
+    prefix = tmp_path / "in-memory-primary-beam"
+    options = (
+        "-j 4 -in-memory -apply-primary-beam -no-update-model-required "
+        "-size 512 512 -scale 10asec -mgain 0.8 -auto-threshold 3 -niter 10000"
+    )
+    validate_call(
+        [
+            tcf.WSCLEAN,
+            "-name",
+            str(prefix),
+            *options.split(),
+            tcf.LOFAR_3C196_MS,
+        ]
+    )
+
+    # The in-memory provider identifies its data by output channel and polarization.
+    assert "Output channel 0, polarization" in capfd.readouterr().out
+    dirty_rms = compute_rms(f"{prefix}-dirty.fits")
+    residual_rms = compute_rms(f"{prefix}-residual.fits")
+    assert 0 < residual_rms < dirty_rms
+    # The beam-corrected residual RMS is approximately 0.047 Jy/beam.
+    corrected_rms = compute_rms(f"{prefix}-residual-pb.fits")
+    assert 0.04 < corrected_rms < 0.055
+
+
 @pytest.mark.usefixtures("prepare_large_ms")
 class TestImagingFeatures:
     """

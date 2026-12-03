@@ -79,6 +79,7 @@ class MSDataDescription {
   }
 
   static std::unique_ptr<MSDataDescription> ForInMemory(InMemoryHandle& in_memory_handle,
+                                                        const std::string& filename_or_empty,
                                                         size_t partIndex,
                                                         aocommon::PolarizationEnum polarization,
                                                         bool useMPI) {
@@ -89,6 +90,7 @@ class MSDataDescription {
     mdd->_polarization = polarization;
     mdd->_inMemoryHandle = &in_memory_handle;
     mdd->_partIndex = partIndex;
+    mdd->_filename = filename_or_empty;
     return mdd;
   }
 
@@ -121,9 +123,9 @@ class MSDataDescription {
   bool _useMPI = false;
   bool _sortMsInTime = false;
   aocommon::PolarizationEnum _polarization;
+  std::string _filename;
 
   // Contiguous
-  std::string _filename;
   std::string _dataColumnName;
   std::string _modelColumnName;
   schaapcommon::reordering::StorageManagerType _modelStorageManager;
