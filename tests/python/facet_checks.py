@@ -254,6 +254,35 @@ class TestFacets:
             taql_command = f"select from {tmp_mwa_mock_full} t1, {tmp_mwa_mock_facet} t2 where not all(near(t1.MODEL_DATA,t2.MODEL_DATA,5e-3))"
             assert_taql(taql_command)
 
+    def test_predict_with_facet_outside_image(
+        self, tmp_mwa_mock_full, tmp_mwa_mock_facet
+    ):
+        """
+        A facet that falls outside the image is left out, so the prediction should be the same
+        as with only the other facets.
+        """
+        with open(tcf.FACETFILE_4FACETS) as region_file:
+            regions = region_file.read()
+        # The facet outside the image comes first, so that the other facets get other indices.
+        outside_facet = (
+            "polygon(175.0, -41.0, 177.0, -41.0, 177.0, -39.0, 175.0, -39.0)\n"
+        )
+        header_end = regions.index("fk5\n") + len("fk5\n")
+        region_filename = "facets-with-one-outside-image.reg"
+        with open(region_filename, "w") as region_file:
+            region_file.write(
+                regions[:header_end] + outside_facet + regions[header_end:]
+            )
+
+        predict_facet_image(tmp_mwa_mock_full)
+        s = (
+            f"{tcf.WSCLEAN} -predict -facet-regions {region_filename} "
+            f"-maxuvw-m 650 -no-min-grid-resolution -name point-source {tmp_mwa_mock_facet}"
+        )
+        validate_call(s.split())
+        taql_command = f"select from {tmp_mwa_mock_full} t1, {tmp_mwa_mock_facet} t2 where not all(near(t1.MODEL_DATA,t2.MODEL_DATA,1e-5))"
+        assert_taql(taql_command)
+
     def test_predict_selected_facet(self):
         nrows = 73584
         # Remove the MODEL_DATA because only Stokes I values are predicted, and the other Stokes

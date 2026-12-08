@@ -588,23 +588,25 @@ std::unique_ptr<ImageWeightCache> WSClean::createWeightCache() {
 }
 
 void WSClean::RunPredict() {
-  // When facets are used, the initialization of the imaging table and the
-  // facets depend on eachother. We therefore use this approach:
-  // 1. Count the number of facets and store in _facetCount.
-  // 2. Create the imaging table using _facetCount and set the facet index in
-  //    the imaging table entries. Each interval loop iteration creates a new
-  //    imaging table.
-  // 3. Read the image size and pixel scale from the input fits file
-  //    corresponding to the first imaging table entry. This way, the user does
-  //    not have to specify these values on the command line.
-  // 4. In the first interval loop iteration, update the settings using the
+  // When facets are used, the imaging table needs the number of facets, and the
+  // facets need the image size and pixel scale of the input fits file. We
+  // therefore use this approach:
+  // 1. Read the image size and pixel scale from the input fits file of the
+  //    first polarization and output channel, which is the first imaging table
+  //    entry. This way, the user does not have to specify these values on the
+  //    command line.
+  // 2. In the first interval loop iteration, update the settings using the
   //    values from the input fits file. In subsequent iterations, check if the
   //    image size and pixel scale match the existing settings.
-  // 5. In the first interval loop iteration, create the facets using the new
-  //    settings. In subsequent iterations, the settings do not change so
-  //    recreating the facets is not needed.
-  // 6. Set the facets and related properties in the imaging table entries,
-  //    using the existing facet index in the entries.
+  // 3. In the first interval loop iteration, create the facets using the new
+  //    settings and store their number in _facetCount. Facets that fall
+  //    outside the image are left out. In subsequent iterations, the settings
+  //    do not change so recreating the facets is not needed.
+  // 4. Create the imaging table using _facetCount and set the facet index in
+  //    the imaging table entries. Each interval loop iteration creates a new
+  //    imaging table.
+  // 5. Set the facets and related properties in the imaging table entries,
+  //    using the facet index in the entries.
 
   assert(!_deconvolution.has_value());
   _observationInfo = getObservationInfo();
@@ -615,6 +617,27 @@ void WSClean::RunPredict() {
   MSSelection fullSelection = _settings.GetMSSelection();
 
   for (size_t intervalIndex = 0; intervalIndex != _settings.intervalsOut; ++intervalIndex) {
+    if (_facetCount != 0) {
+      const std::string prefix = ImageFilename::GetPrefix(
+          _settings, *_settings.polarizations.begin(), 0, intervalIndex, false);
+      aocommon::FitsReader reader(prefix + PredictModelFileSuffix());
+      overrideImageSettings(reader);
+      if (intervalIndex == 0) {
+        const bool make_square = _settings.gridderType == GridderType::IDG ||
+                                 _settings.gridderType == GridderType::FacetIDG;
+        facets = FacetReader::ReadFacets(
+            _settings.facetRegionFilename, _settings.trimmedImageWidth,
+            _settings.trimmedImageHeight, _settings.pixelScaleX, _settings.pixelScaleY,
+            _observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec, _l_shift, _m_shift,
+            _settings.imagePadding, make_square, _settings.GetFeatherSize());
+        // ReadFacets() leaves out the facets that fall outside the image.
+        _facetCount = facets.size();
+
+        // FIXME: raise warning if facets do not cover the entire image, see
+        // AST-429
+      }
+    }
+
     makeImagingTable(intervalIndex);
     _globalSelection = selectInterval(fullSelection, intervalIndex);
 
@@ -631,24 +654,6 @@ void WSClean::RunPredict() {
         &_infoPerChannel);
 
     if (_facetCount != 0) {
-      std::string prefix = ImageFilename::GetPrefix(_settings, _imagingTable[0].polarization,
-                                                    _imagingTable[0].outputChannelIndex,
-                                                    _imagingTable[0].outputIntervalIndex, false);
-      aocommon::FitsReader reader(prefix + PredictModelFileSuffix());
-      overrideImageSettings(reader);
-      if (intervalIndex == 0) {
-        const bool make_square = _settings.gridderType == GridderType::IDG ||
-                                 _settings.gridderType == GridderType::FacetIDG;
-        facets = FacetReader::ReadFacets(
-            _settings.facetRegionFilename, _settings.trimmedImageWidth,
-            _settings.trimmedImageHeight, _settings.pixelScaleX, _settings.pixelScaleY,
-            _observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec, _l_shift, _m_shift,
-            _settings.imagePadding, make_square, _settings.GetFeatherSize());
-
-        // FIXME: raise warning if facets do not cover the entire image, see
-        // AST-429
-      }
-
       if (!_settings.selectedFacets.empty()) applyFacetSelection(facets);
       updateFacetsInImagingTable(facets, false);
     }
