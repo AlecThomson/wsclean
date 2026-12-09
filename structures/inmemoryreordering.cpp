@@ -216,8 +216,8 @@ InMemoryHandle ReorderInMemory(InMemoryMs&& data,
                                const std::string& data_column_name,
                                const std::string& model_column_name, bool set_model_to_zero,
                                const Settings& settings) {
-  if (settings.baselineDependentAveragingInWavelengths != 0.0) {
-    ApplyBaselineDependentAveraging(data, settings.baselineDependentAveragingInWavelengths);
+  if (settings.baseline_dependent_averaging_in_wavelengths != 0.0) {
+    ApplyBaselineDependentAveraging(data, settings.baseline_dependent_averaging_in_wavelengths);
   }
 
   InMemoryHandle result;

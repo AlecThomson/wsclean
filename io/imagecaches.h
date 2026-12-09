@@ -65,10 +65,10 @@ inline void InitializeImageCache(const WSCFitsWriter& writer, const Settings& se
                                  CachedImageSet& cache) {
   const size_t facet_count = has_facets ? 1 : 0;
   if (kind == ImageCacheRegistry::Kind::kPsf) {
-    cache.Initialize(writer, 1, settings.channelsOut, facet_count, settings.prefixName + "-psf");
+    cache.Initialize(writer, 1, settings.channels_out, facet_count, settings.prefix_name + "-psf");
   } else {
-    cache.Initialize(writer, settings.polarizations.size(), settings.channelsOut, facet_count,
-                     settings.prefixName + "-residual");
+    cache.Initialize(writer, settings.polarizations.size(), settings.channels_out, facet_count,
+                     settings.prefix_name + "-residual");
   }
 }
 

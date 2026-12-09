@@ -40,18 +40,18 @@ constexpr double kPixelScale = 1.0e-3;
 
 Settings MakeSettings(const std::string& prefix, size_t n_threads, bool deconvolve) {
   Settings settings;
-  settings.prefixName = prefix;
-  settings.trimmedImageWidth = kWidth;
-  settings.trimmedImageHeight = kHeight;
-  settings.pixelScaleX = kPixelScale;
-  settings.pixelScaleY = kPixelScale;
-  settings.channelsOut = kNChannels;
+  settings.prefix_name = prefix;
+  settings.trimmed_image_width = kWidth;
+  settings.trimmed_image_height = kHeight;
+  settings.pixel_scale_x = kPixelScale;
+  settings.pixel_scale_y = kPixelScale;
+  settings.channels_out = kNChannels;
   // XY makes imaginary images as well, and YX is then combined with XY.
   settings.polarizations = {Polarization::XX, Polarization::XY, Polarization::YX, Polarization::YY};
-  settings.deconvolutionIterationCount = deconvolve ? 100 : 0;
-  settings.applyPrimaryBeam = true;
-  settings.savePsfPb = true;
-  settings.threadCount = n_threads;
+  settings.deconvolution_iteration_count = deconvolve ? 100 : 0;
+  settings.apply_primary_beam = true;
+  settings.save_psf_pb = true;
+  settings.thread_count = n_threads;
   return settings;
 }
 
@@ -137,7 +137,7 @@ std::vector<OutputChannelInfo> MakeInfoPerChannel() {
 OutputChannelInfo RunMfsImagesJob(const Settings& settings,
                                   const std::vector<OutputChannelInfo>& info_per_channel) {
   // The job takes the number of threads from the thread pool, WSClean also sets this at start-up.
-  schaapcommon::ThreadPool::GetInstance().SetNThreads(settings.threadCount);
+  schaapcommon::ThreadPool::GetInstance().SetNThreads(settings.thread_count);
   OutputChannelInfo info_for_mfs;
   info_for_mfs.centralPsfIndex = 1;
   OutputChannelInfo result_info;
@@ -152,10 +152,10 @@ OutputChannelInfo RunMfsImagesJob(const Settings& settings,
 std::vector<std::string> MfsImageNames(const Settings& settings) {
   std::vector<std::string> names;
   const auto add = [&](const std::string& prefix, const std::string& suffix) {
-    names.emplace_back(prefix.substr(settings.prefixName.size()) + suffix);
+    names.emplace_back(prefix.substr(settings.prefix_name.size()) + suffix);
   };
   // The PSFs are only made with deconvolution.
-  const bool deconvolve = settings.deconvolutionIterationCount != 0;
+  const bool deconvolve = settings.deconvolution_iteration_count != 0;
   for (size_t direction = 0; deconvolve && direction != kNDdPsfs; ++direction) {
     const std::string prefix = ImageFilename::GetMFSPrefix(settings, Polarization::XX, 0,
                                                            ImageFilenameType::Psf, direction);
@@ -275,14 +275,14 @@ BOOST_DATA_TEST_CASE_F(ThreadPoolFixture, parallel_tasks_match_one_thread,
 
   for (const std::string& name : MfsImageNames(serial)) {
     BOOST_TEST_CONTEXT(name) {
-      BOOST_REQUIRE(std::filesystem::exists(serial.prefixName + name));
-      BOOST_REQUIRE(std::filesystem::exists(parallel.prefixName + name));
-      BOOST_CHECK(BitwiseEqual(ReadImageData(serial.prefixName + name),
-                               ReadImageData(parallel.prefixName + name)));
+      BOOST_REQUIRE(std::filesystem::exists(serial.prefix_name + name));
+      BOOST_REQUIRE(std::filesystem::exists(parallel.prefix_name + name));
+      BOOST_CHECK(BitwiseEqual(ReadImageData(serial.prefix_name + name),
+                               ReadImageData(parallel.prefix_name + name)));
     }
   }
   // Beam elements without channel images are skipped.
-  BOOST_CHECK(!std::filesystem::exists(parallel.prefixName + "-MFS-beam-1.fits"));
+  BOOST_CHECK(!std::filesystem::exists(parallel.prefix_name + "-MFS-beam-1.fits"));
 
   // The beam corrected images have NaN pixels.
   const std::string averaged = deconvolve ? "residual" : "image";

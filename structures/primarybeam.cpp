@@ -175,7 +175,7 @@ void ApplyFacetCorrections(const ImageFilename& image_name, const Settings& sett
       const double beam_correction =
           channel_info.averageBeamFacetCorrection[entry->facetIndex].GetStokesIValue();
       double full_factor;
-      if (settings.applyTimeFrequencySmearing) {
+      if (settings.apply_time_frequency_smearing) {
         const double correction_without_smearing =
             channel_info.averageFacetCorrection[entry->facetIndex].GetStokesIValue();
         const double correction_with_smearing =
@@ -201,18 +201,18 @@ std::unique_ptr<everybeam::telescope::Telescope> PrepareEveryBeam(
   // Pass the settings to EveryBeam::Options struct
   const bool frequency_interpolation = true;
   const bool use_channel_frequency = true;
-  const std::string element_response_model = settings.beamModel;
+  const std::string element_response_model = settings.beam_model;
 
   const std::string coefficients_path = (telescope_type == everybeam::TelescopeType::kMWATelescope)
-                                            ? wsclean::mwa::FindCoeffFile(settings.mwaPath)
+                                            ? wsclean::mwa::FindCoeffFile(settings.mwa_path)
                                             : "";
 
   ATermSettings aterm_settings;
   aterm_settings.coeff_path = coefficients_path;
-  aterm_settings.data_column_name = settings.dataColumnName;
+  aterm_settings.data_column_name = settings.data_column_name;
   const everybeam::Options options = ATermConfig::ConvertToEBOptions(
-      *ms, aterm_settings, frequency_interpolation, settings.beamNormalisationMode,
-      use_channel_frequency, element_response_model, settings.beamMode);
+      *ms, aterm_settings, frequency_interpolation, settings.beam_normalisation_mode,
+      use_channel_frequency, element_response_model, settings.beam_mode);
 
   // Make telescope
   return everybeam::Load(ms.MS(), options);
@@ -267,12 +267,12 @@ PrimaryBeam::PrimaryBeam(const Settings& settings)
       l_shift_(0.0),
       m_shift_(0.0),
       undersample_(computeUndersamplingFactor(settings)),
-      seconds_before_beam_update_(settings.primaryBeamUpdateTime)
+      seconds_before_beam_update_(settings.primary_beam_update_time)
 #ifdef HAVE_EVERYBEAM
       ,
-      beam_mode_(everybeam::ParseBeamMode(settings.beamMode)),
+      beam_mode_(everybeam::ParseBeamMode(settings.beam_mode)),
       beam_normalisation_mode_(
-          everybeam::ParseBeamNormalisationMode(settings.beamNormalisationMode))
+          everybeam::ParseBeamNormalisationMode(settings.beam_normalisation_mode))
 #endif
 {
 }
@@ -286,12 +286,12 @@ void PrimaryBeam::AddMS(std::unique_ptr<MSDataDescription> description) {
 void PrimaryBeam::CorrectBeamForFacetGain(const ImageFilename& image_name,
                                           const ImagingTable::Group& group,
                                           const OutputChannelInfo& channel_info) {
-  const CoordinateSystem coordinates{settings_.trimmedImageWidth,
-                                     settings_.trimmedImageHeight,
+  const CoordinateSystem coordinates{settings_.trimmed_image_width,
+                                     settings_.trimmed_image_height,
                                      phase_centre_ra_,
                                      phase_centre_dec_,
-                                     settings_.pixelScaleX,
-                                     settings_.pixelScaleY,
+                                     settings_.pixel_scale_x,
+                                     settings_.pixel_scale_y,
                                      l_shift_,
                                      m_shift_};
   ApplyFacetCorrections(image_name, settings_, coordinates, group, channel_info);
@@ -313,7 +313,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
       Image image(reader.ImageWidth(), reader.ImageHeight());
       reader.Read(image.Data());
 
-      beam_images.ApplyStokesI(image.Data(), settings_.primaryBeamLimit);
+      beam_images.ApplyStokesI(image.Data(), settings_.primary_beam_limit);
       writer.SetPolarization(polarization);
       writer.Write(name.GetPrefix(settings_) + "-" + filename_kind + "-pb.fits", image.Data());
     }
@@ -337,7 +337,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
       aocommon::FitsReader reader(prefix + "-" + filename_kind + ".fits");
       Image image(reader.ImageWidth(), reader.ImageHeight());
       reader.Read(image.Data());
-      beam_images.ApplyStokesI(image.Data(), settings_.primaryBeamLimit);
+      beam_images.ApplyStokesI(image.Data(), settings_.primary_beam_limit);
       writer.Write(prefix + "-" + filename_kind + "-pb.fits", image.Data());
     } else {
       throw std::runtime_error(
@@ -363,7 +363,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
     }
 
     float* image_ptrs[2] = {images[0].Data(), images[1].Data()};
-    beam_images.ApplyDiagonal(image_ptrs, settings_.primaryBeamLimit);
+    beam_images.ApplyDiagonal(image_ptrs, settings_.primary_beam_limit);
 
     for (size_t pol_index = 0; pol_index != 2; ++pol_index) {
       const aocommon::PolarizationEnum pol =
@@ -389,7 +389,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
     }
 
     float* image_ptrs[4] = {images[0].Data(), images[1].Data(), images[2].Data(), images[3].Data()};
-    beam_images.ApplyFullStokes(image_ptrs, settings_.primaryBeamLimit);
+    beam_images.ApplyFullStokes(image_ptrs, settings_.primary_beam_limit);
     for (size_t pol_index = 0; pol_index != 4; ++pol_index) {
       aocommon::PolarizationEnum pol = aocommon::Polarization::IndexToStokes(pol_index);
       ImageFilename name(image_name);
@@ -413,7 +413,7 @@ PrimaryBeamImageSet PrimaryBeam::Load(const ImageFilename& image_name,
   // correction, so we can assume that the first element is always required:
   assert(*elements.begin() == 0);
   const bool use_squared_beam = settings_.UseFacetCorrections();
-  if (use_squared_beam || settings_.gridderType == GridderType::IDG) {
+  if (use_squared_beam || settings_.gridder_type == GridderType::IDG) {
     PrimaryBeamImageSet beam_images;
     // IDG and facet-based imaging produce only a Stokes I beam, and images
     // have already been corrected for the rest. Currently we just load that
@@ -422,7 +422,7 @@ PrimaryBeamImageSet PrimaryBeam::Load(const ImageFilename& image_name,
     ImageFilename pol_name(image_name);
     pol_name.SetPolarization(aocommon::Polarization::StokesI);
     aocommon::FitsReader reader(pol_name.GetBeamPrefix(settings_) + ".fits");
-    beam_images[0] = Image(settings_.trimmedImageWidth, settings_.trimmedImageHeight);
+    beam_images[0] = Image(settings_.trimmed_image_width, settings_.trimmed_image_height);
     reader.Read(beam_images[0].Data());
 
     // Copy image zero to images on the diagonal (see aocommon::HMC4x4)
@@ -444,14 +444,14 @@ PrimaryBeamImageSet PrimaryBeam::Load(const ImageFilename& image_name,
 
 void PrimaryBeam::MakeUnitary(const ImagingTableEntry& entry, const ImageFilename& image_name,
                               const Settings& settings) {
-  const size_t width = settings.trimmedImageWidth;
-  const size_t height = settings.trimmedImageHeight;
+  const size_t width = settings.trimmed_image_width;
+  const size_t height = settings.trimmed_image_height;
   const aocommon::CoordinateSystem coordinates{width,
                                                height,
                                                phase_centre_ra_,
                                                phase_centre_dec_,
-                                               settings_.pixelScaleX,
-                                               settings_.pixelScaleY,
+                                               settings_.pixel_scale_x,
+                                               settings_.pixel_scale_y,
                                                l_shift_,
                                                m_shift_};
   const aocommon::FitsWriter writer = MakeWriter(coordinates, entry);
@@ -472,15 +472,15 @@ void PrimaryBeam::MakeOrReuse(const ImageFilename& image_name, const ImagingTabl
 void PrimaryBeam::MakeOrReuse(const ImageFilename& image_name, const ImagingTableEntry& entry,
                               std::shared_ptr<ImageWeights> image_weights, size_t field_id) {
   bool use_existing_beam = false;
-  if (settings_.reusePrimaryBeam) {
+  if (settings_.reuse_primary_beam) {
     ImageFilename first_pol_name(image_name);
     first_pol_name.SetPolarization(image_name.GetPolarization());
     first_pol_name.SetIsImaginary(false);
     std::string f(first_pol_name.GetBeamPrefix(settings_) + "-0.fits");
     if (boost::filesystem::exists(f)) {
       aocommon::FitsReader reader(f);
-      if (reader.ImageWidth() == settings_.trimmedImageWidth &&
-          reader.ImageHeight() == settings_.trimmedImageHeight) {
+      if (reader.ImageWidth() == settings_.trimmed_image_width &&
+          reader.ImageHeight() == settings_.trimmed_image_height) {
         use_existing_beam = true;
         Logger::Info << "File '" << f << "' exists on disk -- reusing files for primary beam.\n";
       } else {
@@ -501,8 +501,8 @@ void PrimaryBeam::MakeOrReuse(const ImageFilename& image_name, const ImagingTabl
 
 void PrimaryBeam::MakeImage(const ImageFilename& image_name, const ImagingTableEntry& entry,
                             std::shared_ptr<ImageWeights> image_weights, size_t field_id) {
-  const size_t width(settings_.trimmedImageWidth);
-  const size_t height(settings_.trimmedImageHeight);
+  const size_t width(settings_.trimmed_image_width);
+  const size_t height(settings_.trimmed_image_height);
 
   std::vector<std::unique_ptr<MSProvider>> providers;
   for (size_t i = 0; i != ms_list_.size(); ++i) {
@@ -514,8 +514,8 @@ void PrimaryBeam::MakeImage(const ImageFilename& image_name, const ImagingTableE
                                          height,
                                          phase_centre_ra_,
                                          phase_centre_dec_,
-                                         settings_.pixelScaleX,
-                                         settings_.pixelScaleY,
+                                         settings_.pixel_scale_x,
+                                         settings_.pixel_scale_y,
                                          l_shift_,
                                          m_shift_};
 
@@ -644,7 +644,7 @@ double PrimaryBeam::MakeBeamForMS(std::vector<aocommon::HMC4x4>& result, MSProvi
       ms_weight = 1.0;
       // baseline weights have no effect on homogeneous arrays, so leave at 1
       std::vector<double> baseline_weights(n_baselines, 1);
-      if (settings_.fieldIds[0] == MSSelection::kAllFields) {
+      if (settings_.field_ids[0] == MSSelection::kAllFields) {
         Logger::Warn << "Warning: primary beam correction together with '-fields "
                         "ALL' is not properly supported\n";
         Logger::Warn << "       : The beam will be calculated only for the "
@@ -694,8 +694,8 @@ void PrimaryBeam::CalculateStationWeights(const ImageWeights& imageWeights,
 #endif  // HAVE_EVERYBEAM
 
 size_t PrimaryBeam::computeUndersamplingFactor(const Settings& settings) {
-  return std::max(std::min(settings.trimmedImageWidth / settings.primaryBeamGridSize,
-                           settings.trimmedImageHeight / settings.primaryBeamGridSize),
+  return std::max(std::min(settings.trimmed_image_width / settings.primary_beam_grid_size,
+                           settings.trimmed_image_height / settings.primary_beam_grid_size),
                   (size_t)1);
 }
 

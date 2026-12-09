@@ -20,7 +20,7 @@ class JobPlacement {
  public:
   // The placement of the work for an output channel.
   static JobPlacement OfChannel(const Settings& settings, size_t output_channel) {
-    return JobPlacement(settings.UseMpi() ? settings.channelToNode[output_channel] : 0);
+    return JobPlacement(settings.UseMpi() ? settings.channel_to_node[output_channel] : 0);
   }
 
   // The nodes that handle output channels, each with its channels in increasing order.
@@ -41,8 +41,8 @@ struct NodeChannels {
 };
 
 inline std::vector<NodeChannels> JobPlacement::PerNode(const Settings& settings) {
-  std::vector<std::vector<size_t>> channels_per_node(std::max<size_t>(settings.nMpiNodes, 1));
-  for (size_t channel = 0; channel != settings.channelsOut; ++channel) {
+  std::vector<std::vector<size_t>> channels_per_node(std::max<size_t>(settings.n_mpi_nodes, 1));
+  for (size_t channel = 0; channel != settings.channels_out; ++channel) {
     channels_per_node[OfChannel(settings, channel).Node()].push_back(channel);
   }
   std::vector<NodeChannels> result;

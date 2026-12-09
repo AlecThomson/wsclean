@@ -697,7 +697,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
   }
 
   Settings& settings = wsclean.GetSettings();
-  settings.inMemoryData = use_in_memory_data;
+  settings.in_memory_data = use_in_memory_data;
 
   int argi = 1;
   bool mfWeighting = false, noMFWeighting = false, dryRun = false;
@@ -734,78 +734,78 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       Logger::SetLogTime(true);
     } else if (param == "temp-dir") {
       IncArgi(argi, argc);
-      settings.temporaryDirectory = argv[argi];
+      settings.temporary_directory = argv[argi];
     } else if (param == "node-local-temp-dir") {
       IncArgi(argi, argc);
       settings.node_local_temporary_directory = argv[argi];
     } else if (param == "save-weights") {
-      settings.isWeightImageSaved = true;
+      settings.is_weight_image_saved = true;
     } else if (param == "save-uv") {
-      settings.isUVImageSaved = true;
+      settings.is_uv_image_saved = true;
     } else if (param == "reuse-psf") {
       IncArgi(argi, argc);
-      settings.reusePsf = true;
-      settings.reusePsfPrefix = argv[argi];
+      settings.reuse_psf = true;
+      settings.reuse_psf_prefix = argv[argi];
     } else if (param == "reuse-dirty") {
       IncArgi(argi, argc);
-      settings.reuseDirty = true;
-      settings.reuseDirtyPrefix = argv[argi];
+      settings.reuse_dirty = true;
+      settings.reuse_dirty_prefix = argv[argi];
     } else if (param == "predict") {
       settings.mode = Settings::PredictMode;
     } else if (param == "continue") {
-      settings.continuedRun = true;
+      settings.continued_run = true;
       // Always make a PSF -- otherwise no beam size is available for
       // restoring the existing model.
-      settings.makePSF = true;
+      settings.make_psf = true;
     } else if (param == "subtract-model") {
-      settings.subtractModel = true;
+      settings.subtract_model = true;
     } else if (param == "size") {
       IncArgi(argi, argc);
-      settings.trimmedImageWidth = ParseSizeT(argv[argi], "size");
+      settings.trimmed_image_width = ParseSizeT(argv[argi], "size");
       IncArgi(argi, argc);
-      settings.trimmedImageHeight = ParseSizeT(argv[argi], "size");
+      settings.trimmed_image_height = ParseSizeT(argv[argi], "size");
     } else if (param == "padding") {
       IncArgi(argi, argc);
-      settings.imagePadding = ParseDouble(argv[argi], 1.0, "padding");
+      settings.image_padding = ParseDouble(argv[argi], 1.0, "padding");
     } else if (param == "scale") {
       IncArgi(argi, argc);
-      settings.pixelScaleX = Angle::Parse(argv[argi], "scale parameter", Angle::kDegrees);
-      settings.pixelScaleY = settings.pixelScaleX;
+      settings.pixel_scale_x = Angle::Parse(argv[argi], "scale parameter", Angle::kDegrees);
+      settings.pixel_scale_y = settings.pixel_scale_x;
     }
     // == w-stacking-specific parameters ==
     else if (param == "nwlayers" || param == "wstack-nwlayers") {
       CheckDeprecated(is_slave, param, "wstack-nwlayers");
       IncArgi(argi, argc);
-      settings.nWLayers = ParseSizeT(argv[argi], param);
+      settings.n_w_layers = ParseSizeT(argv[argi], param);
     } else if (param == "nwlayers-factor" || param == "wstack-nwlayers-factor") {
       CheckDeprecated(is_slave, param, "wstack-nwlayers-factor");
       IncArgi(argi, argc);
-      settings.nWLayersFactor = ParseDouble(argv[argi], 0.0, "nwlayers-factor", false);
+      settings.n_w_layers_factor = ParseDouble(argv[argi], 0.0, "nwlayers-factor", false);
     } else if (param == "nwlayers-for-size" || param == "wstack-nwlayers-for-size") {
       CheckDeprecated(is_slave, param, "wstack-nwlayers-for-size");
       IncArgi(argi, argc);
-      settings.widthForNWCalculation = ParseSizeT(argv[argi], param);
+      settings.width_for_nw_calculation = ParseSizeT(argv[argi], param);
       IncArgi(argi, argc);
-      settings.heightForNWCalculation = ParseSizeT(argv[argi], param);
+      settings.height_for_nw_calculation = ParseSizeT(argv[argi], param);
     } else if (param == "grid-mode" || param == "wstack-grid-mode") {
       CheckDeprecated(is_slave, param, "wstack-grid-mode");
       IncArgi(argi, argc);
       std::string gridModeStr = argv[argi];
       boost::to_lower(gridModeStr);
       if (gridModeStr == "kb" || gridModeStr == "kaiserbessel" || gridModeStr == "kaiser-bessel")
-        settings.gridMode = GriddingKernelMode::KaiserBessel;
+        settings.grid_mode = GriddingKernelMode::KaiserBessel;
       else if (gridModeStr == "bn")
-        settings.gridMode = GriddingKernelMode::BlackmanNuttall;
+        settings.grid_mode = GriddingKernelMode::BlackmanNuttall;
       else if (gridModeStr == "bh")
-        settings.gridMode = GriddingKernelMode::BlackmanHarris;
+        settings.grid_mode = GriddingKernelMode::BlackmanHarris;
       else if (gridModeStr == "gaus")
-        settings.gridMode = GriddingKernelMode::Gaussian;
+        settings.grid_mode = GriddingKernelMode::Gaussian;
       else if (gridModeStr == "rect")
-        settings.gridMode = GriddingKernelMode::Rectangular;
+        settings.grid_mode = GriddingKernelMode::Rectangular;
       else if (gridModeStr == "kb-no-sinc")
-        settings.gridMode = GriddingKernelMode::KaiserBesselWithoutSinc;
+        settings.grid_mode = GriddingKernelMode::KaiserBesselWithoutSinc;
       else if (gridModeStr == "nn" || gridModeStr == "nearestneighbour")
-        settings.gridMode = GriddingKernelMode::NearestNeighbour;
+        settings.grid_mode = GriddingKernelMode::NearestNeighbour;
       else
         throw std::runtime_error(
             "Invalid gridding mode: should be either kb (Kaiser-Bessel), nn "
@@ -813,89 +813,89 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     } else if (param == "kernel-size" || param == "wstack-kernel-size") {
       CheckDeprecated(is_slave, param, "wstack-kernel-size");
       IncArgi(argi, argc);
-      settings.antialiasingKernelSize = ParseSizeT(argv[argi], "wstack-kernel-size");
+      settings.antialiasing_kernel_size = ParseSizeT(argv[argi], "wstack-kernel-size");
     } else if (param == "oversampling" || param == "wstack-oversampling") {
       CheckDeprecated(is_slave, param, "wstack-oversampling");
       IncArgi(argi, argc);
-      settings.overSamplingFactor = ParseSizeT(argv[argi], param);
+      settings.over_sampling_factor = ParseSizeT(argv[argi], param);
     }
     // == End of gridder specific settings ==
     else if (param == "gain") {
       IncArgi(argi, argc);
-      settings.deconvolutionGain = ParseDouble(argv[argi], 0.0, "gain", false);
+      settings.deconvolution_gain = ParseDouble(argv[argi], 0.0, "gain", false);
     } else if (param == "mgain") {
       IncArgi(argi, argc);
-      settings.deconvolutionMGain = ParseDouble(argv[argi], 0.0, "mgain");
+      settings.deconvolution_m_gain = ParseDouble(argv[argi], 0.0, "mgain");
     } else if (param == "mgain-boosting") {
       IncArgi(argi, argc);
-      settings.deconvolutionBoosting = ParseDouble(argv[argi], 0.0, "mgain-boosting", false);
+      settings.deconvolution_boosting = ParseDouble(argv[argi], 0.0, "mgain-boosting", false);
     } else if (param == "major-iteration-mode") {
       IncArgi(argi, argc);
       const std::string_view mode(argv[argi]);
       if (mode == "single")
-        settings.majorIterationStrategy = radler::MajorIterationStrategy::kNormal;
+        settings.major_iteration_strategy = radler::MajorIterationStrategy::kNormal;
       else if (mode == "dual")
-        settings.majorIterationStrategy = radler::MajorIterationStrategy::kDual;
+        settings.major_iteration_strategy = radler::MajorIterationStrategy::kDual;
       else if (mode == "full")
-        settings.majorIterationStrategy = radler::MajorIterationStrategy::kFull;
+        settings.major_iteration_strategy = radler::MajorIterationStrategy::kFull;
       else
         throw std::runtime_error("Invalid major iteration strategy specified: " +
                                  std::string(mode));
     } else if (param == "niter") {
       IncArgi(argi, argc);
-      settings.deconvolutionIterationCount = ParseSizeT(argv[argi], "niter");
+      settings.deconvolution_iteration_count = ParseSizeT(argv[argi], "niter");
     } else if (param == "nmiter") {
       IncArgi(argi, argc);
-      settings.majorIterationCount = ParseSizeT(argv[argi], "nmiter");
+      settings.major_iteration_count = ParseSizeT(argv[argi], "nmiter");
     } else if (param == "threshold" || param == "abs-threshold") {
       CheckDeprecated(is_slave, param, "abs-threshold");
       IncArgi(argi, argc);
-      settings.absoluteDeconvolutionThreshold =
+      settings.absolute_deconvolution_threshold =
           FluxDensity::Parse(argv[argi], "absolute threshold parameter", FluxDensity::kJansky);
     } else if (param == "auto-threshold") {
       IncArgi(argi, argc);
-      settings.autoDeconvolutionThresholdSigma = ParseDouble(argv[argi], 0.0, "auto-threshold");
+      settings.auto_deconvolution_threshold_sigma = ParseDouble(argv[argi], 0.0, "auto-threshold");
     } else if (param == "auto-mask") {
       IncArgi(argi, argc);
-      settings.autoMaskSigma = ParseDouble(argv[argi], 0.0, "auto-mask");
+      settings.auto_mask_sigma = ParseDouble(argv[argi], 0.0, "auto-mask");
     } else if (param == "abs-auto-mask") {
       IncArgi(argi, argc);
-      settings.absoluteAutoMaskThreshold =
+      settings.absolute_auto_mask_threshold =
           FluxDensity::Parse(argv[argi], "absolute threshold parameter", FluxDensity::kJansky);
     } else if (param == "auto-mask-nmiter") {
       IncArgi(argi, argc);
-      settings.majorAutoMaskIterations = ParseSizeT(argv[argi], "auto-mask-nmiter");
+      settings.major_auto_mask_iterations = ParseSizeT(argv[argi], "auto-mask-nmiter");
     } else if (param == "local-rms") {
-      settings.localRMSMethod = radler::LocalRmsMethod::kRmsWindow;
+      settings.local_rms_method = radler::LocalRmsMethod::kRmsWindow;
     } else if (param == "local-rms-strength") {
       IncArgi(argi, argc);
-      settings.localRMSStrength = ParseDouble(argv[argi], 0.0, "local-rms-strength");
+      settings.local_rms_strength = ParseDouble(argv[argi], 0.0, "local-rms-strength");
     } else if (param == "local-rms-window") {
       IncArgi(argi, argc);
-      settings.localRMSMethod = radler::LocalRmsMethod::kRmsWindow;
-      settings.localRMSWindow = ParseDouble(argv[argi], 0.0, "local-rms-window", false);
+      settings.local_rms_method = radler::LocalRmsMethod::kRmsWindow;
+      settings.local_rms_window = ParseDouble(argv[argi], 0.0, "local-rms-window", false);
     } else if (param == "local-rms-image") {
       IncArgi(argi, argc);
-      settings.localRMSMethod = radler::LocalRmsMethod::kRmsWindow;
-      settings.localRMSImage = argv[argi];
+      settings.local_rms_method = radler::LocalRmsMethod::kRmsWindow;
+      settings.local_rms_image = argv[argi];
     } else if (param == "local-rms-method") {
       IncArgi(argi, argc);
       const std::string method = argv[argi];
       if (method == "rms")
-        settings.localRMSMethod = radler::LocalRmsMethod::kRmsWindow;
+        settings.local_rms_method = radler::LocalRmsMethod::kRmsWindow;
       else if (method == "rms-with-min")
-        settings.localRMSMethod = radler::LocalRmsMethod::kRmsAndMinimumWindow;
+        settings.local_rms_method = radler::LocalRmsMethod::kRmsAndMinimumWindow;
       else
         throw std::runtime_error("Unknown RMS background method specified");
     } else if (param == "data-column") {
       IncArgi(argi, argc);
-      settings.dataColumnName = argv[argi];
+      settings.data_column_name = argv[argi];
     } else if (param == "model-column") {
       IncArgi(argi, argc);
-      settings.modelColumnName = argv[argi];
+      settings.model_column_name = argv[argi];
     } else if (param == "model-storage-manager") {
       IncArgi(argi, argc);
-      settings.modelStorageManager = schaapcommon::reordering::GetStorageManagerType(argv[argi]);
+      settings.model_storage_manager = schaapcommon::reordering::GetStorageManagerType(argv[argi]);
     } else if (param == "pol") {
       IncArgi(argi, argc);
       settings.polarizations = aocommon::Polarization::ParseList(argv[argi]);
@@ -905,7 +905,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       boost::to_upper(beamModel);
       if (beamModel == "HAMAKER" || beamModel == "LOBES" || beamModel == "OSKARDIPOLE" ||
           beamModel == "OSKARSPHERICALWAVE") {
-        settings.beamModel = beamModel;
+        settings.beam_model = beamModel;
       } else {
         throw std::runtime_error(
             "Invalid beam-model: should be either Hamaker, Lobes, OskarDipole "
@@ -916,7 +916,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       std::string beamMode = argv[argi];
       boost::to_upper(beamMode);
       if (beamMode == "ARRAY_FACTOR" || beamMode == "ELEMENT" || beamMode == "FULL") {
-        settings.beamMode = beamMode;
+        settings.beam_mode = beamMode;
       } else {
         throw std::runtime_error(
             "Invalid beam-mode: should be either array_factor, element or full "
@@ -928,7 +928,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       boost::to_upper(beamNormalisationMode);
       if (beamNormalisationMode == "NONE" || beamNormalisationMode == "PREAPPLIED" ||
           beamNormalisationMode == "AMPLITUDE" || beamNormalisationMode == "FULL") {
-        settings.beamNormalisationMode = beamNormalisationMode;
+        settings.beam_normalisation_mode = beamNormalisationMode;
       } else {
         throw std::runtime_error(
             "Invalid beam-normalisation-mode: should be either none, "
@@ -936,137 +936,137 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
             "(case insensitive)");
       }
     } else if (param == "apply-primary-beam") {
-      settings.applyPrimaryBeam = true;
+      settings.apply_primary_beam = true;
     } else if (param == "reuse-primary-beam") {
-      settings.reusePrimaryBeam = true;
+      settings.reuse_primary_beam = true;
     } else if (param == "use-differential-lofar-beam") {
       // pre_applied_or_full is the beam normalisation mode
       // that implements the behaviour of
       // the old use_differential_beam option of EveryBeam
-      settings.beamNormalisationMode = "preapplied_or_full";
+      settings.beam_normalisation_mode = "preapplied_or_full";
     } else if (param == "primary-beam-limit") {
       IncArgi(argi, argc);
-      settings.primaryBeamLimit = ParseDouble(argv[argi], 0.0, "primary-beam-limit");
+      settings.primary_beam_limit = ParseDouble(argv[argi], 0.0, "primary-beam-limit");
     } else if (param == "mwa-path") {
       IncArgi(argi, argc);
-      settings.mwaPath = argv[argi];
+      settings.mwa_path = argv[argi];
     } else if (param == "dry-run") {
       dryRun = true;
     } else if (param == "save-psf-pb") {
-      settings.savePsfPb = true;
+      settings.save_psf_pb = true;
     } else if (param == "pb-grid-size") {
       IncArgi(argi, argc);
-      settings.primaryBeamGridSize = ParseSizeT(argv[argi], "pb-grid-size");
+      settings.primary_beam_grid_size = ParseSizeT(argv[argi], "pb-grid-size");
     } else if (param == "dd-psf-grid") {
       IncArgi(argi, argc);
-      settings.ddPsfGridWidth = ParseSizeT(argv[argi], "dd-psf-grid");
+      settings.dd_psf_grid_width = ParseSizeT(argv[argi], "dd-psf-grid");
       IncArgi(argi, argc);
-      settings.ddPsfGridHeight = ParseSizeT(argv[argi], "dd-psf-grid");
+      settings.dd_psf_grid_height = ParseSizeT(argv[argi], "dd-psf-grid");
     } else if (param == "negative") {
-      settings.allowNegativeComponents = true;
+      settings.allow_negative_components = true;
     } else if (param == "no-negative") {
-      settings.allowNegativeComponents = false;
+      settings.allow_negative_components = false;
     } else if (param == "stop-negative") {
-      settings.stopOnNegativeComponents = true;
+      settings.stop_on_negative_components = true;
     } else if (param == "python-deconvolution") {
       IncArgi(argi, argc);
-      settings.algorithmType = radler::AlgorithmType::kPython;
-      settings.pythonDeconvolutionFilename = argv[argi];
-      settings.deconvolutionIterationCount =
-          std::max(size_t{1}, settings.deconvolutionIterationCount);
+      settings.algorithm_type = radler::AlgorithmType::kPython;
+      settings.python_deconvolution_filename = argv[argi];
+      settings.deconvolution_iteration_count =
+          std::max(size_t{1}, settings.deconvolution_iteration_count);
     } else if (param == "iuwt") {
-      settings.algorithmType = radler::AlgorithmType::kIuwt;
+      settings.algorithm_type = radler::AlgorithmType::kIuwt;
       // Currently (WSClean 1.9, 2015-08-19) IUWT deconvolution
       // seems not to work when allowing negative components. The algorithm
       // becomes unstable. Hence, turn negative components off.
-      settings.allowNegativeComponents = false;
+      settings.allow_negative_components = false;
     } else if (param == "iuwt-snr-test") {
-      settings.iuwtSNRTest = true;
+      settings.iuwt_snr_test = true;
     } else if (param == "no-iuwt-snr-test") {
-      settings.iuwtSNRTest = false;
+      settings.iuwt_snr_test = false;
     } else if (param == "moresane-ext") {
       IncArgi(argi, argc);
-      settings.algorithmType = radler::AlgorithmType::kMoreSane;
-      settings.moreSaneLocation = argv[argi];
+      settings.algorithm_type = radler::AlgorithmType::kMoreSane;
+      settings.more_sane_location = argv[argi];
     } else if (param == "moresane-arg") {
       IncArgi(argi, argc);
-      settings.moreSaneArgs = argv[argi];
+      settings.more_sane_args = argv[argi];
     } else if (param == "moresane-sl") {
       IncArgi(argi, argc);
-      settings.moreSaneSigmaLevels = NumberList::ParseDoubleList(argv[argi]);
+      settings.more_sane_sigma_levels = NumberList::ParseDoubleList(argv[argi]);
     } else if (param == "make-psf") {
-      settings.makePSF = true;
+      settings.make_psf = true;
     } else if (param == "make-psf-only") {
-      settings.makePSFOnly = true;
+      settings.make_psf_only = true;
     } else if (param == "skip-final-iteration") {
-      settings.skipFinalIteration = true;
+      settings.skip_final_iteration = true;
     } else if (param == "name") {
       IncArgi(argi, argc);
-      settings.prefixName = argv[argi];
+      settings.prefix_name = argv[argi];
     } else if (param == "min-grid-resolution" || param == "small-inversion") {
       CheckDeprecated(is_slave, param, "min-grid-resolution");
-      settings.minGridResolution = true;
+      settings.min_grid_resolution = true;
     } else if (param == "no-min-grid-resolution" || param == "no-small-inversion") {
       CheckDeprecated(is_slave, param, "no-min-grid-resolution");
-      settings.minGridResolution = false;
+      settings.min_grid_resolution = false;
     } else if (param == "interval") {
       IncArgi(argi, argc);
-      settings.startTimestep = ParseSizeT(argv[argi], "interval");
+      settings.start_timestep = ParseSizeT(argv[argi], "interval");
       IncArgi(argi, argc);
-      settings.endTimestep = ParseSizeT(argv[argi], "interval");
+      settings.end_timestep = ParseSizeT(argv[argi], "interval");
     } else if (param == "intervals-out") {
       IncArgi(argi, argc);
-      settings.intervalsOut = atoi(argv[argi]);
+      settings.intervals_out = atoi(argv[argi]);
     } else if (param == "even-timesteps") {
-      settings.evenOddTimesteps = MSSelection::kEvenTimesteps;
+      settings.even_odd_timesteps = MSSelection::kEvenTimesteps;
     } else if (param == "odd-timesteps") {
-      settings.evenOddTimesteps = MSSelection::kOddTimesteps;
+      settings.even_odd_timesteps = MSSelection::kOddTimesteps;
     } else if (param == "channel-range") {
       IncArgi(argi, argc);
-      settings.startChannel = ParseSizeT(argv[argi], "channel-range");
+      settings.start_channel = ParseSizeT(argv[argi], "channel-range");
       IncArgi(argi, argc);
-      settings.endChannel = ParseSizeT(argv[argi], "channel-range");
+      settings.end_channel = ParseSizeT(argv[argi], "channel-range");
     } else if (param == "shift") {
-      settings.hasShift = true;
+      settings.has_shift = true;
       IncArgi(argi, argc);
-      settings.shiftRA = aocommon::RaDecCoord::ParseRA(argv[argi]);
+      settings.shift_ra = aocommon::RaDecCoord::ParseRA(argv[argi]);
       IncArgi(argi, argc);
-      settings.shiftDec = aocommon::RaDecCoord::ParseDec(argv[argi]);
+      settings.shift_dec = aocommon::RaDecCoord::ParseDec(argv[argi]);
     } else if (param == "channels-out") {
       IncArgi(argi, argc);
-      settings.channelsOut = ParseSizeT(argv[argi], "channels-out");
+      settings.channels_out = ParseSizeT(argv[argi], "channels-out");
     } else if (param == "gap-channel-division") {
-      settings.divideChannelsByGaps = true;
+      settings.divide_channels_by_gaps = true;
     } else if (param == "channel-division-frequencies") {
       IncArgi(argi, argc);
-      settings.divideChannelFrequencies = NumberList::ParseDoubleList(argv[argi]);
+      settings.divide_channel_frequencies = NumberList::ParseDoubleList(argv[argi]);
     } else if (param == "facet-regions") {
       IncArgi(argi, argc);
-      settings.facetRegionFilename = argv[argi];
+      settings.facet_region_filename = argv[argi];
     } else if (param == "select-facets") {
       IncArgi(argi, argc);
-      settings.selectedFacets = ParseStringList(argv[argi]);
+      settings.selected_facets = ParseStringList(argv[argi]);
     } else if (param == "feather-size") {
       IncArgi(argi, argc);
-      settings.featherSize = ParseSizeT(argv[argi], "feather-size");
+      settings.feather_size = ParseSizeT(argv[argi], "feather-size");
     } else if (param == "join-polarizations") {
-      settings.joinedPolarizationDeconvolution = true;
+      settings.joined_polarization_deconvolution = true;
     } else if (param == "link-polarizations") {
       IncArgi(argi, argc);
-      settings.joinedPolarizationDeconvolution = true;
-      settings.linkedPolarizations = aocommon::Polarization::ParseList(argv[argi]);
+      settings.joined_polarization_deconvolution = true;
+      settings.linked_polarizations = aocommon::Polarization::ParseList(argv[argi]);
     } else if (param == "join-channels") {
-      settings.joinedFrequencyDeconvolution = true;
+      settings.joined_frequency_deconvolution = true;
     } else if (param == "component-optimization") {
       IncArgi(argi, argc);
       const std::string mode = boost::to_lower_copy(std::string(argv[argi]));
       if (mode == "clean")
-        settings.componentOptimizationAlgorithm = radler::OptimizationAlgorithm::kClean;
+        settings.component_optimization_algorithm = radler::OptimizationAlgorithm::kClean;
       else if (mode == "linear-solver")
-        settings.componentOptimizationAlgorithm =
+        settings.component_optimization_algorithm =
             radler::OptimizationAlgorithm::kLinearEquationSolver;
       else if (mode == "gradient-descent")
-        settings.componentOptimizationAlgorithm = radler::OptimizationAlgorithm::kGradientDescent;
+        settings.component_optimization_algorithm = radler::OptimizationAlgorithm::kGradientDescent;
       else
         throw std::runtime_error("Invalid value for component-optimization: " + mode);
     } else if (param == "mf-weighting" || param == "mfs-weighting") {
@@ -1079,297 +1079,297 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       CheckDeprecated(is_slave, param, "no-mf-weighting");
     } else if (param == "spectral-correction") {
       IncArgi(argi, argc);
-      settings.spectralCorrectionFrequency =
+      settings.spectral_correction_frequency =
           ParseDouble(argv[argi], 0.0, "spectral-correction", false);
       IncArgi(argi, argc);
       aocommon::UVector<double> list = NumberList::ParseDoubleList(argv[argi]);
-      settings.spectralCorrection.assign(list.begin(), list.end());
+      settings.spectral_correction.assign(list.begin(), list.end());
     } else if (param == "taper-gaussian") {
       IncArgi(argi, argc);
       double taperBeamSize = Angle::Parse(argv[argi], "Gaussian taper", Angle::kArcseconds);
-      settings.gaussianTaperBeamSize = taperBeamSize;
+      settings.gaussian_taper_beam_size = taperBeamSize;
     } else if (param == "taper-edge") {
       IncArgi(argi, argc);
-      settings.edgeTaperInLambda = ParseDouble(argv[argi], 0.0, "taper-edge");
+      settings.edge_taper_in_lambda = ParseDouble(argv[argi], 0.0, "taper-edge");
     } else if (param == "taper-edge-tukey") {
       IncArgi(argi, argc);
-      settings.edgeTukeyTaperInLambda = ParseDouble(argv[argi], 0.0, "taper-edge-tukey");
+      settings.edge_tukey_taper_in_lambda = ParseDouble(argv[argi], 0.0, "taper-edge-tukey");
     } else if (param == "taper-tukey") {
       IncArgi(argi, argc);
-      settings.tukeyTaperInLambda = ParseDouble(argv[argi], 0.0, "taper-tukey");
+      settings.tukey_taper_in_lambda = ParseDouble(argv[argi], 0.0, "taper-tukey");
     } else if (param == "taper-inner-tukey") {
       IncArgi(argi, argc);
-      settings.tukeyInnerTaperInLambda = ParseDouble(argv[argi], 0.0, "taper-inner-tukey");
+      settings.tukey_inner_taper_in_lambda = ParseDouble(argv[argi], 0.0, "taper-inner-tukey");
     } else if (param == "use-weights-as-taper") {
-      settings.useWeightsAsTaper = true;
+      settings.use_weights_as_taper = true;
     } else if (param == "store-imaging-weights") {
-      settings.writeImagingWeightSpectrumColumn = true;
+      settings.write_imaging_weight_spectrum_column = true;
     } else if (param == "no-fast-subminor") {
-      settings.useSubMinorOptimization = false;
+      settings.use_sub_minor_optimization = false;
     } else if (param == "multiscale") {
-      if (settings.algorithmType == radler::AlgorithmType::kRmDeconvolution)
-        settings.algorithmType = radler::AlgorithmType::kMsRmDeconvolution;
+      if (settings.algorithm_type == radler::AlgorithmType::kRmDeconvolution)
+        settings.algorithm_type = radler::AlgorithmType::kMsRmDeconvolution;
       else
-        settings.algorithmType = radler::AlgorithmType::kMultiscale;
+        settings.algorithm_type = radler::AlgorithmType::kMultiscale;
     } else if (param == "multiscale-gain") {
       IncArgi(argi, argc);
-      settings.multiscaleGain = ParseDouble(argv[argi], 0.0, "multiscale-gain", false);
+      settings.multiscale_gain = ParseDouble(argv[argi], 0.0, "multiscale-gain", false);
     } else if (param == "multiscale-scale-bias") {
       IncArgi(argi, argc);
-      settings.multiscaleDeconvolutionScaleBias =
+      settings.multiscale_deconvolution_scale_bias =
           ParseDouble(argv[argi], 0.0, "multiscale-scale-bias", false);
     } else if (param == "multiscale-max-scales") {
       IncArgi(argi, argc);
-      settings.multiscaleMaxScales = ParseSizeT(argv[argi], "multiscale-max-scales");
+      settings.multiscale_max_scales = ParseSizeT(argv[argi], "multiscale-max-scales");
     } else if (param == "multiscale-scales") {
       IncArgi(argi, argc);
-      settings.multiscaleScaleList = NumberList::ParseDoubleList(argv[argi]);
+      settings.multiscale_scale_list = NumberList::ParseDoubleList(argv[argi]);
     } else if (param == "multiscale-shape") {
       IncArgi(argi, argc);
       std::string shape = argv[argi];
       if (shape == "tapered-quadratic")
-        settings.multiscaleShapeFunction = radler::MultiscaleShape::kTaperedQuadraticShape;
+        settings.multiscale_shape_function = radler::MultiscaleShape::kTaperedQuadraticShape;
       else if (shape == "gaussian")
-        settings.multiscaleShapeFunction = radler::MultiscaleShape::kGaussianShape;
+        settings.multiscale_shape_function = radler::MultiscaleShape::kGaussianShape;
       else
         throw std::runtime_error("Unknown multiscale shape function given");
     } else if (param == "multiscale-convolution-padding") {
       IncArgi(argi, argc);
-      settings.multiscaleConvolutionPadding =
+      settings.multiscale_convolution_padding =
           ParseDouble(argv[argi], 1.0, "multiscale-convolution-padding");
     } else if (param == "no-multiscale-fast-subminor") {
       // Deprecated July 2026
       Deprecated(is_slave, param, "no-fast-subminor");
-      settings.useSubMinorOptimization = false;
+      settings.use_sub_minor_optimization = false;
     } else if (param == "rm-deconvolution") {
-      if (settings.algorithmType == radler::AlgorithmType::kMultiscale)
-        settings.algorithmType = radler::AlgorithmType::kMsRmDeconvolution;
+      if (settings.algorithm_type == radler::AlgorithmType::kMultiscale)
+        settings.algorithm_type = radler::AlgorithmType::kMsRmDeconvolution;
       else
-        settings.algorithmType = radler::AlgorithmType::kRmDeconvolution;
-      settings.spectralFittingMode = schaapcommon::fitters::SpectralFittingMode::kRotationMeasure;
+        settings.algorithm_type = radler::AlgorithmType::kRmDeconvolution;
+      settings.spectral_fitting_mode = schaapcommon::fitters::SpectralFittingMode::kRotationMeasure;
     } else if (param == "asp") {
-      settings.algorithmType = radler::AlgorithmType::kAdaptiveScalePixel;
+      settings.algorithm_type = radler::AlgorithmType::kAdaptiveScalePixel;
     } else if (param == "weighting-rank-filter") {
       IncArgi(argi, argc);
-      settings.rankFilterLevel = ParseDouble(argv[argi], 0.0, "weighting-rank-filter");
+      settings.rank_filter_level = ParseDouble(argv[argi], 0.0, "weighting-rank-filter");
     } else if (param == "weighting-rank-filter-size") {
       IncArgi(argi, argc);
-      settings.rankFilterSize = ParseSizeT(argv[argi], "weighting-rank-filter-size");
+      settings.rank_filter_size = ParseSizeT(argv[argi], "weighting-rank-filter-size");
     } else if (param == "save-source-list") {
-      settings.saveSourceList = true;
-      settings.multiscaleShapeFunction = radler::MultiscaleShape::kGaussianShape;
+      settings.save_source_list = true;
+      settings.multiscale_shape_function = radler::MultiscaleShape::kGaussianShape;
     } else if (param == "clean-border") {
       IncArgi(argi, argc);
-      settings.deconvolutionBorderRatio = ParseDouble(argv[argi], 0.0, "clean-border") * 0.01;
+      settings.deconvolution_border_ratio = ParseDouble(argv[argi], 0.0, "clean-border") * 0.01;
     } else if (param == "fits-mask") {
       IncArgi(argi, argc);
-      settings.fitsDeconvolutionMask = argv[argi];
+      settings.fits_deconvolution_mask = argv[argi];
     } else if (param == "multiscale-fits-mask") {
       IncArgi(argi, argc);
-      settings.fitsScalesMask = argv[argi];
+      settings.fits_scales_mask = argv[argi];
     } else if (param == "casa-mask") {
       IncArgi(argi, argc);
-      settings.casaDeconvolutionMask = argv[argi];
+      settings.casa_deconvolution_mask = argv[argi];
     } else if (param == "horizon-mask") {
       IncArgi(argi, argc);
-      settings.horizonMask = true;
-      settings.horizonMaskDistance =
+      settings.horizon_mask = true;
+      settings.horizon_mask_distance =
           Angle::Parse(argv[argi], "horizon mask distance", Angle::kDegrees);
     } else if (param == "fit-spectral-pol") {
       IncArgi(argi, argc);
-      settings.spectralFittingMode = schaapcommon::fitters::SpectralFittingMode::kPolynomial;
-      settings.spectralFittingTerms = ParseSizeT(argv[argi], "fit-spectral-pol");
+      settings.spectral_fitting_mode = schaapcommon::fitters::SpectralFittingMode::kPolynomial;
+      settings.spectral_fitting_terms = ParseSizeT(argv[argi], "fit-spectral-pol");
     } else if (param == "fit-spectral-log-pol") {
       IncArgi(argi, argc);
-      settings.spectralFittingMode = schaapcommon::fitters::SpectralFittingMode::kLogPolynomial;
-      settings.spectralFittingTerms = ParseSizeT(argv[argi], "fit-spectral-log-pol");
+      settings.spectral_fitting_mode = schaapcommon::fitters::SpectralFittingMode::kLogPolynomial;
+      settings.spectral_fitting_terms = ParseSizeT(argv[argi], "fit-spectral-log-pol");
     } else if (param == "fit-rm") {
-      settings.spectralFittingMode = schaapcommon::fitters::SpectralFittingMode::kRotationMeasure;
-      settings.spectralFittingTerms = 1;
+      settings.spectral_fitting_mode = schaapcommon::fitters::SpectralFittingMode::kRotationMeasure;
+      settings.spectral_fitting_terms = 1;
     } else if (param == "force-spectrum") {
       IncArgi(argi, argc);
-      settings.forcedSpectrumFilename = argv[argi];
+      settings.forced_spectrum_filename = argv[argi];
     } else if (param == "deconvolution-channels") {
       IncArgi(argi, argc);
-      settings.deconvolutionChannelCount = ParseSizeT(argv[argi], "deconvolution-channels");
+      settings.deconvolution_channel_count = ParseSizeT(argv[argi], "deconvolution-channels");
     } else if (param == "squared-channel-joining") {
-      settings.squaredJoins = true;
+      settings.squared_joins = true;
     } else if (param == "parallel-deconvolution") {
       IncArgi(argi, argc);
-      settings.parallelDeconvolutionMaxSize = ParseSizeT(argv[argi], "parallel-deconvolution");
+      settings.parallel_deconvolution_max_size = ParseSizeT(argv[argi], "parallel-deconvolution");
     } else if (param == "deconvolution-threads") {
       IncArgi(argi, argc);
-      settings.parallelDeconvolutionMaxThreads = ParseSizeT(argv[argi], "deconvolution-threads");
+      settings.parallel_deconvolution_max_threads = ParseSizeT(argv[argi], "deconvolution-threads");
     } else if (param == "field") {
       IncArgi(argi, argc);
       if (argv[argi] == std::string("all"))
-        settings.fieldIds.assign(1, MSSelection::kAllFields);
+        settings.field_ids.assign(1, MSSelection::kAllFields);
       else {
         aocommon::UVector<int> list = NumberList::ParseIntList(argv[argi]);
-        settings.fieldIds.assign(list.begin(), list.end());
+        settings.field_ids.assign(list.begin(), list.end());
       }
     } else if (param == "spws") {
       IncArgi(argi, argc);
       aocommon::UVector<int> list = NumberList::ParseIntList(argv[argi]);
-      settings.spectralWindows.insert(list.begin(), list.end());
+      settings.spectral_windows.insert(list.begin(), list.end());
     } else if (param == "weight") {
       IncArgi(argi, argc);
       std::string weightArg = argv[argi];
       if (weightArg == "natural")
-        settings.weightMode = WeightMode(WeightClass::Natural);
+        settings.weight_mode = WeightMode(WeightClass::Natural);
       else if (weightArg == "uniform")
-        settings.weightMode = WeightMode(WeightClass::Uniform);
+        settings.weight_mode = WeightMode(WeightClass::Uniform);
       else if (weightArg == "briggs") {
         IncArgi(argi, argc);
-        settings.weightMode = WeightMode::Briggs(ParseDouble(argv[argi], "weight briggs"));
+        settings.weight_mode = WeightMode::Briggs(ParseDouble(argv[argi], "weight briggs"));
       } else
         throw std::runtime_error("Unknown weighting mode specified");
     } else if (param == "super-weight") {
       IncArgi(argi, argc);
-      settings.weightMode.SetSuperWeight(ParseDouble(argv[argi], 0.0, "super-weight"));
+      settings.weight_mode.SetSuperWeight(ParseDouble(argv[argi], 0.0, "super-weight"));
     } else if (param == "draw-model") {
       settings.mode = Settings::DrawModelMode;
       IncArgi(argi, argc);
-      settings.inputSkyModelFilename = argv[argi];
+      settings.input_sky_model_filename = argv[argi];
     } else if (param == "draw-centre") {
-      settings.useManualPhaseCentre = true;
+      settings.use_manual_phase_centre = true;
       IncArgi(argi, argc);
-      settings.drawnPhaseCentreRA = aocommon::RaDecCoord::ParseRA(argv[argi]);
+      settings.drawn_phase_centre_ra = aocommon::RaDecCoord::ParseRA(argv[argi]);
       IncArgi(argi, argc);
-      settings.drawnPhaseCentreDec = aocommon::RaDecCoord::ParseDec(argv[argi]);
+      settings.drawn_phase_centre_dec = aocommon::RaDecCoord::ParseDec(argv[argi]);
     } else if (param == "draw-frequencies") {
       IncArgi(argi, argc);
-      settings.drawnSkyModelFrequency = ParseDouble(argv[argi], "centre frequency");
+      settings.drawn_sky_model_frequency = ParseDouble(argv[argi], "centre frequency");
       IncArgi(argi, argc);
-      settings.drawnSkyModelBandwidth = ParseDouble(argv[argi], "bandwidth");
+      settings.drawn_sky_model_bandwidth = ParseDouble(argv[argi], "bandwidth");
     } else if (param == "sinc-window-size") {
       IncArgi(argi, argc);
-      settings.sincWindowSize = ParseSizeT(argv[argi], "sinc window size");
+      settings.sinc_window_size = ParseSizeT(argv[argi], "sinc window size");
     } else if (param == "draw-spectral-terms") {
       IncArgi(argi, argc);
-      settings.drawnSpectralTermCount = ParseSizeT(argv[argi], "spectral terms");
+      settings.drawn_spectral_term_count = ParseSizeT(argv[argi], "spectral terms");
     } else if (param == "restore" || param == "restore-list") {
       if (param == "restore")
         settings.mode = Settings::RestoreMode;
       else
         settings.mode = Settings::RestoreListMode;
       IncArgi(argi, argc);
-      settings.restoreInput = argv[argi];
+      settings.restore_input = argv[argi];
       IncArgi(argi, argc);
-      settings.restoreModel = argv[argi];
+      settings.restore_model = argv[argi];
       IncArgi(argi, argc);
-      settings.restoreOutput = argv[argi];
+      settings.restore_output = argv[argi];
     } else if (param == "beam-size") {
       IncArgi(argi, argc);
       double beam = Angle::Parse(argv[argi], "beam size", Angle::kArcseconds);
-      settings.manualBeamMajorSize = beam;
-      settings.manualBeamMinorSize = beam;
-      settings.manualBeamPA = 0.0;
+      settings.manual_beam_major_size = beam;
+      settings.manual_beam_minor_size = beam;
+      settings.manual_beam_pa = 0.0;
     } else if (param == "beam-shape") {
       IncArgi(argi, argc);
-      settings.manualBeamMajorSize =
+      settings.manual_beam_major_size =
           Angle::Parse(argv[argi], "beam shape, major axis", Angle::kArcseconds);
       IncArgi(argi, argc);
-      settings.manualBeamMinorSize =
+      settings.manual_beam_minor_size =
           Angle::Parse(argv[argi], "beam shape, minor axis", Angle::kArcseconds);
       IncArgi(argi, argc);
-      settings.manualBeamPA =
+      settings.manual_beam_pa =
           Angle::Parse(argv[argi], "beam shape, position angle", Angle::kDegrees);
     } else if (param == "fit-beam") {
-      settings.fittedBeam = true;
+      settings.fitted_beam = true;
     } else if (param == "no-fit-beam") {
-      settings.fittedBeam = false;
+      settings.fitted_beam = false;
     } else if (param == "beam-fitting-size") {
       IncArgi(argi, argc);
-      settings.beamFittingBoxSize = ParseDouble(argv[argi], 0.0, "beam-fitting-size", false);
+      settings.beam_fitting_box_size = ParseDouble(argv[argi], 0.0, "beam-fitting-size", false);
     } else if (param == "theoretic-beam") {
-      settings.theoreticBeam = true;
-      settings.fittedBeam = false;
+      settings.theoretic_beam = true;
+      settings.fitted_beam = false;
     } else if (param == "circular-beam") {
-      settings.circularBeam = true;
+      settings.circular_beam = true;
     } else if (param == "elliptical-beam") {
-      settings.circularBeam = false;
+      settings.circular_beam = false;
     } else if (param == "fit-beam-with-negatives") {
-      settings.fitBeamWithNegatives = true;
+      settings.fit_beam_with_negatives = true;
     } else if (param == "fit-beam-without-negatives") {
-      settings.fitBeamWithNegatives = false;
+      settings.fit_beam_with_negatives = false;
     } else if (param == "reuse-reordered") {
-      settings.reuseReorder = true;
-      settings.forceReorder = true;
-      settings.forceNoReorder = false;
+      settings.reuse_reorder = true;
+      settings.force_reorder = true;
+      settings.force_no_reorder = false;
     } else if (param == "save-reordered") {
-      settings.saveReorder = true;
-      settings.forceReorder = true;
-      settings.forceNoReorder = false;
+      settings.save_reorder = true;
+      settings.force_reorder = true;
+      settings.force_no_reorder = false;
     } else if (param == "reorder") {
-      settings.forceReorder = true;
-      settings.forceNoReorder = false;
+      settings.force_reorder = true;
+      settings.force_no_reorder = false;
     } else if (param == "distributed-reorder") {
       settings.distributed_reorder = true;
     } else if (param == "no-reorder") {
-      settings.forceNoReorder = true;
-      settings.forceReorder = false;
+      settings.force_no_reorder = true;
+      settings.force_reorder = false;
     } else if (param == "in-memory") {
-      settings.inMemoryData = true;
+      settings.in_memory_data = true;
     } else if (param == "sort-ms") {
-      settings.sortMsInTime = true;
+      settings.sort_ms_in_time = true;
     } else if (param == "update-model-required") {
-      settings.modelUpdateRequired = true;
+      settings.model_update_required = true;
     } else if (param == "no-update-model-required") {
-      settings.modelUpdateRequired = false;
+      settings.model_update_required = false;
     } else if (param == "j") {
       IncArgi(argi, argc);
-      settings.threadCount = ParseSizeT(argv[argi], "j");
+      settings.thread_count = ParseSizeT(argv[argi], "j");
     } else if (param == "parallel-reordering") {
       IncArgi(argi, argc);
-      settings.parallelReordering = ParseSizeT(argv[argi], "parallel-reordering");
+      settings.parallel_reordering = ParseSizeT(argv[argi], "parallel-reordering");
     } else if (param == "parallel-gridding") {
       IncArgi(argi, argc);
-      settings.parallelGridding = ParseSizeT(argv[argi], "parallel-gridding");
+      settings.parallel_gridding = ParseSizeT(argv[argi], "parallel-gridding");
     } else if (param == "no-work-on-master") {
-      settings.masterDoesWork = false;
+      settings.master_does_work = false;
     } else if (param == "channel-to-node") {
       IncArgi(argi, argc);
       const aocommon::UVector<int> list = NumberList::ParseIntList(argv[argi]);
-      settings.channelToNode.assign(list.begin(), list.end());
+      settings.channel_to_node.assign(list.begin(), list.end());
     } else if (param == "max-mpi-message-size") {
       IncArgi(argi, argc);
-      settings.maxMpiMessageSize = ParseSizeT(argv[argi], "max-mpi-message-size");
+      settings.max_mpi_message_size = ParseSizeT(argv[argi], "max-mpi-message-size");
     } else if (param == "mem") {
       IncArgi(argi, argc);
-      settings.memFraction = ParseDouble(argv[argi], 0.0, "mem", false) / 100.0;
+      settings.mem_fraction = ParseDouble(argv[argi], 0.0, "mem", false) / 100.0;
     } else if (param == "abs-mem") {
       IncArgi(argi, argc);
-      settings.absMemLimit = ParseDouble(argv[argi], 0.0, "abs-mem", false);
+      settings.abs_mem_limit = ParseDouble(argv[argi], 0.0, "abs-mem", false);
     } else if (param == "maxuvw-m") {
       IncArgi(argi, argc);
-      settings.maxUVWInMeters = ParseDouble(argv[argi], 0.0, "maxuvw-m", false);
+      settings.max_uvw_in_meters = ParseDouble(argv[argi], 0.0, "maxuvw-m", false);
     } else if (param == "minuvw-m") {
       IncArgi(argi, argc);
-      settings.minUVWInMeters = ParseDouble(argv[argi], 0.0, "minuvw-m");
+      settings.min_uvw_in_meters = ParseDouble(argv[argi], 0.0, "minuvw-m");
     } else if (param == "maxuv-l") {
       IncArgi(argi, argc);
-      settings.maxUVInLambda = ParseDouble(argv[argi], 0.0, "maxuv-l", false);
+      settings.max_uv_in_lambda = ParseDouble(argv[argi], 0.0, "maxuv-l", false);
     } else if (param == "minuv-l") {
       IncArgi(argi, argc);
-      settings.minUVInLambda = ParseDouble(argv[argi], 0.0, "minuv-l");
+      settings.min_uv_in_lambda = ParseDouble(argv[argi], 0.0, "minuv-l");
     } else if (param == "maxw") {
       // This was to test the optimization suggested in Tasse et al., 2013,
       // Appendix C.
       IncArgi(argi, argc);
-      settings.wLimit = ParseDouble(argv[argi], 0.0, "maxw");
+      settings.w_limit = ParseDouble(argv[argi], 0.0, "maxw");
     } else if (param == "baseline-averaging") {
       IncArgi(argi, argc);
-      settings.baselineDependentAveragingInWavelengths =
+      settings.baseline_dependent_averaging_in_wavelengths =
           ParseDouble(argv[argi], 0.0, "baseline-averaging", false);
     } else if (param == "simulate-noise") {
       IncArgi(argi, argc);
-      settings.simulateNoise = true;
-      settings.simulatedNoiseStdDev = ParseDouble(argv[argi], 0.0, "simulate-noise");
+      settings.simulate_noise = true;
+      settings.simulated_noise_std_dev = ParseDouble(argv[argi], 0.0, "simulate-noise");
     } else if (param == "simulate-baseline-noise") {
       IncArgi(argi, argc);
-      settings.simulateNoise = true;
-      settings.simulatedBaselineNoiseFilename = argv[argi];
+      settings.simulate_noise = true;
+      settings.simulated_baseline_noise_filename = argv[argi];
     } else if (param == "compound-jobs" || param == "compound-tasks") {
       CheckDeprecated(is_slave, param, "compound-jobs");
       settings.compound_jobs = true;
@@ -1381,70 +1381,70 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       settings.shared_facet_writes = true;
     } else if (param == "aterm-config") {
       IncArgi(argi, argc);
-      settings.atermConfigFilename = argv[argi];
+      settings.aterm_config_filename = argv[argi];
     } else if (param == "grid-with-beam") {
-      settings.gridWithBeam = true;
+      settings.grid_with_beam = true;
     } else if (param == "beam-aterm-update") {
       IncArgi(argi, argc);
       double val = ParseDouble(argv[argi], 0.0, "beam-aterm-update");
-      settings.beamAtermUpdateTime = val;
-      settings.primaryBeamUpdateTime = std::max<size_t>(val, 1.0);
+      settings.beam_aterm_update_time = val;
+      settings.primary_beam_update_time = std::max<size_t>(val, 1.0);
     } else if (param == "aterm-kernel-size") {
       IncArgi(argi, argc);
       atermKernelSize = ParseDouble(argv[argi], 0.0, "aterm-kernel-size");
     } else if (param == "apply-facet-solutions") {
       IncArgi(argi, argc);
-      settings.facetSolutionFiles = ParseStringList(argv[argi]);
+      settings.facet_solution_files = ParseStringList(argv[argi]);
       IncArgi(argi, argc);
-      settings.facetSolutionTables = ParseStringList(argv[argi]);
-      if (settings.facetSolutionTables.size() > 2) {
+      settings.facet_solution_tables = ParseStringList(argv[argi]);
+      if (settings.facet_solution_tables.size() > 2) {
         throw std::runtime_error(
             "List of solution tables (soltabs) should contain at most two "
             "entries.");
       }
     } else if (param == "no-solution-directions-check") {
-      settings.solutionDirectionsCheck = false;
+      settings.solution_directions_check = false;
     } else if (param == "scalar-visibilities") {
-      settings.visibilityReadMode = VisibilityReadMode::kScalar;
+      settings.visibility_read_mode = VisibilityReadMode::kScalar;
     } else if (param == "diagonal-solutions" || param == "diagonal-visibilities") {
       // Deprecated July 2024
       CheckDeprecated(is_slave, param, "diagonal-visibilities");
-      settings.visibilityReadMode = VisibilityReadMode::kDiagonal;
+      settings.visibility_read_mode = VisibilityReadMode::kDiagonal;
     } else if (param == "apply-facet-beam") {
-      settings.applyFacetBeam = true;
+      settings.apply_facet_beam = true;
     } else if (param == "apply-time-frequency-smearing") {
-      settings.applyTimeFrequencySmearing = true;
+      settings.apply_time_frequency_smearing = true;
     } else if (param == "facet-beam-update") {
       IncArgi(argi, argc);
-      settings.facetBeamUpdateTime = ParseDouble(argv[argi], 0.0, "facet-beam-update");
+      settings.facet_beam_update_time = ParseDouble(argv[argi], 0.0, "facet-beam-update");
     } else if (param == "save-aterms") {
-      settings.saveATerms = true;
+      settings.save_a_terms = true;
     } else if (param == "visibility-weighting-mode") {
       IncArgi(argi, argc);
       std::string modeStr = argv[argi];
       boost::to_lower(modeStr);
       if (modeStr == "normal")
-        settings.visibilityWeightingMode = VisibilityWeightingMode::NormalVisibilityWeighting;
+        settings.visibility_weighting_mode = VisibilityWeightingMode::NormalVisibilityWeighting;
       else if (modeStr == "squared")
-        settings.visibilityWeightingMode = VisibilityWeightingMode::SquaredVisibilityWeighting;
+        settings.visibility_weighting_mode = VisibilityWeightingMode::SquaredVisibilityWeighting;
       else if (modeStr == "unit")
-        settings.visibilityWeightingMode = VisibilityWeightingMode::UnitVisibilityWeighting;
+        settings.visibility_weighting_mode = VisibilityWeightingMode::UnitVisibilityWeighting;
       else
         throw std::runtime_error("Unknown weighting mode: " + modeStr);
     } else if (param == "direct-ft") {
       Deprecated(is_slave, param, "gridder");
-      settings.gridderType = GridderType::DirectFT;
-      settings.imagePadding = 1.0;
-      settings.minGridResolution = false;
+      settings.gridder_type = GridderType::DirectFT;
+      settings.image_padding = 1.0;
+      settings.min_grid_resolution = false;
     } else if (param == "direct-ft-precision") {
       IncArgi(argi, argc);
       std::string precStr = argv[argi];
       if (precStr == "float")
-        settings.directFTPrecision = DirectFTPrecision::Float;
+        settings.direct_ft_precision = DirectFTPrecision::Float;
       else if (precStr == "double")
-        settings.directFTPrecision = DirectFTPrecision::Double;
+        settings.direct_ft_precision = DirectFTPrecision::Double;
       else if (precStr == "ldouble")
-        settings.directFTPrecision = DirectFTPrecision::LongDouble;
+        settings.direct_ft_precision = DirectFTPrecision::LongDouble;
       else
         throw std::runtime_error(
             "Invalid direct ft precision specified. Allowed options: float, "
@@ -1458,24 +1458,24 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
             "WSClean was not compiled with IDG: to use it, install IDG and "
             "recompile WSClean");
 #endif
-        settings.gridderType = GridderType::IDG;
-        settings.minGridResolution = false;
+        settings.gridder_type = GridderType::IDG;
+        settings.min_grid_resolution = false;
       } else if (gridder_str == "facet-idg") {
 #if !defined(HAVE_IDG)
         throw std::runtime_error(
             "WSClean was not compiled with IDG: to use it, install IDG and "
             "recompile WSClean");
 #endif
-        settings.gridderType = GridderType::FacetIDG;
-        settings.minGridResolution = false;
+        settings.gridder_type = GridderType::FacetIDG;
+        settings.min_grid_resolution = false;
       } else if (gridder_str == "wgridder") {
-        settings.gridderType = GridderType::WGridder;
+        settings.gridder_type = GridderType::WGridder;
       } else if (gridder_str == "wtowers") {
-        settings.gridderType = GridderType::WTowers;
+        settings.gridder_type = GridderType::WTowers;
       } else if (gridder_str == "wstacking") {
-        settings.gridderType = GridderType::WStacking;
+        settings.gridder_type = GridderType::WStacking;
       } else if (gridder_str == "direct-ft") {
-        settings.gridderType = GridderType::DirectFT;
+        settings.gridder_type = GridderType::DirectFT;
       } else
         throw std::runtime_error("Invalid gridder requested: '" + gridder_str + "'");
     } else if (param == "use-idg") {
@@ -1485,22 +1485,22 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
           "WSClean was not compiled with IDG: to use it, install IDG and "
           "recompile WSClean");
 #endif
-      settings.gridderType = GridderType::IDG;
-      settings.minGridResolution = false;
+      settings.gridder_type = GridderType::IDG;
+      settings.min_grid_resolution = false;
     } else if (param == "idg-mode") {
       IncArgi(argi, argc);
       std::string mode = boost::algorithm::to_lower_copy(std::string(argv[argi]));
       if (mode == "cpu")
-        settings.idgMode = Settings::IDG_CPU;
+        settings.idg_mode = Settings::IDG_CPU;
       else if (mode == "gpu")
-        settings.idgMode = Settings::IDG_GPU;
+        settings.idg_mode = Settings::IDG_GPU;
       else if (mode == "hybrid")
-        settings.idgMode = Settings::IDG_HYBRID;
+        settings.idg_mode = Settings::IDG_HYBRID;
       else
         throw std::runtime_error("Unknown IDG mode: " + mode);
     } else if (param == "use-wgridder") {
       Deprecated(is_slave, param, "gridder");
-      settings.gridderType = GridderType::WGridder;
+      settings.gridder_type = GridderType::WGridder;
     } else if (param == "wgridder-accuracy") {
       IncArgi(argi, argc);
       settings.gridder_accuracy = ParseDouble(argv[argi], 0.0, "wgridder-accuracy", false);
@@ -1525,12 +1525,12 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       IncArgi(argi, argc);
       settings.wtowers_padding = ParseDouble(argv[argi], 0.0, "wtowers-w-padding", false);
     } else if (param == "no-dirty") {
-      settings.isDirtySaved = false;
+      settings.is_dirty_saved = false;
     } else if (param == "save-first-residual") {
       Deprecated(is_slave, param, "save-iteration-residuals");
-      settings.areIterationResidualsSaved = true;
+      settings.are_iteration_residuals_saved = true;
     } else if (param == "save-iteration-residuals") {
-      settings.areIterationResidualsSaved = true;
+      settings.are_iteration_residuals_saved = true;
     } else {
       throw std::runtime_error("Unknown parameter: " + param);
     }
@@ -1540,7 +1540,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
 
   // Allow overwriting the image name prefix when using the in-memory interface.
   if (!prefix_name.empty()) {
-    settings.prefixName = prefix_name;
+    settings.prefix_name = prefix_name;
   }
 
   if (argi == argc && !use_in_memory_data && settings.mode != Settings::RestoreMode &&
@@ -1553,35 +1553,37 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
   // and possibly set to quiet.
   if (!is_slave) PrintHeader();
 
-  if (settings.shared_facet_reads && settings.gridderType != GridderType::WGridder) {
+  if (settings.shared_facet_reads && settings.gridder_type != GridderType::WGridder) {
     throw std::runtime_error(
         "-shared-facet-reads are currently only compatible with -gridder "
         "wgridder");
   }
-  if (settings.shared_facet_writes && settings.gridderType != GridderType::WGridder) {
+  if (settings.shared_facet_writes && settings.gridder_type != GridderType::WGridder) {
     throw std::runtime_error(
         "-shared_facet_writes are currently only compatible with -gridder "
         "wgridder");
   }
 
-  if (settings.gridder_accuracy == 0.0f && settings.gridderType == GridderType::WGridder) {
+  if (settings.gridder_accuracy == 0.0f && settings.gridder_type == GridderType::WGridder) {
     settings.gridder_accuracy = 1e-4;
   }
 
-  const size_t defaultAtermSize = settings.atermConfigFilename.empty() ? 5 : 16;
-  settings.atermKernelSize = atermKernelSize.value_or(defaultAtermSize);
+  const size_t defaultAtermSize = settings.aterm_config_filename.empty() ? 5 : 16;
+  settings.aterm_kernel_size = atermKernelSize.value_or(defaultAtermSize);
 
-  settings.mfWeighting = (settings.joinedFrequencyDeconvolution && !noMFWeighting) || mfWeighting;
+  settings.mf_weighting =
+      (settings.joined_frequency_deconvolution && !noMFWeighting) || mfWeighting;
 
   // Joined polarizations is implemented by linking all polarizations
-  if (settings.joinedPolarizationDeconvolution && settings.linkedPolarizations.empty()) {
-    settings.linkedPolarizations = settings.polarizations;
+  if (settings.joined_polarization_deconvolution && settings.linked_polarizations.empty()) {
+    settings.linked_polarizations = settings.polarizations;
   }
 
   for (int i = argi; i != argc; ++i) settings.filenames.push_back(argv[i]);
 
-  if (!settings.inMemoryData) {
-    settings.parallelReordering = std::min(settings.parallelReordering, settings.filenames.size());
+  if (!settings.in_memory_data) {
+    settings.parallel_reordering =
+        std::min(settings.parallel_reordering, settings.filenames.size());
   }
 
   std::ostringstream commandLineStr;
@@ -1607,7 +1609,7 @@ void CommandLine::InitializeLibraries(const Settings& settings) {
                     "written one at a time. Compile cfitsio with --enable-reentrant to remove this "
                     "warning and read and write them in parallel.\n";
   }
-  schaapcommon::ThreadPool::GetInstance().SetNThreads(settings.threadCount);
+  schaapcommon::ThreadPool::GetInstance().SetNThreads(settings.thread_count);
   // FFTW plans are made from several threads, e.g. by gridders that run in parallel.
   fftw_make_planner_thread_safe();
   fftwf_make_planner_thread_safe();

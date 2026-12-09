@@ -17,7 +17,7 @@ BOOST_AUTO_TEST_SUITE(ms_helper)
 BOOST_AUTO_TEST_CASE(initialize_ms_list) {
   Settings settings;
   settings.filenames = {"dummy_a.ms", "dummy_b.ms"};
-  settings.doReorder = false;
+  settings.do_reorder = false;
 
   MSSelection global_selection;
   std::vector<aocommon::MultiBandData> bands(2);

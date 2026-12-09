@@ -46,8 +46,8 @@ std::unique_ptr<JobScheduler> JobScheduler::Make(const Settings& settings) {
 }
 
 Resources JobScheduler::GetResources() const {
-  return Resources(settings_.threadCount,
-                   GetAvailableMemory(settings_.memFraction, settings_.absMemLimit));
+  return Resources(settings_.thread_count,
+                   GetAvailableMemory(settings_.mem_fraction, settings_.abs_mem_limit));
 }
 
 void JobScheduler::RunDirect(

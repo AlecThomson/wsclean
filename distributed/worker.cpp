@@ -20,7 +20,7 @@ constexpr int kTag = 0;
 
 void Worker::Run() {
   JobMessage message;
-  const size_t maximum_message_size = scheduler_.GetSettings().maxMpiMessageSize;
+  const size_t maximum_message_size = scheduler_.GetSettings().max_mpi_message_size;
 
   do {
     MPI_Status status;

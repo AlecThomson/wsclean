@@ -36,23 +36,23 @@ namespace {
 void FitBeamSize(const Settings& settings, double& bMaj, double& bMin, double& bPA,
                  const aocommon::Image& image, double beamEstimate) {
   Logger::Info << "Fitting beam...\n";
-  if (settings.circularBeam) {
+  if (settings.circular_beam) {
     bMaj = beamEstimate;
     schaapcommon::fitters::Fit2DCircularGaussianCentred(image.Data(), image.Width(), image.Height(),
-                                                        bMaj, settings.beamFittingBoxSize);
+                                                        bMaj, settings.beam_fitting_box_size);
     bMin = bMaj;
     bPA = 0.0;
   } else {
-    const bool skip_negatives = !settings.fitBeamWithNegatives;
+    const bool skip_negatives = !settings.fit_beam_with_negatives;
     const schaapcommon::math::Ellipse ellipse = schaapcommon::fitters::Fit2DGaussianCentred(
         image.Data(), skip_negatives, image.Width(), image.Height(), beamEstimate,
-        settings.beamFittingBoxSize, false);
+        settings.beam_fitting_box_size, false);
     bMaj = ellipse.major;
     bMin = ellipse.minor;
     bPA = ellipse.position_angle;
   }
-  bMaj = bMaj * 0.5 * (settings.pixelScaleX + settings.pixelScaleY);
-  bMin = bMin * 0.5 * (settings.pixelScaleX + settings.pixelScaleY);
+  bMaj = bMaj * 0.5 * (settings.pixel_scale_x + settings.pixel_scale_y);
+  bMin = bMin * 0.5 * (settings.pixel_scale_x + settings.pixel_scale_y);
 }
 
 // The number of channel images that MakeMFSImage() reads at once, limited by the threads, the
@@ -161,25 +161,25 @@ void CorrectDualImagesForMuellerMatrix(const aocommon::HMC4x4& mueller_correctio
 void DetermineBeamSize(const Settings& settings, double& bMaj, double& bMin, double& bPA,
                        double& bTheoretical, const aocommon::Image& image, double initialEstimate) {
   bTheoretical = initialEstimate;
-  if (settings.gaussianTaperBeamSize != 0.0) {
-    if (settings.gaussianTaperBeamSize > bTheoretical) {
-      bTheoretical = settings.gaussianTaperBeamSize;
+  if (settings.gaussian_taper_beam_size != 0.0) {
+    if (settings.gaussian_taper_beam_size > bTheoretical) {
+      bTheoretical = settings.gaussian_taper_beam_size;
       Logger::Debug << "Beam is tapered; using " << Angle::ToNiceString(bTheoretical)
                     << " as initial value in PSF fitting.\n";
     }
   }
-  if (settings.manualBeamMajorSize != 0.0) {
-    bMaj = settings.manualBeamMajorSize;
-    bMin = settings.manualBeamMinorSize;
-    bPA = settings.manualBeamPA;
-  } else if (settings.fittedBeam) {
+  if (settings.manual_beam_major_size != 0.0) {
+    bMaj = settings.manual_beam_major_size;
+    bMin = settings.manual_beam_minor_size;
+    bPA = settings.manual_beam_pa;
+  } else if (settings.fitted_beam) {
     FitBeamSize(settings, bMaj, bMin, bPA, image,
-                bTheoretical * 2.0 / (settings.pixelScaleX + settings.pixelScaleY));
+                bTheoretical * 2.0 / (settings.pixel_scale_x + settings.pixel_scale_y));
     Logger::Info << "Done fitting beam: major=" + Angle::ToNiceString(bMaj) +
                         ", minor=" + Angle::ToNiceString(bMin) +
                         ", PA=" + Angle::ToNiceString(bPA) +
                         ", theoretical=" + Angle::ToNiceString(bTheoretical) + ".\n";
-  } else if (settings.theoreticBeam) {
+  } else if (settings.theoretic_beam) {
     bMaj = bTheoretical;
     bMin = bTheoretical;
     bPA = 0.0;
@@ -197,7 +197,7 @@ void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>
                   std::optional<size_t> direction_index, size_t max_read_memory) {
   const std::string suffix_with_extension = suffix.empty() ? ".fits" : '-' + suffix + ".fits";
   std::vector<std::string> names;
-  for (size_t ch = 0; ch != settings.channelsOut; ++ch) {
+  for (size_t ch = 0; ch != settings.channels_out; ++ch) {
     const std::string prefix =
         ImageFilename::GetPrefix(image_type, settings, pol, ch, interval_index, direction_index);
     names.emplace_back(prefix + suffix_with_extension);
@@ -232,7 +232,7 @@ void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>
   }
 
   if (image_type == ImageFilenameType::Psf) {
-    const double pixel_scale = std::min(settings.pixelScaleX, settings.pixelScaleY);
+    const double pixel_scale = std::min(settings.pixel_scale_x, settings.pixel_scale_y);
     const double smallest_theoretic_beam_size =
         std::max(SmallestTheoreticBeamSize(info_per_channel), pixel_scale);
 
@@ -260,7 +260,7 @@ void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>
 void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
                     size_t interval_index, aocommon::PolarizationEnum pol, bool is_imaginary,
                     bool is_pb_corrected) {
-  const size_t size = settings.trimmedImageWidth * settings.trimmedImageHeight;
+  const size_t size = settings.trimmed_image_width * settings.trimmed_image_height;
 
   ImageFilenameType filename_type =
       is_imaginary ? ImageFilenameType::Imaginary : ImageFilenameType::Normal;
@@ -308,9 +308,9 @@ void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
   // RecursiveFor::GetSharedInstance().
   const std::shared_ptr<schaapcommon::RecursiveFor> recursive_for =
       schaapcommon::RecursiveFor::GetSharedInstance();
-  schaapcommon::math::RestoreImage(image.data(), model_image.data(), settings.trimmedImageWidth,
-                                   settings.trimmedImageHeight, beam_maj, beam_min, beam_pa,
-                                   settings.pixelScaleX, settings.pixelScaleY);
+  schaapcommon::math::RestoreImage(image.data(), model_image.data(), settings.trimmed_image_width,
+                                   settings.trimmed_image_height, beam_maj, beam_min, beam_pa,
+                                   settings.pixel_scale_x, settings.pixel_scale_y);
   Logger::Info << "Rendered the sources into " << mfs_prefix << "-image" << postfix << " "
                << beam_str << ".\n";
 

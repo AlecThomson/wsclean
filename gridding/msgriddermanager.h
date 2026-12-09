@@ -218,7 +218,7 @@ class MSGridderManager {
         solution_data_(solution_data),
         scheduler_(scheduler),
         image_cache_registry_(image_cache_registry),
-        w_limit_(settings.wLimit / 100.0) {}
+        w_limit_(settings.w_limit / 100.0) {}
   ~MSGridderManager() = default;
   MSGridderManager(const MSGridderManager&) = delete;
   MSGridderManager(MSGridderManager&&) = delete;

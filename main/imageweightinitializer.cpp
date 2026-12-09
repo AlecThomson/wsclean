@@ -26,12 +26,12 @@ std::shared_ptr<ImageWeights> InitializeWeights(const Settings& settings,
                                                 const ImagingTableEntry& entry,
                                                 const std::vector<MsListItem>& ms_list,
                                                 ImageWeightCache& cache) {
-  if (settings.mfWeighting) {
+  if (settings.mf_weighting) {
     return cache.GetMFWeights();
   } else {
     std::shared_ptr<ImageWeights> weights =
         cache.Get(ms_list, entry.outputChannelIndex, entry.outputIntervalIndex);
-    if (settings.isWeightImageSaved) {
+    if (settings.is_weight_image_saved) {
       const std::string prefix = ImageFilename::GetPSFPrefix(settings, entry.outputChannelIndex,
                                                              entry.outputIntervalIndex);
       weights->Save(prefix + "-weights.fits");
@@ -44,10 +44,10 @@ std::vector<WeightGriddingJob> MakeMfWeightGriddingJobs(const Settings& settings
                                                         const ImagingTable& imaging_table,
                                                         const ImageWeightCache& cache,
                                                         MsHelper& ms_helper) {
-  Logger::Info << "Precalculating MF weights for " << settings.weightMode.ToString()
+  Logger::Info << "Precalculating MF weights for " << settings.weight_mode.ToString()
                << " weighting...\n";
   const std::vector<NodeChannels> nodes = JobPlacement::PerNode(settings);
-  std::vector<size_t> job_of_channel(settings.channelsOut);
+  std::vector<size_t> job_of_channel(settings.channels_out);
   for (size_t job_index = 0; job_index != nodes.size(); ++job_index) {
     for (size_t channel : nodes[job_index].channels) job_of_channel[channel] = job_index;
   }
@@ -77,8 +77,8 @@ void FinishMfWeights(const Settings& settings, std::vector<std::unique_ptr<Image
 
   mf_weights->FinishGridding();
   cache.SetMFWeights(std::move(mf_weights));
-  if (settings.isWeightImageSaved)
-    cache.GetMFWeights()->Save(settings.prefixName + "-weights.fits");
+  if (settings.is_weight_image_saved)
+    cache.GetMFWeights()->Save(settings.prefix_name + "-weights.fits");
 }
 
 }  // namespace wsclean

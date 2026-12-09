@@ -31,20 +31,20 @@ std::unique_ptr<JobResult> LoadExistingImagesJob::Run(JobContext& context) {
     std::string name;
     Settings modified_settings(settings);
     if (is_psf) {
-      modified_settings.prefixName = settings.reusePsfPrefix;
+      modified_settings.prefix_name = settings.reuse_psf_prefix;
       name = ImageFilename::GetPSFPrefix(modified_settings, entry->outputChannelIndex,
                                          entry->outputIntervalIndex) +
              "-psf.fits";
     } else {
-      modified_settings.prefixName = settings.reuseDirtyPrefix;
+      modified_settings.prefix_name = settings.reuse_dirty_prefix;
       name =
           ImageFilename::GetPrefix(modified_settings, entry->polarization,
                                    entry->outputChannelIndex, entry->outputIntervalIndex, false) +
           "-dirty.fits";
     }
     aocommon::FitsReader reader(name);
-    if (reader.ImageWidth() != settings.trimmedImageWidth ||
-        reader.ImageHeight() != settings.trimmedImageHeight)
+    if (reader.ImageWidth() != settings.trimmed_image_width ||
+        reader.ImageHeight() != settings.trimmed_image_height)
       throw std::runtime_error(
           "Image width and height of reused PSF don't match with given settings");
     aocommon::Image image(reader.ImageWidth(), reader.ImageHeight());
@@ -77,7 +77,7 @@ std::unique_ptr<JobResult> LoadExistingImagesJob::Run(JobContext& context) {
         WSCFitsWriter writer(
             writer_factory_.Create(*entry, first_polarization, is_imaginary, false));
         image_cache_->Store(image, first_polarization, channel_index, is_imaginary);
-        if (settings.isDirtySaved) {
+        if (settings.is_dirty_saved) {
           Logger::Info << "Writing dirty image...\n";
           writer.WriteImage("dirty.fits", image);
         }

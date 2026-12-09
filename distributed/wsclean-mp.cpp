@@ -28,18 +28,18 @@ namespace {
 constexpr std::chrono::minutes kStartupAbortDelay(2);
 
 void SetMpiSettings(Settings& settings, size_t n_nodes) {
-  settings.nMpiNodes = n_nodes;
+  settings.n_mpi_nodes = n_nodes;
 
-  if (settings.channelToNode.empty()) {
+  if (settings.channel_to_node.empty()) {
     // Create a default channel-to-node mapping.
-    settings.channelToNode.reserve(settings.channelsOut);
-    if (!settings.masterDoesWork) --n_nodes;
-    for (size_t channelIndex = 0; channelIndex < settings.channelsOut; ++channelIndex) {
+    settings.channel_to_node.reserve(settings.channels_out);
+    if (!settings.master_does_work) --n_nodes;
+    for (size_t channelIndex = 0; channelIndex < settings.channels_out; ++channelIndex) {
       // Use a round-robin distribution, since later channels have higher
       // frequencies and gridding is therefore more expensive.
       size_t node_index = channelIndex % n_nodes;
-      if (!settings.masterDoesWork) ++node_index;
-      settings.channelToNode.push_back(node_index);
+      if (!settings.master_does_work) ++node_index;
+      settings.channel_to_node.push_back(node_index);
     }
   }
 }

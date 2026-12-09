@@ -18,8 +18,8 @@ H5SolutionData::H5SolutionData(const Settings& settings) : settings_(settings) {
 void H5SolutionData::LoadSolutions() {
   using schaapcommon::h5parm::SolTab;
 
-  const std::vector<std::string>& solution_files = settings_.facetSolutionFiles;
-  const std::vector<std::string>& solution_table_names = settings_.facetSolutionTables;
+  const std::vector<std::string>& solution_files = settings_.facet_solution_files;
+  const std::vector<std::string>& solution_table_names = settings_.facet_solution_tables;
 
   h5parms_.reserve(solution_files.size());
   first_solutions_.reserve(solution_files.size());

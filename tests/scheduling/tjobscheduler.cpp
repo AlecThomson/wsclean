@@ -109,7 +109,7 @@ BOOST_AUTO_TEST_CASE(run_job) {
 BOOST_AUTO_TEST_CASE(run_jobs_in_parallel) {
   constexpr size_t kNJobs = 16;
   Settings settings;
-  settings.parallelGridding = 4;
+  settings.parallel_gridding = 4;
   ThreadedScheduler scheduler(4, settings);
   std::vector<int> outputs(kNJobs, 0);
   std::set<uint32_t> ids;
@@ -135,8 +135,8 @@ BOOST_AUTO_TEST_CASE(no_oversubscription) {
   constexpr size_t kNThreads = 8;
   constexpr size_t kNJobs = 16;
   Settings settings;
-  settings.threadCount = kNThreads;
-  settings.parallelGridding = 4;
+  settings.thread_count = kNThreads;
+  settings.parallel_gridding = 4;
   ThreadedScheduler scheduler(4, settings);
   for (const size_t n_parallel_jobs : {4, 1, 2}) {
     scheduler.Start(0, n_parallel_jobs);
@@ -152,20 +152,20 @@ BOOST_AUTO_TEST_CASE(no_oversubscription) {
 
 BOOST_AUTO_TEST_CASE(parallel_gridding_jobs) {
   Settings settings;
-  settings.threadCount = 42;
-  settings.parallelGridding = 6;
+  settings.thread_count = 42;
+  settings.parallel_gridding = 6;
   // The CPUs that each gridder gets, as the schedulers and MSGridderManager
   // divide them: each job gets one slot, which a batched job divides over its
   // gridders.
   const auto cpus_per_gridder = [&](GriddingJob::Operation operation, size_t n_facets) {
     const size_t n_jobs = NParallelGriddingJobs(settings, operation, n_facets);
-    const Resources slot = Resources(settings.threadCount, 0).GetPart(n_jobs);
+    const Resources slot = Resources(settings.thread_count, 0).GetPart(n_jobs);
     const size_t n_gridders =
         IsGriddingBatched(settings, operation) ? NParallelGridders(settings, n_facets) : 1;
     // All jobs together never use more than all threads, apart from rounding
     // up by Resources::GetPart().
     BOOST_CHECK_LE(n_jobs * slot.GetPart(n_gridders).NCpus() * n_gridders,
-                   settings.threadCount + n_jobs * n_gridders);
+                   settings.thread_count + n_jobs * n_gridders);
     return slot.GetPart(n_gridders).NCpus();
   };
 
@@ -234,7 +234,7 @@ BOOST_AUTO_TEST_CASE(jobs_in_mpi_mode) {
   // In MPI mode, the ThreadedScheduler is the local scheduler of a node. It
   // calls callbacks from its own thread, and reports errors in the result.
   Settings settings;
-  settings.nMpiNodes = 2;
+  settings.n_mpi_nodes = 2;
   constexpr bool kForwardResults = true;
   ThreadedScheduler scheduler(1, settings, kForwardResults);
   std::mutex mutex;
@@ -267,9 +267,9 @@ BOOST_AUTO_TEST_CASE(jobs_in_mpi_mode) {
 
 BOOST_AUTO_TEST_CASE(placement_per_node) {
   Settings settings;
-  settings.channelsOut = 5;
-  settings.nMpiNodes = 4;
-  settings.channelToNode = {2, 1, 2, 1, 3};
+  settings.channels_out = 5;
+  settings.n_mpi_nodes = 4;
+  settings.channel_to_node = {2, 1, 2, 1, 3};
   const std::vector<NodeChannels> per_node = JobPlacement::PerNode(settings);
   // Node 0 has no channels, so it is left out.
   BOOST_REQUIRE_EQUAL(per_node.size(), 3u);

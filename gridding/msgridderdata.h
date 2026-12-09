@@ -128,7 +128,7 @@ class MsGridderData {
   bool WillApplyCorrections() const {
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
 #ifdef HAVE_EVERYBEAM
-      const bool apply_beam = settings_.applyFacetBeam || settings_.gridWithBeam;
+      const bool apply_beam = settings_.apply_facet_beam || settings_.grid_with_beam;
       if (apply_beam) return true;
 #endif
       if (visibility_modifier_.HasH5Parm()) {
@@ -150,14 +150,14 @@ class MsGridderData {
    * integration time of each row.
    */
   bool SmearsPsf() const {
-    return GetPsfMode() != PsfMode::kNone && settings_.applyTimeFrequencySmearing;
+    return GetPsfMode() != PsfMode::kNone && settings_.apply_time_frequency_smearing;
   }
   // Whether this gridder applies the facet beam to its visibilities. It is false in single psf
   // mode, where the psf is made without the beam, even when the facet images do apply it.
   bool WillApplyBeam() const {
 #ifdef HAVE_EVERYBEAM
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
-      return settings_.applyFacetBeam || settings_.gridWithBeam;
+      return settings_.apply_facet_beam || settings_.grid_with_beam;
     }
 #endif
     return false;
@@ -181,7 +181,7 @@ class MsGridderData {
                                double interval) {
     size_t time_offset = visibility_modifier_.GetTimeOffset(original_ms_index_);
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
-      const bool apply_beam = settings_.applyFacetBeam || settings_.gridWithBeam;
+      const bool apply_beam = settings_.apply_facet_beam || settings_.grid_with_beam;
       if (apply_beam) {
         LoadAndApplyCorrectionsDispatch1<Mode, NParms, true>(
             n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
@@ -289,7 +289,7 @@ class MsGridderData {
                                size_t& time_offset, const float* correction_weights,
                                const double* uvw, double interval,
                                const BeamResponseMap& beam_response) {
-    if (settings_.applyTimeFrequencySmearing) {
+    if (settings_.apply_time_frequency_smearing) {
       ApplyCorrectionsWithMapImplementation<Mode, NParms, Behaviour, ApplyBeam, ApplyForward,
                                             HasH5Parm, true>(
           n_antennas, visibility_row, band, data_desc_id, weight_buffer, antenna1, antenna2,
@@ -472,8 +472,8 @@ class MsGridderData {
 
   void ResetVisibilityModifierCache(size_t ms_count);
 
-  double PixelSizeX() const { return settings_.pixelScaleX; }
-  double PixelSizeY() const { return settings_.pixelScaleY; }
+  double PixelSizeX() const { return settings_.pixel_scale_x; }
+  double PixelSizeY() const { return settings_.pixel_scale_y; }
 
   /**
    * This is the sum of the weights as given by the measurement set, before the
@@ -611,7 +611,7 @@ class MsGridderData {
    * @sa VisibilityModifier::TotalCorrectionWithSmearingSum().
    */
   AverageCorrection GetAverageCorrectionWithSmearing() const {
-    if (!settings_.applyTimeFrequencySmearing) return GetAverageCorrection();
+    if (!settings_.apply_time_frequency_smearing) return GetAverageCorrection();
     if (ImageWeight() != 0.0) {
       return visibility_modifier_.TotalCorrectionWithSmearingSum() / ImageWeight();
     } else {
@@ -978,7 +978,7 @@ class MsGridderData {
       // When using a shared visibility buffer for shared reads we need to delay
       // the smearing to inside the same callback where we handle corrections,
       // because it depends on the direction of each facet.
-      if (settings_.applyTimeFrequencySmearing && !DelaySmearing) {
+      if (settings_.apply_time_frequency_smearing && !DelaySmearing) {
         // Corrections such as solutions and beam are performed later, but
         // smearing is normally not corrected for in the imaging direction
         // (only during prediction). However, when using DD PSFs, the PSFs
@@ -1303,7 +1303,7 @@ void MsGridderData::CorrectInstrumentalVisibilities(size_t n_antennas,
   assert(GetPsfMode() == PsfMode::kNone);  // The PSF is never predicted.
 
 #ifdef HAVE_EVERYBEAM
-  if (settings_.applyFacetBeam) {
+  if (settings_.apply_facet_beam) {
     visibility_modifier_.CacheBeamResponse(time, field_id, bands);
     visibility_modifier_.ApplyBeamResponse<Mode>(buffer, bands[data_desc_id], data_desc_id,
                                                  antenna1, antenna2);
@@ -1311,7 +1311,7 @@ void MsGridderData::CorrectInstrumentalVisibilities(size_t n_antennas,
 #endif
 
   if (visibility_modifier_.HasH5Parm()) {
-    assert(!settings_.facetRegionFilename.empty());
+    assert(!settings_.facet_region_filename.empty());
     size_t time_offset = visibility_modifier_.GetTimeOffset(original_ms_index_);
     visibility_modifier_.CacheParmResponse(time, bands, original_ms_index_, time_offset);
     visibility_modifier_.ApplyParmResponseForRowWithTime<Mode>(
@@ -1319,7 +1319,7 @@ void MsGridderData::CorrectInstrumentalVisibilities(size_t n_antennas,
         antenna1, antenna2, time_offset);
     visibility_modifier_.SetTimeOffset(original_ms_index_, time_offset);
   }
-  if (settings_.applyTimeFrequencySmearing) {
+  if (settings_.apply_time_frequency_smearing) {
     visibility_modifier_.ApplyTimeFrequencySmearing(buffer, uvw, interval, bands[data_desc_id],
                                                     n_vis_polarizations_);
   }

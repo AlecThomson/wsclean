@@ -36,11 +36,11 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
                     const std::function<WSCFitsWriter(const OutputChannelInfo&)>& create_writer,
                     aocommon::Image& image, OutputChannelInfo& channel_info) {
   Settings local_settings(settings);
-  local_settings.trimmedImageWidth = image.Width();
-  local_settings.trimmedImageHeight = image.Height();
+  local_settings.trimmed_image_width = image.Width();
+  local_settings.trimmed_image_height = image.Height();
   const size_t central_index =
-      local_settings.trimmedImageWidth / 2 +
-      (local_settings.trimmedImageHeight / 2) * local_settings.trimmedImageWidth;
+      local_settings.trimmed_image_width / 2 +
+      (local_settings.trimmed_image_height / 2) * local_settings.trimmed_image_width;
 
   // When imaging with dd psfs, facet corrections are applied, so correct for
   // this. di psfs do not receive facet corrections and do not require this
@@ -76,7 +76,8 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
   aocommon::Logger::Debug << "Normalized PSF by factor of " + ToString(normalize_factor) + ".\n";
 
   image.RemoveNans();
-  const double min_pixel_scale = std::min(local_settings.pixelScaleX, local_settings.pixelScaleY);
+  const double min_pixel_scale =
+      std::min(local_settings.pixel_scale_x, local_settings.pixel_scale_y);
   const double initial_fit_size = std::max(channel_info.beamSizeEstimate, min_pixel_scale);
   double beam_major, beam_minor, beam_pa, theoretic_beam_size;
   math::DetermineBeamSize(local_settings, beam_major, beam_minor, beam_pa, theoretic_beam_size,
@@ -94,7 +95,7 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
   // then use the fitting result for the main image
   const bool is_central =
       !psf.is_dd_psf || psf.facet->Contains(schaapcommon::facets::PixelPosition(
-                            settings.trimmedImageWidth / 2, settings.trimmedImageHeight / 2));
+                            settings.trimmed_image_width / 2, settings.trimmed_image_height / 2));
   if (is_central) {
     channel_info = local_channel_info;
     channel_info.centralPsfIndex = psf.facet_index;
@@ -107,7 +108,7 @@ bool ProcessFullPsf(const Settings& settings, const FullPsfInfo& psf,
            : ImageFilename::GetPSFPrefix(local_settings, psf.channel_index, psf.interval_index)) +
       "-psf.fits";
   aocommon::Logger::Info << "Writing PSF image " + name + "...\n";
-  if (settings.isUVImageSaved) {
+  if (settings.is_uv_image_saved) {
     // Use the beam fit of this PSF, not that of the central PSF, so that the
     // headers of a direction-dependent PSF's uv files describe that PSF.
     WSCFitsWriter uv_writer = create_writer(local_channel_info);

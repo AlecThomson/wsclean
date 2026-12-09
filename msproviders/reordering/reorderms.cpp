@@ -45,15 +45,15 @@ ReorderedHandle ReorderMS(
     const Settings& settings, const std::string& temporary_directory) {
   // A model column is written when it is used, and it must be present from the
   // start when the run continues from or subtracts an existing model.
-  const bool use_model = settings.deconvolutionMGain != 1.0 || is_predict_mode ||
-                         settings.subtractModel || settings.continuedRun;
-  const bool initial_model_required = settings.subtractModel || settings.continuedRun;
-  const bool model_update_required = settings.modelUpdateRequired;
+  const bool use_model = settings.deconvolution_m_gain != 1.0 || is_predict_mode ||
+                         settings.subtract_model || settings.continued_run;
+  const bool initial_model_required = settings.subtract_model || settings.continued_run;
+  const bool model_update_required = settings.model_update_required;
   std::set<aocommon::PolarizationEnum> pols_out;
   for (aocommon::PolarizationEnum p : settings.polarizations)
     pols_out.insert(settings.GetProviderPolarization(p));
   const std::string output_directory =
-      temporary_directory.empty() ? settings.temporaryDirectory : temporary_directory;
+      temporary_directory.empty() ? settings.temporary_directory : temporary_directory;
 
   const size_t channel_parts = channels.size();
 
@@ -65,11 +65,11 @@ ReorderedHandle ReorderMS(
     casacore::MeasurementSet ms(ms_path);
     const aocommon::MultiBandData bands(ms);
     selected_data_desc_ids = bands.GetDataDescIdSet();
-    if (!settings.spectralWindows.empty()) {
+    if (!settings.spectral_windows.empty()) {
       const aocommon::VectorMap<size_t> data_desc_id_to_spw = bands.GetDataDescIdToSpwMap();
       std::set<size_t> selection_applied;
       for (size_t data_desc_id : selected_data_desc_ids) {
-        if (settings.spectralWindows.contains(data_desc_id_to_spw[data_desc_id]))
+        if (settings.spectral_windows.contains(data_desc_id_to_spw[data_desc_id]))
           selection_applied.insert(data_desc_id);
       }
       selected_data_desc_ids = aocommon::VectorSet<size_t>(selection_applied);
@@ -87,20 +87,20 @@ ReorderedHandle ReorderMS(
   }
 
   std::unique_ptr<MsRowProviderBase> row_provider;
-  if (settings.baselineDependentAveragingInWavelengths == 0.0) {
-    if (settings.simulateNoise) {
+  if (settings.baseline_dependent_averaging_in_wavelengths == 0.0) {
+    if (settings.simulate_noise) {
       std::unique_ptr<NoiseMSRowProvider> noise_row_provider(
           new NoiseMSRowProvider(ms_path, selection, selected_data_desc_ids, data_column_name,
                                  model_column_name, initial_model_required));
-      if (settings.simulatedBaselineNoiseFilename.empty())
-        noise_row_provider->SetNoiseLevel(settings.simulatedNoiseStdDev);
+      if (settings.simulated_baseline_noise_filename.empty())
+        noise_row_provider->SetNoiseLevel(settings.simulated_noise_std_dev);
       else
-        noise_row_provider->SetNoiseBaselineFile(settings.simulatedBaselineNoiseFilename);
+        noise_row_provider->SetNoiseBaselineFile(settings.simulated_baseline_noise_filename);
       row_provider = std::move(noise_row_provider);
     } else
       row_provider =
           MakeMsRowProvider(ms_path, selection, selected_data_desc_ids, data_column_name,
-                            model_column_name, initial_model_required, settings.sortMsInTime);
+                            model_column_name, initial_model_required, settings.sort_ms_in_time);
   } else {
     if (initial_model_required) {
       throw std::runtime_error(
@@ -109,8 +109,8 @@ ReorderedHandle ReorderMS(
           "is not possible.");
     }
     row_provider = std::make_unique<AveragingMSRowProvider>(
-        settings.baselineDependentAveragingInWavelengths, ms_path, selection,
-        selected_data_desc_ids, settings.fieldIds[0], data_column_name, model_column_name,
+        settings.baseline_dependent_averaging_in_wavelengths, ms_path, selection,
+        selected_data_desc_ids, settings.field_ids[0], data_column_name, model_column_name,
         initial_model_required);
   }
 
@@ -125,7 +125,7 @@ ReorderedHandle ReorderMS(
   auto handle_data = std::make_unique<schaapcommon::reordering::HandleData>(
       ms_path, data_column_name, model_column_name, model_storage_manager, output_directory,
       channels, initial_model_required, model_update_required, pols_out, selection,
-      settings.sortMsInTime, bands_per_part, has_frequency_bda, nAntennas, settings.saveReorder,
+      settings.sort_ms_in_time, bands_per_part, has_frequency_bda, nAntennas, settings.save_reorder,
       WriteReorderedToMS);
 
   std::vector<aocommon::OptionalNumber<size_t>> data_desc_ids;
@@ -138,7 +138,7 @@ ReorderedHandle ReorderMS(
       *handle_data, ms_polarizations_per_data_desc_id, data_desc_ids, constant_interval_value,
       row_provider->StartTime());
 
-  if (settings.parallelReordering == 1) {
+  if (settings.parallel_reordering == 1) {
     Logger::Info << "Reordering " << ms_path << " into " << channel_parts << " x "
                  << pols_out.size() << " parts.\n";
   }
@@ -149,7 +149,7 @@ ReorderedHandle ReorderMS(
   casacore::Array<bool> flag_array;
 
   std::unique_ptr<aocommon::ProgressBar> reordering_progress;
-  if (settings.parallelReordering == 1)
+  if (settings.parallel_reordering == 1)
     reordering_progress = std::make_unique<aocommon::ProgressBar>("Reordering");
 
   size_t selected_rows_total = 0;
@@ -184,7 +184,7 @@ ReorderedHandle ReorderMS(
 
   std::unique_ptr<aocommon::ProgressBar> model_column_progress;
   if (use_model && !initial_model_required) {
-    if (settings.parallelReordering == 1) {
+    if (settings.parallel_reordering == 1) {
       model_column_progress =
           std::make_unique<aocommon::ProgressBar>("Initializing model visibilities");
     }

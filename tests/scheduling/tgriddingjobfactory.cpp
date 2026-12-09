@@ -45,9 +45,9 @@ struct FactoryFixture {
         metadata_cache_pointers(group.size()),
         factory(ms_helper, settings, observation_info, kLShift, kMShift, group.size(),
                 &info_per_channel) {
-    settings.pixelScaleX = kPixelScale;
-    settings.pixelScaleY = kPixelScale;
-    settings.writeImagingWeightSpectrumColumn = true;
+    settings.pixel_scale_x = kPixelScale;
+    settings.pixel_scale_y = kPixelScale;
+    settings.write_imaging_weight_spectrum_column = true;
 
     // Create two entries with identical facet group index:
     group[0] = std::make_shared<ImagingTableEntry>();
@@ -109,7 +109,7 @@ struct FactoryFixture {
     BOOST_TEST(job.image_psf == true);
     BOOST_TEST(job.subtractModel == false);
     BOOST_TEST(job.is_first_job == is_first_job);
-    BOOST_TEST(job.storeImagingWeights == settings.writeImagingWeightSpectrumColumn);
+    BOOST_TEST(job.storeImagingWeights == settings.write_imaging_weight_spectrum_column);
 
     BOOST_REQUIRE(job.facets.size() == group.size());
     for (size_t i = 0; i < group.size(); ++i) {
@@ -126,7 +126,7 @@ struct FactoryFixture {
     BOOST_TEST(job.image_psf == false);
     BOOST_TEST(job.subtractModel == false);
     BOOST_TEST(job.is_first_job == is_first_job);
-    BOOST_TEST(job.storeImagingWeights == settings.writeImagingWeightSpectrumColumn);
+    BOOST_TEST(job.storeImagingWeights == settings.write_imaging_weight_spectrum_column);
 
     BOOST_TEST_REQUIRE(job.facets.size() == group.size());
     for (size_t i = 0; i < group.size(); ++i) {

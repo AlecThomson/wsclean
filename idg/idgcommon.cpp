@@ -3,7 +3,7 @@
 namespace wsclean {
 
 idg::api::Type GetIdgType(const Settings& settings) {
-  switch (settings.idgMode) {
+  switch (settings.idg_mode) {
     case Settings::IDG_GPU:
       return idg::api::Type::CUDA_GENERIC;
     case Settings::IDG_HYBRID:

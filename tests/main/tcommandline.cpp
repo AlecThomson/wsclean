@@ -45,14 +45,14 @@ BOOST_AUTO_TEST_CASE(pb_grid_size) {
   args1.push_back(kMWA_MS);
   commandLine.Parse(wsclean, args1.size(), args1.data(), kSlave, kInMemoryData);
   const Settings settings1 = wsclean.GetSettings();
-  BOOST_CHECK_EQUAL(settings1.trimmedImageWidth, 1024);
-  BOOST_CHECK_EQUAL(settings1.trimmedImageHeight, 512);
-  BOOST_CHECK_EQUAL(settings1.deconvolutionIterationCount, 2 * 1024 * 1024);
-  BOOST_CHECK_EQUAL(settings1.primaryBeamGridSize, 32u);
+  BOOST_CHECK_EQUAL(settings1.trimmed_image_width, 1024);
+  BOOST_CHECK_EQUAL(settings1.trimmed_image_height, 512);
+  BOOST_CHECK_EQUAL(settings1.deconvolution_iteration_count, 2 * 1024 * 1024);
+  BOOST_CHECK_EQUAL(settings1.primary_beam_grid_size, 32u);
   PrimaryBeam primaryBeam1(settings1);
   BOOST_CHECK_EQUAL(primaryBeam1.GetUndersamplingFactor(), 16u);
   BOOST_CHECK_EQUAL(primaryBeam1.GetBeamUpdateTime(), 1800u);
-  BOOST_CHECK_EQUAL(settings1.maxMpiMessageSize, std::numeric_limits<std::int32_t>::max());
+  BOOST_CHECK_EQUAL(settings1.max_mpi_message_size, std::numeric_limits<std::int32_t>::max());
 
   std::vector<const char*> args2 = baseArgs();
   args2.push_back("-apply-primary-beam");
@@ -65,11 +65,11 @@ BOOST_AUTO_TEST_CASE(pb_grid_size) {
   args2.push_back(kMWA_MS);
   commandLine.Parse(wsclean, args2.size(), args2.data(), kSlave, kInMemoryData);
   const Settings settings2 = wsclean.GetSettings();
-  BOOST_CHECK_EQUAL(settings2.primaryBeamGridSize, 64u);
+  BOOST_CHECK_EQUAL(settings2.primary_beam_grid_size, 64u);
   PrimaryBeam primaryBeam2(settings2);
   BOOST_CHECK_EQUAL(primaryBeam2.GetUndersamplingFactor(), 8u);
   BOOST_CHECK_EQUAL(primaryBeam2.GetBeamUpdateTime(), 900u);
-  BOOST_CHECK_EQUAL(settings2.maxMpiMessageSize, 1024 * 1024 * 1024);
+  BOOST_CHECK_EQUAL(settings2.max_mpi_message_size, 1024 * 1024 * 1024);
 }
 
 BOOST_AUTO_TEST_CASE(h5parm_basics) {
@@ -94,8 +94,8 @@ BOOST_AUTO_TEST_CASE(h5parm_one_file) {
   args.push_back(kMWA_MS);
   commandLine.Parse(wsclean, args.size(), args.data(), kSlave, kInMemoryData);
   settings = wsclean.GetSettings();
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles.size(), 1u);
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles[0], kFacetSolutionFile);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files.size(), 1u);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files[0], kFacetSolutionFile);
 
   // One solution file, two MSets
   wsclean.ResetSettings();
@@ -103,8 +103,8 @@ BOOST_AUTO_TEST_CASE(h5parm_one_file) {
   commandLine.Parse(wsclean, args.size(), args.data(), kSlave, kInMemoryData);
   settings = wsclean.GetSettings();
   BOOST_CHECK_EQUAL(settings.filenames.size(), 2u);
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles.size(), 1u);
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles[0], kFacetSolutionFile);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files.size(), 1u);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files[0], kFacetSolutionFile);
 }
 
 BOOST_AUTO_TEST_CASE(h5parm_multiple_files) {
@@ -132,9 +132,9 @@ BOOST_AUTO_TEST_CASE(h5parm_multiple_files) {
   commandLine.Parse(wsclean, args.size(), args.data(), kSlave, kInMemoryData);
   settings = wsclean.GetSettings();
   BOOST_CHECK_EQUAL(settings.filenames.size(), 2u);
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles.size(), 2u);
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles[0], kFacetSolutionFile);
-  BOOST_CHECK_EQUAL(settings.facetSolutionFiles[1], kFacetSolutionFile);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files.size(), 2u);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files[0], kFacetSolutionFile);
+  BOOST_CHECK_EQUAL(settings.facet_solution_files[1], kFacetSolutionFile);
 }
 
 BOOST_AUTO_TEST_CASE(h5parm_inconsistent) {

@@ -43,8 +43,8 @@ constexpr size_t kChannelImageBytesPerPixel = sizeof(float);
 // channel image.
 size_t NParallelTasks(const Settings& settings, size_t n_threads, size_t n_tasks) {
   const size_t bytes_per_task = (kTaskBytesPerPixel + kChannelImageBytesPerPixel) *
-                                settings.trimmedImageWidth * settings.trimmedImageHeight;
-  const size_t memory_limit = GetAvailableMemory(settings.memFraction, settings.absMemLimit) /
+                                settings.trimmed_image_width * settings.trimmed_image_height;
+  const size_t memory_limit = GetAvailableMemory(settings.mem_fraction, settings.abs_mem_limit) /
                               std::max<size_t>(1, bytes_per_task);
   return std::max<size_t>(1, std::min({n_threads, memory_limit, n_tasks}));
 }
@@ -52,9 +52,9 @@ size_t NParallelTasks(const Settings& settings, size_t n_threads, size_t n_tasks
 // The memory that is left after taking into account the tasks own images, divided over the tasks
 // that run at the same time.
 size_t MaxReadMemory(const Settings& settings, size_t n_parallel_tasks) {
-  const size_t available_memory = GetAvailableMemory(settings.memFraction, settings.absMemLimit);
-  const size_t tasks_memory = n_parallel_tasks * kTaskBytesPerPixel * settings.trimmedImageWidth *
-                              settings.trimmedImageHeight;
+  const size_t available_memory = GetAvailableMemory(settings.mem_fraction, settings.abs_mem_limit);
+  const size_t tasks_memory = n_parallel_tasks * kTaskBytesPerPixel * settings.trimmed_image_width *
+                              settings.trimmed_image_height;
   return available_memory > tasks_memory ? (available_memory - tasks_memory) / n_parallel_tasks : 0;
 }
 
@@ -88,7 +88,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
 
   // One task per PSF direction, which fits the restoring beam into its copy of the MFS info.
   const bool psf_was_made =
-      settings.deconvolutionIterationCount > 0 || settings.makePSF || settings.makePSFOnly;
+      settings.deconvolution_iteration_count > 0 || settings.make_psf || settings.make_psf_only;
   const size_t n_psfs = psf_was_made ? std::max<size_t>(dd_psf_count_, 1) : 0;
   std::vector<OutputChannelInfo> psf_infos(n_psfs);
   std::vector<MfsTask> psf_tasks;
@@ -101,7 +101,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
                          dd_psf_direction](OutputChannelInfo& info, size_t max_read_memory) {
       math::MakeMFSImage(settings, channels, info, "psf", interval, first_pol,
                          ImageFilenameType::Psf, dd_psf_direction, max_read_memory);
-      if (settings.savePsfPb) {
+      if (settings.save_psf_pb) {
         math::MakeMFSImage(settings, channels, info, "psf-pb", interval, first_pol,
                            ImageFilenameType::Psf, dd_psf_direction, max_read_memory);
       }
@@ -122,7 +122,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
       make_beam(info, max_read_memory, "");
     });
   } else if (settings.UsesBeam() &&
-             (settings.facetSolutionFiles.empty() || settings.applyFacetBeam)) {
+             (settings.facet_solution_files.empty() || settings.apply_facet_beam)) {
     // Facet solutions without a facet beam store no beam images. The other beams store the 16
     // elements of their (complex valued but Hermitian) Mueller matrices.
     constexpr size_t n_matrix_elements = 16;
@@ -145,7 +145,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
     // images of its own.
     const bool yx_is_in_xy =
         pol == Polarization::YX && settings.polarizations.count(Polarization::XY) != 0;
-    if (yx_is_in_xy || settings.makePSFOnly) {
+    if (yx_is_in_xy || settings.make_psf_only) {
       continue;
     }
 
@@ -155,12 +155,12 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
       }
       const ImageFilenameType type =
           is_imaginary ? ImageFilenameType::Imaginary : ImageFilenameType::Normal;
-      if (settings.isDirtySaved) {
+      if (settings.is_dirty_saved) {
         image_tasks.push_back([make_image, type](OutputChannelInfo& info, size_t max_read_memory) {
           make_image(info, max_read_memory, "dirty", type);
         });
       }
-      if (settings.deconvolutionIterationCount == 0) {
+      if (settings.deconvolution_iteration_count == 0) {
         image_tasks.push_back([make_image, type](OutputChannelInfo& info, size_t max_read_memory) {
           make_image(info, max_read_memory, "image", type);
         });

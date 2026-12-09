@@ -98,7 +98,7 @@ class PrimaryBeam {
   size_t GetBeamUpdateTime() const { return seconds_before_beam_update_; };
 
  private:
-  // Compute undersampling factor from the primaryBeamGridSize.
+  // Compute undersampling factor from the primary_beam_grid_size.
   // In case of rectangular images, the undersampling factor is derived
   // from the shortest dimension.
   static size_t computeUndersamplingFactor(const Settings& settings);

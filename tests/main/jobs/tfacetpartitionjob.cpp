@@ -32,9 +32,9 @@ const aocommon::PolarizationEnum kPolarization = aocommon::Polarization::StokesI
 
 struct PartitionFixture {
   PartitionFixture() {
-    settings.trimmedImageWidth = kWidth;
-    settings.trimmedImageHeight = kHeight;
-    settings.threadCount = 1;
+    settings.trimmed_image_width = kWidth;
+    settings.trimmed_image_height = kHeight;
+    settings.thread_count = 1;
 
     const schaapcommon::facets::Facet::InitializationData facet_data =
         CreateFacetInitializationData(kWidth, kHeight, kPixelScale, kPixelScale, 0.0, 0.5, 0.0, 0.0,
@@ -95,7 +95,7 @@ BOOST_FIXTURE_TEST_CASE(partition_without_corrections, PartitionFixture) {
 
 BOOST_FIXTURE_TEST_CASE(run_job_undoes_facet_corrections, PartitionFixture) {
   aocommon::Logger::SetVerbosity(aocommon::LogVerbosityLevel::kQuiet);
-  settings.applyFacetBeam = true;
+  settings.apply_facet_beam = true;
   for (AverageCorrection& correction : info_per_channel[0].averageFacetCorrection) {
     const aocommon::MC2x2FDiag gain(std::complex<float>(2.0f, 0.0f),
                                     std::complex<float>(2.0f, 0.0f));
@@ -121,7 +121,7 @@ BOOST_FIXTURE_TEST_CASE(run_job_undoes_facet_corrections, PartitionFixture) {
 BOOST_FIXTURE_TEST_CASE(corrections_are_not_undone_without_channel_info, PartitionFixture) {
   aocommon::Logger::SetVerbosity(aocommon::LogVerbosityLevel::kQuiet);
   // When only predicting, the model images are not flat-noise images.
-  settings.applyFacetBeam = true;
+  settings.apply_facet_beam = true;
   PartitionModelIntoFacets(settings, facet_groups, model_images, nullptr);
   const aocommon::Image reassembled = Reassemble();
   BOOST_CHECK_EQUAL_COLLECTIONS(reassembled.begin(), reassembled.end(), full_image.begin(),

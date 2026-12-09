@@ -112,7 +112,7 @@ class WSClean {
   void runMajorIterations(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
 
   std::string PredictModelFileSuffix() const {
-    return _settings.applyFacetBeam
+    return _settings.apply_facet_beam
                ? "-model-fpb.fits"
                : ((_settings.UseFacetCorrections() || _settings.GriddingUsesATerms())
                       ? "-model-pb.fits"

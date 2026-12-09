@@ -49,41 +49,41 @@ void WSCFitsWriter::setSettingsKeywords(const Settings& settings, const std::str
   _writer.AddHistory(commandLine);
   _writer.SetExtraKeyword("WSCVERSI", WSCLEAN_VERSION_STR);
   _writer.SetExtraKeyword("WSCVDATE", WSCLEAN_VERSION_DATE);
-  if (settings.endChannel != 0) {
-    _writer.SetExtraKeyword("WSCCHANS", settings.startChannel);
-    _writer.SetExtraKeyword("WSCCHANE", settings.endChannel);
+  if (settings.end_channel != 0) {
+    _writer.SetExtraKeyword("WSCCHANS", settings.start_channel);
+    _writer.SetExtraKeyword("WSCCHANE", settings.end_channel);
   }
-  if (settings.endTimestep != 0) {
-    _writer.SetExtraKeyword("WSCTIMES", settings.startTimestep);
-    _writer.SetExtraKeyword("WSCTIMEE", settings.endTimestep);
+  if (settings.end_timestep != 0) {
+    _writer.SetExtraKeyword("WSCTIMES", settings.start_timestep);
+    _writer.SetExtraKeyword("WSCTIMEE", settings.end_timestep);
   }
-  _writer.SetExtraKeyword("WSCFIELD", settings.fieldIds[0]);
+  _writer.SetExtraKeyword("WSCFIELD", settings.field_ids[0]);
 }
 
 void WSCFitsWriter::setGridderConfiguration(const Settings& settings,
                                             const ObservationInfo& observationInfo, double l_shift,
                                             double m_shift, double startTime) {
-  _writer.SetImageDimensions(settings.trimmedImageWidth, settings.trimmedImageHeight,
+  _writer.SetImageDimensions(settings.trimmed_image_width, settings.trimmed_image_height,
                              observationInfo.phaseCentreRA, observationInfo.phaseCentreDec,
-                             settings.pixelScaleX, settings.pixelScaleY);
+                             settings.pixel_scale_x, settings.pixel_scale_y);
   _writer.SetDate(startTime);
   _writer.SetPhaseCentreShift(l_shift, m_shift);
   _writer.SetTelescopeName(observationInfo.telescopeName);
   _writer.SetObserver(observationInfo.observer);
   _writer.SetObjectName(observationInfo.fieldName);
-  _writer.SetExtraKeyword("WSCDATAC", settings.dataColumnName);
-  _writer.SetExtraKeyword("WSCWEIGH", settings.weightMode.ToString());
-  _writer.SetExtraKeyword("WSCGKRNL", settings.antialiasingKernelSize);
+  _writer.SetExtraKeyword("WSCDATAC", settings.data_column_name);
+  _writer.SetExtraKeyword("WSCWEIGH", settings.weight_mode.ToString());
+  _writer.SetExtraKeyword("WSCGKRNL", settings.antialiasing_kernel_size);
 }
 
 void WSCFitsWriter::setDeconvolutionKeywords(const Settings& settings) {
-  _writer.SetExtraKeyword("WSCNITER", settings.deconvolutionIterationCount);
-  if (settings.absoluteDeconvolutionThreshold)
-    _writer.SetExtraKeyword("WSCTHRES", *settings.absoluteDeconvolutionThreshold);
-  _writer.SetExtraKeyword("WSCGAIN", settings.deconvolutionGain);
-  _writer.SetExtraKeyword("WSCMGAIN", settings.deconvolutionMGain);
-  _writer.SetExtraKeyword("WSCNEGCM", settings.allowNegativeComponents);
-  _writer.SetExtraKeyword("WSCNEGST", settings.stopOnNegativeComponents);
+  _writer.SetExtraKeyword("WSCNITER", settings.deconvolution_iteration_count);
+  if (settings.absolute_deconvolution_threshold)
+    _writer.SetExtraKeyword("WSCTHRES", *settings.absolute_deconvolution_threshold);
+  _writer.SetExtraKeyword("WSCGAIN", settings.deconvolution_gain);
+  _writer.SetExtraKeyword("WSCMGAIN", settings.deconvolution_m_gain);
+  _writer.SetExtraKeyword("WSCNEGCM", settings.allow_negative_components);
+  _writer.SetExtraKeyword("WSCNEGST", settings.stop_on_negative_components);
 }
 
 void WSCFitsWriter::setDeconvolutionResultKeywords(size_t minorIterationNr,
@@ -198,7 +198,7 @@ void WSCFitsWriter::WriteUV(const std::string& suffix, const aocommon::Image& im
 }
 
 void WSCFitsWriter::Restore(const Settings& settings) {
-  aocommon::FitsReader imgReader(settings.restoreInput), modReader(settings.restoreModel);
+  aocommon::FitsReader imgReader(settings.restore_input), modReader(settings.restore_model);
   if (imgReader.ImageWidth() != modReader.ImageWidth() ||
       imgReader.ImageHeight() != modReader.ImageHeight())
     throw std::runtime_error("Image and model images have different dimensions!");
@@ -208,10 +208,10 @@ void WSCFitsWriter::Restore(const Settings& settings) {
   modReader.Read(model.data());
 
   double beamMaj, beamMin, beamPA;
-  if (settings.manualBeamMajorSize != 0.0) {
-    beamMaj = settings.manualBeamMajorSize;
-    beamMin = settings.manualBeamMinorSize;
-    beamPA = settings.manualBeamPA;
+  if (settings.manual_beam_major_size != 0.0) {
+    beamMaj = settings.manual_beam_major_size;
+    beamMin = settings.manual_beam_minor_size;
+    beamPA = settings.manual_beam_pa;
   } else {
     beamMaj = imgReader.BeamMajorAxisRad();
     beamMin = imgReader.BeamMinorAxisRad();
@@ -221,8 +221,8 @@ void WSCFitsWriter::Restore(const Settings& settings) {
   long double pixel_size_x = imgReader.PixelSizeX();
   long double pixel_size_y = imgReader.PixelSizeY();
   if (pixel_size_x == 0.0 || pixel_size_y == 0.0) {
-    pixel_size_x = settings.pixelScaleX;
-    pixel_size_y = settings.pixelScaleY;
+    pixel_size_x = settings.pixel_scale_x;
+    pixel_size_y = settings.pixel_scale_y;
     if (pixel_size_x == 0.0 || pixel_size_y == 0.0) {
       throw std::runtime_error(
           "Input fits file specifies no pixel size and no -scale was given: "
@@ -235,20 +235,20 @@ void WSCFitsWriter::Restore(const Settings& settings) {
 
   aocommon::FitsWriter writer(WSCFitsWriter(imgReader).Writer());
   writer.SetBeamInfo(beamMaj, beamMin, beamPA);
-  writer.Write(settings.restoreOutput, image.data());
+  writer.Write(settings.restore_output, image.data());
 }
 
 void WSCFitsWriter::RestoreList(const Settings& settings) {
-  const Model model = BBSModel::Read(settings.restoreModel);
-  aocommon::FitsReader imgReader(settings.restoreInput);
+  const Model model = BBSModel::Read(settings.restore_model);
+  aocommon::FitsReader imgReader(settings.restore_input);
   aocommon::Image image(imgReader.ImageWidth(), imgReader.ImageHeight());
   imgReader.Read(image.Data());
 
   double beamMaj, beamMin, beamPA;
-  if (settings.manualBeamMajorSize != 0.0) {
-    beamMaj = settings.manualBeamMajorSize;
-    beamMin = settings.manualBeamMinorSize;
-    beamPA = settings.manualBeamPA;
+  if (settings.manual_beam_major_size != 0.0) {
+    beamMaj = settings.manual_beam_major_size;
+    beamMin = settings.manual_beam_minor_size;
+    beamPA = settings.manual_beam_pa;
   } else {
     beamMaj = imgReader.BeamMajorAxisRad();
     beamMin = imgReader.BeamMinorAxisRad();
@@ -265,7 +265,7 @@ void WSCFitsWriter::RestoreList(const Settings& settings) {
 
   aocommon::FitsWriter writer(WSCFitsWriter(imgReader).Writer());
   writer.SetBeamInfo(beamMaj, beamMin, beamPA);
-  writer.Write(settings.restoreOutput, image.Data());
+  writer.Write(settings.restore_output, image.Data());
 }
 
 WSCFitsWriter CreateJobFitsWriter(const GriddingJob& job, const Settings& settings,

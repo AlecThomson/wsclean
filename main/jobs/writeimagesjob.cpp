@@ -30,7 +30,7 @@ std::unique_ptr<JobResult> WriteImagesJob::Run(JobContext& context) {
   Logger::Info << (is_model ? "Writing model image...\n"
                             : "Writing iteration residual image(s)...\n");
 
-  aocommon::Image image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+  aocommon::Image image(settings.trimmed_image_width, settings.trimmed_image_height);
   for (const ImagingTableEntry* entry : entries_) {
     const size_t channel_index = entry->outputChannelIndex;
     // YX is never stored: it is the imaginary part of XY.

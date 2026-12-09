@@ -111,11 +111,11 @@ std::unique_ptr<JobResult> ReorderPieceJob::Run(JobContext& context) {
   // The handle is kept by the scheduler of this node, which removes the part files
   // again when it is destroyed.
   ReorderedHandle handle =
-      ReorderMS(settings.filenames[ms_index_], channels_, selection_, settings.dataColumnName,
-                settings.modelColumnName, settings.modelStorageManager, is_predict_mode_, settings,
-                directory.string());
+      ReorderMS(settings.filenames[ms_index_], channels_, selection_, settings.data_column_name,
+                settings.model_column_name, settings.model_storage_manager, is_predict_mode_,
+                settings, directory.string());
   context.scheduler.RegisterReorderedHandle(ms_index_, output_channels_, std::move(handle),
-                                            directory, settings.saveReorder);
+                                            directory, settings.save_reorder);
 
   // Write the serialized job as the descriptor of the piece directory, so that kept
   // files can be interpreted without the settings that produced them.
@@ -139,8 +139,8 @@ std::filesystem::path ReorderPieceJob::RootDirectory(const Settings& settings) {
   if (!settings.node_local_temporary_directory.empty()) {
     return std::filesystem::path(settings.node_local_temporary_directory);
   }
-  if (!settings.temporaryDirectory.empty()) {
-    return std::filesystem::path(settings.temporaryDirectory);
+  if (!settings.temporary_directory.empty()) {
+    return std::filesystem::path(settings.temporary_directory);
   }
   return std::filesystem::path(settings.filenames.front()).parent_path();
 }

@@ -60,19 +60,19 @@ class ImageFilename {
                                   size_t intervalIndex,
                                   std::optional<size_t> ddPsfIndex = std::nullopt) {
     std::ostringstream partPrefixNameStr;
-    partPrefixNameStr << settings.prefixName;
-    if (settings.intervalsOut != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
+    partPrefixNameStr << settings.prefix_name;
+    if (settings.intervals_out != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
     if (ddPsfIndex) partPrefixNameStr << "-d" << fourDigitStr(*ddPsfIndex);
-    if (settings.channelsOut != 1) partPrefixNameStr << '-' << fourDigitStr(channelIndex);
+    if (settings.channels_out != 1) partPrefixNameStr << '-' << fourDigitStr(channelIndex);
     return partPrefixNameStr.str();
   }
 
   static std::string GetPrefix(const Settings& settings, aocommon::PolarizationEnum polarization,
                                size_t channelIndex, size_t intervalIndex, bool isImaginary) {
     std::ostringstream partPrefixNameStr;
-    partPrefixNameStr << settings.prefixName;
-    if (settings.intervalsOut != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
-    if (settings.channelsOut != 1) partPrefixNameStr << '-' << fourDigitStr(channelIndex);
+    partPrefixNameStr << settings.prefix_name;
+    if (settings.intervals_out != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
+    if (settings.channels_out != 1) partPrefixNameStr << '-' << fourDigitStr(channelIndex);
     if (settings.polarizations.size() != 1) {
       partPrefixNameStr << '-' << aocommon::Polarization::TypeToShortString(polarization);
       if (isImaginary) partPrefixNameStr << 'i';
@@ -83,9 +83,9 @@ class ImageFilename {
   static std::string GetBeamPrefix(const Settings& settings, size_t channelIndex,
                                    size_t intervalIndex) {
     std::ostringstream partPrefixNameStr;
-    partPrefixNameStr << settings.prefixName;
-    if (settings.intervalsOut != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
-    if (settings.channelsOut != 1) partPrefixNameStr << '-' << fourDigitStr(channelIndex);
+    partPrefixNameStr << settings.prefix_name;
+    if (settings.intervals_out != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
+    if (settings.channels_out != 1) partPrefixNameStr << '-' << fourDigitStr(channelIndex);
     partPrefixNameStr << "-beam";
     return partPrefixNameStr.str();
   }
@@ -94,12 +94,12 @@ class ImageFilename {
                                   size_t intervalIndex, ImageFilenameType type,
                                   std::optional<size_t> directionIndex = std::nullopt) {
     std::ostringstream partPrefixNameStr;
-    partPrefixNameStr << settings.prefixName;
-    if (settings.intervalsOut != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
+    partPrefixNameStr << settings.prefix_name;
+    if (settings.intervals_out != 1) partPrefixNameStr << "-t" << fourDigitStr(intervalIndex);
     if (type == ImageFilenameType::Psf && directionIndex) {
       partPrefixNameStr << "-d" << fourDigitStr(*directionIndex);
     }
-    if (settings.channelsOut != 1) partPrefixNameStr << "-MFS";
+    if (settings.channels_out != 1) partPrefixNameStr << "-MFS";
     switch (type) {
       case ImageFilenameType::Psf:
         break;

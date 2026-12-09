@@ -5,9 +5,9 @@
 namespace wsclean {
 
 MsGridderData::MsGridderData(const Settings& settings)
-    : settings_(settings), visibility_weighting_mode_(settings.visibilityWeightingMode) {
+    : settings_(settings), visibility_weighting_mode_(settings.visibility_weighting_mode) {
 #ifdef HAVE_EVERYBEAM
-  visibility_modifier_.SetBeamInfo(settings.beamMode, settings.beamNormalisationMode);
+  visibility_modifier_.SetBeamInfo(settings.beam_mode, settings.beam_normalisation_mode);
 #endif
 }
 
@@ -18,7 +18,7 @@ void MsGridderData::StartMeasurementSet(size_t ms_count,
   // Clear beam cache from previous measurement set to prevent stale beam data.
   visibility_modifier_.ResetBeamCache();
   InitializePointResponse(ms_data);
-  if (settings_.applyTimeFrequencySmearing) {
+  if (settings_.apply_time_frequency_smearing) {
     // For smearing calculations, the facet target direction is used, such that the target
     // correction is accurately corrected and sources away from the facet target direction
     // receive a slightly inaccurate correction. The target direction is typically the
@@ -64,21 +64,21 @@ void MsGridderData::ResetVisibilityModifierCache(size_t ms_count) {
 
 void MsGridderData::InitializePointResponse(const MsProviderCollection::MsData& ms_data) {
 #ifdef HAVE_EVERYBEAM
-  if (settings_.applyFacetBeam || settings_.gridWithBeam) {
+  if (settings_.apply_facet_beam || settings_.grid_with_beam) {
     const std::string element_response_string =
-        !settings_.beamModel.empty() ? settings_.beamModel : "DEFAULT";
+        !settings_.beam_model.empty() ? settings_.beam_model : "DEFAULT";
     std::optional<SynchronizedMS> optional_ms = ms_data.ms_provider->MsIfAvailable();
     if (!optional_ms) {
       throw std::runtime_error("Can not compute the beam without an on-disk measurement set");
     }
     visibility_modifier_.InitializePointResponse(
-        std::move(*optional_ms), settings_.facetBeamUpdateTime, element_response_string,
-        ms_data.ms_provider->SelectedBands(), settings_.dataColumnName, settings_.mwaPath);
+        std::move(*optional_ms), settings_.facet_beam_update_time, element_response_string,
+        ms_data.ms_provider->SelectedBands(), settings_.data_column_name, settings_.mwa_path);
   } else {
     visibility_modifier_.SetNoPointResponse();
   }
 #else
-  if (settings_.applyFacetBeam || settings_.gridWithBeam) {
+  if (settings_.apply_facet_beam || settings_.grid_with_beam) {
     throw std::runtime_error(
         "-apply-facet-beam or -grid-with-beam was set, but wsclean was not "
         "compiled "

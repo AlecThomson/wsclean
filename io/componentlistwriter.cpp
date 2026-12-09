@@ -58,9 +58,9 @@ std::vector<std::vector<double>> AverageCorrectionFactors(
 void ComponentListWriter::SaveSourceList(const radler::Radler& deconvolution,
                                          long double phase_centre_ra, long double phase_centre_dec,
                                          long double l_shift, long double m_shift) const {
-  const std::string filename = settings_.prefixName + "-sources.txt";
+  const std::string filename = settings_.prefix_name + "-sources.txt";
   radler::ComponentList list = deconvolution.GetComponentList();
-  list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
+  list.WriteSources(deconvolution, filename, settings_.pixel_scale_x, settings_.pixel_scale_y,
                     phase_centre_ra, phase_centre_dec, l_shift, m_shift);
 }
 
@@ -69,24 +69,24 @@ void ComponentListWriter::SavePbCorrectedSourceList(const radler::Radler& deconv
                                                     long double phase_centre_dec,
                                                     long double l_shift,
                                                     long double m_shift) const {
-  const std::string filename = settings_.prefixName + "-sources-pb.txt";
+  const std::string filename = settings_.prefix_name + "-sources-pb.txt";
   radler::ComponentList list = deconvolution.GetComponentList();
 
-  if (settings_.deconvolutionChannelCount == 0 ||
-      settings_.deconvolutionChannelCount == deconvolution_table_->OriginalGroups().size()) {
+  if (settings_.deconvolution_channel_count == 0 ||
+      settings_.deconvolution_channel_count == deconvolution_table_->OriginalGroups().size()) {
     // No beam averaging is required
     for (const radler::WorkTable::Group& channel_group : deconvolution_table_->OriginalGroups()) {
       CorrectChannelForPrimaryBeam(list, *channel_group.front());
     }
   } else {
-    for (size_t ch = 0; ch != settings_.deconvolutionChannelCount; ++ch) {
+    for (size_t ch = 0; ch != settings_.deconvolution_channel_count; ++ch) {
       Logger::Debug << "Correcting source list of channel " << ch << " for averaged beam\n";
       PrimaryBeamImageSet beam_images = LoadAveragePrimaryBeam(ch);
       beam_images.CorrectComponentList(list, ch);
     }
   }
 
-  list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
+  list.WriteSources(deconvolution, filename, settings_.pixel_scale_x, settings_.pixel_scale_y,
                     phase_centre_ra, phase_centre_dec, l_shift, m_shift);
 }
 
@@ -109,7 +109,7 @@ void ComponentListWriter::SaveFacetPbCorrectedSourceList(
     std::span<const double> weights_per_channel, const ImagingTable& imaging_table,
     long double phase_centre_ra, long double phase_centre_dec, long double l_shift,
     long double m_shift) const {
-  const std::string filename = settings_.prefixName + "-sources-fpb.txt";
+  const std::string filename = settings_.prefix_name + "-sources-fpb.txt";
   radler::ComponentList component_list = deconvolution.GetComponentList();
 
   assert(component_list.NFrequencies() > 0);
@@ -163,8 +163,9 @@ void ComponentListWriter::SaveFacetPbCorrectedSourceList(
     }
   }
 
-  component_list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
-                              phase_centre_ra, phase_centre_dec, l_shift, m_shift);
+  component_list.WriteSources(deconvolution, filename, settings_.pixel_scale_x,
+                              settings_.pixel_scale_y, phase_centre_ra, phase_centre_dec, l_shift,
+                              m_shift);
 }
 
 void ComponentListWriter::CorrectChannelForPrimaryBeam(radler::ComponentList& list,
@@ -183,8 +184,8 @@ PrimaryBeamImageSet ComponentListWriter::LoadAveragePrimaryBeam(size_t image_ind
 
   PrimaryBeamImageSet beam_images;
 
-  aocommon::Image scratch(settings_.trimmedImageWidth, settings_.trimmedImageHeight);
-  size_t deconvolution_channels = settings_.deconvolutionChannelCount;
+  aocommon::Image scratch(settings_.trimmed_image_width, settings_.trimmed_image_height);
+  size_t deconvolution_channels = settings_.deconvolution_channel_count;
 
   /// TODO : use real weights of images
   size_t count = 0;

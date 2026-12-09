@@ -30,7 +30,7 @@ void PartitionSingleGroup(const Settings& settings, const ImagingTable::Group& f
       // back to flat gain.
       const OutputChannelInfo& channel_info = (*info_per_channel)[channel_index];
       double scaling_factor;
-      if (settings.applyTimeFrequencySmearing) {
+      if (settings.apply_time_frequency_smearing) {
         // The smearing corrections are (only) applied in the forward direction,
         // see VisibilityModifier::TotalCorrectionWithSmearingSum();
         const double correction_without_smearing =
@@ -60,11 +60,11 @@ void PartitionModelIntoFacets(const Settings& settings, const ImagingTable::Grou
                               const std::vector<OutputChannelInfo>* info_per_channel) {
   aocommon::Logger::Info << "Clipping model image into facets...\n";
   // Allocate full image
-  aocommon::Image full_image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+  aocommon::Image full_image(settings.trimmed_image_width, settings.trimmed_image_height);
   // Initialize FacetImage with properties of stitched image, always
   // stitch facets for 1 spectral term.
-  schaapcommon::facets::FacetImage facet_image(settings.trimmedImageWidth,
-                                               settings.trimmedImageHeight, 1);
+  schaapcommon::facets::FacetImage facet_image(settings.trimmed_image_width,
+                                               settings.trimmed_image_height, 1);
   for (const ImagingTable::Group& facet_group : facet_groups) {
     const size_t image_count = facet_group.front()->imageCount;
     model_images.Load(full_image.Data(), facet_group.front()->polarization,
