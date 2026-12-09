@@ -25,6 +25,7 @@ namespace wsclean {
 namespace {
 constexpr size_t kWidth = 8;
 constexpr size_t kHeight = 6;
+constexpr size_t kMajorIteration = 1;
 
 aocommon::Image ReadImage(const std::string& filename) {
   aocommon::FitsReader reader(filename);
@@ -70,7 +71,7 @@ BOOST_AUTO_TEST_CASE(yx_is_written_as_imaginary_xy) {
 
   ThreadedScheduler scheduler(1, settings);
   scheduler.Run(WriteImagesJob(WriteImagesJob::Kind::kModel, {&xy_entry, &yx_entry}, model_images,
-                               writer_factory),
+                               kMajorIteration, writer_factory),
                 [](EmptyJobResult&) {});
   scheduler.Finish();
 

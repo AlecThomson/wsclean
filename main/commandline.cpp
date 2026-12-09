@@ -143,6 +143,8 @@ Options can be:
    Do not save the dirty image.
 -save-first-residual
    Save the residual after the first iteration.
+-save-iteration-residuals
+   Save the residual after every iteration.
 -save-weights
    Save the gridded weights in the a fits file named <image-prefix>-weights.fits.
 -save-uv
@@ -1525,7 +1527,10 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     } else if (param == "no-dirty") {
       settings.isDirtySaved = false;
     } else if (param == "save-first-residual") {
-      settings.isFirstResidualSaved = true;
+      Deprecated(is_slave, param, "save-iteration-residuals");
+      settings.areIterationResidualsSaved = true;
+    } else if (param == "save-iteration-residuals") {
+      settings.areIterationResidualsSaved = true;
     } else {
       throw std::runtime_error("Unknown parameter: " + param);
     }

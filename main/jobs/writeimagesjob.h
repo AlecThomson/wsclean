@@ -21,7 +21,7 @@ class WriteImagesJob final : public LocalJob {
 
   enum class Kind {
     // The residual images after the first major iteration (-save-first-residual).
-    kFirstResidual,
+    kIterationResidual,
     // The model images.
     kModel
   };
@@ -32,10 +32,11 @@ class WriteImagesJob final : public LocalJob {
    * and the cache must outlive the job.
    */
   WriteImagesJob(Kind kind, std::vector<const ImagingTableEntry*> entries,
-                 const CachedImageSet& cache, WSCFitsWriterFactory writer_factory)
+                 const CachedImageSet& cache, size_t iteration, WSCFitsWriterFactory writer_factory)
       : kind_(kind),
         entries_(std::move(entries)),
         cache_(&cache),
+        iteration_(iteration),
         writer_factory_(std::move(writer_factory)) {}
 
   std::unique_ptr<JobResult> Run(JobContext& context) override;
@@ -46,6 +47,7 @@ class WriteImagesJob final : public LocalJob {
   Kind kind_;
   std::vector<const ImagingTableEntry*> entries_;
   const CachedImageSet* cache_;
+  size_t iteration_;
   WSCFitsWriterFactory writer_factory_;
 };
 

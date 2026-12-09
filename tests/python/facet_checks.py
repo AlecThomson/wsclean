@@ -477,16 +477,23 @@ class TestFacets:
             ).split()
         )
 
-    def test_save_first_residual(self):
+    def test_save_iteration_residuals(self):
+        # Image with low mgain to have at least three iterations
         validate_call(
             (
-                f"{tcf.WSCLEAN} -name facet-first-residual "
-                "-save-first-residual -niter 1000 -mgain 0.8 "
+                f"{tcf.WSCLEAN} -name facet-iteration-residuals "
+                "-save-first-residual -niter 1000 -mgain 0.6 "
                 f"-facet-regions {tcf.FACETFILE_4FACETS} {tcf.DIMS_SMALL} "
                 f"{tcf.MWA_MOCK_MS}"
             ).split()
         )
-        basic_facet_image_check("facet-first-residual-first-residual.fits")
+        basic_facet_image_check(
+            "facet-iteration-residuals-iter1-residual.fits"
+        )
+        basic_facet_image_check(
+            "facet-iteration-residuals-iter2-residual.fits"
+        )
+        basic_facet_image_check("facet-iteration-residuals-residual.fits")
 
     def test_diagonal_solutions_smoke(self):
         validate_call(

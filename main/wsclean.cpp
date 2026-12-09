@@ -1116,14 +1116,14 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
       malloc_trim(0);
 #endif
 
-      if (_majorIterationNr == 1 && _settings.deconvolutionMGain != 1.0 &&
-          _settings.isFirstResidualSaved) {
-        // The facets of a facet group share one image, so use the first facet in the group to write.
+      if (_settings.areIterationResidualsSaved && reachedMajorThreshold) {
+        // The facets of a facet group share one image, so use the first facet in the group to
+        // write.
         std::vector<const ImagingTableEntry*> entries;
         for (const ImagingTable::Group& group : facet_groups)
           entries.push_back(group.front().get());
-        RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kFirstResidual, std::move(entries),
-                                     *residual_images_, FitsWriterFactory()));
+        RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kIterationResidual, std::move(entries),
+                                     *residual_images_, _majorIterationNr, FitsWriterFactory()));
       }
 
       const bool is_finished = !reachedMajorThreshold;
@@ -1132,7 +1132,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
         for (const ImagingTable::Group& group : facet_groups)
           entries.push_back(group.front().get());
         RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kModel, std::move(entries), _modelImages,
-                                     FitsWriterFactory()));
+                                     _majorIterationNr, FitsWriterFactory()));
       }
 
       const bool skip_iteration = is_finished && _settings.skipFinalIteration;

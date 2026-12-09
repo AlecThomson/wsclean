@@ -117,7 +117,7 @@ class Settings {
   bool isWeightImageSaved = false;
   bool isUVImageSaved = false;
   bool isDirtySaved = true;
-  bool isFirstResidualSaved = false;
+  bool areIterationResidualsSaved = false;
   bool reusePsf = false, reuseDirty = false;
   std::string reusePsfPrefix, reuseDirtyPrefix;
   bool writeImagingWeightSpectrumColumn = false;
