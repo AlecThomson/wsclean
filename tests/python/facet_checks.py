@@ -477,6 +477,17 @@ class TestFacets:
             ).split()
         )
 
+    def test_save_first_residual(self):
+        validate_call(
+            (
+                f"{tcf.WSCLEAN} -name facet-first-residual "
+                "-save-first-residual -niter 1000 -mgain 0.8 "
+                f"-facet-regions {tcf.FACETFILE_4FACETS} {tcf.DIMS_SMALL} "
+                f"{tcf.MWA_MOCK_MS}"
+            ).split()
+        )
+        basic_facet_image_check("facet-first-residual-first-residual.fits")
+
     def test_diagonal_solutions_smoke(self):
         validate_call(
             (

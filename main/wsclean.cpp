@@ -1118,8 +1118,10 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
 
       if (_majorIterationNr == 1 && _settings.deconvolutionMGain != 1.0 &&
           _settings.isFirstResidualSaved) {
+        // The facets of a facet group share one image, so use the first facet in the group to write.
         std::vector<const ImagingTableEntry*> entries;
-        for (const ImagingTableEntry& entry : tableWithoutDdPsf) entries.push_back(&entry);
+        for (const ImagingTable::Group& group : facet_groups)
+          entries.push_back(group.front().get());
         RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kFirstResidual, std::move(entries),
                                      *residual_images_, FitsWriterFactory()));
       }
