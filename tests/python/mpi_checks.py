@@ -24,21 +24,22 @@ sys.path.append(".")
 # Import configuration variables as test configuration (tcf)
 import config_vars as tcf
 
-# Two output channels, so that each worker has a channel, with facets and
-# several major cycles.
-SETTINGS = (
-    f"{tcf.DIMS_SMALL} -channels-out 2 -join-channels -niter 2000 "
-    f"-mgain 0.8 -auto-threshold 3 -facet-regions {tcf.FACETFILE_4FACETS} "
+# Two output channels, so that each worker has a channel, with facets.
+IMAGING_SETTINGS = (
+    f"{tcf.DIMS_SMALL} -channels-out 2 -join-channels "
+    f"-facet-regions {tcf.FACETFILE_4FACETS} "
     "-no-update-model-required -parallel-gridding 2"
 )
+# Several major cycles.
+SETTINGS = f"{IMAGING_SETTINGS} -niter 2000 -mgain 0.8 -auto-threshold 3"
 # Different numbers of threads change the order of floating point operations.
 THRESHOLD = 1e-6
 REFERENCE = "mpi-checks-threaded"
 
 
-def run(command, name):
+def run(command, name, settings=SETTINGS):
     validate_call(
-        f"{command} -name {name} {SETTINGS} {tcf.MWA_MOCK_MS}".split()
+        f"{command} -name {name} {settings} {tcf.MWA_MOCK_MS}".split()
     )
 
 
@@ -123,18 +124,21 @@ def test_primary_beam_matches_threaded(name, corrections, mpi_options):
         require_everybeam()
     threaded = f"mpi-checks-{name}-threaded"
     mpi = f"mpi-checks-{name}-mpi"
-    run(f"{tcf.WSCLEAN} -j 2 {corrections}", threaded)
+    # Without cleaning, because the small differences in the order of floating
+    # point operations can make the cleaning pick other components.
+    run(f"{tcf.WSCLEAN} -j 2 {corrections}", threaded, IMAGING_SETTINGS)
     run(
         f"{tcf.MPIRUN} -np 3 {tcf.WSCLEAN_MP} -j 2 {mpi_options} {corrections}",
         mpi,
+        IMAGING_SETTINGS,
     )
-    for image in ["0000-beam", "0001-beam", "MFS-image", "MFS-residual"]:
+    for image in ["0000-beam", "0001-beam", "MFS-image"]:
         compare_rms_fits(
             f"{threaded}-{image}.fits", f"{mpi}-{image}.fits", THRESHOLD
         )
     # The corrected images are NaN outside the beam, and the correction
     # scales up the differences that the numbers of threads cause.
-    for image in ["MFS-image-pb", "MFS-residual-pb"]:
+    for image in ["MFS-image-pb"]:
         threaded_data = fits.getdata(f"{threaded}-{image}.fits")
         mpi_data = fits.getdata(f"{mpi}-{image}.fits")
         finite = np.isfinite(threaded_data)

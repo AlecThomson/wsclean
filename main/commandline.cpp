@@ -17,6 +17,10 @@
 
 #include <boost/algorithm/string.hpp>
 
+#ifdef HAVE_EVERYBEAM
+#include <EveryBeam/elementresponse.h>
+#endif
+
 #include <fftw3.h>
 
 #include <algorithm>
@@ -68,6 +72,27 @@ void PrintHeader(bool print_commit_hash = false) {
                   "WARNING: Symbol NDEBUG was not defined; this WSClean version was\n"
                   "compiled as a DEBUG version. This can seriously affect "
                   "performance!\n\n";
+#endif
+}
+
+/**
+ * The part of the help of -beam-model that lists the models that EveryBeam has.
+ */
+std::string BeamModelHelp() {
+#ifdef HAVE_EVERYBEAM
+  // The names are wrapped at 100 characters, like the rest of the help.
+  std::string help = "   The available models are:";
+  size_t line_start = 0;
+  for (const std::string& name : everybeam::ElementResponseModelNames()) {
+    if (help.size() - line_start + 1 + name.size() + 1 > 100) {
+      help += "\n  ";
+      line_start = help.size() - 2;
+    }
+    help += " " + name;
+  }
+  return help + ".";
+#else
+  return "   EveryBeam is not available in this build, so no beam model can be used.";
 #endif
 }
 
@@ -185,9 +210,11 @@ Options can be:
    Select the grid size (number of cells in both directions).
    Default: 1 1 (no direction-dependent psfs).
 -beam-model
-   Specify the beam model, only relevant for SKA and LOFAR. Available models are Hamaker, Lobes, OskarDipole, OskarSphericalWave.
-   Input is case insensitive. Default is Hamaker for LOFAR and
+   Specify the element response model of the beam, as named by EveryBeam. Input is case
+   insensitive. Default is the default model of the telescope, e.g. Hamaker for LOFAR and
    OskarSphericalWave for SKA.
+)" << BeamModelHelp()
+            << R"(
 -beam-mode
    [DEBUGGING ONLY] Manually specify the beam mode. Only relevant for simulated SKA measurement sets.
    Available modes are array_factor, element and full.
@@ -903,14 +930,16 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       IncArgi(argi, argc);
       std::string beamModel = argv[argi];
       boost::to_upper(beamModel);
-      if (beamModel == "HAMAKER" || beamModel == "LOBES" || beamModel == "OSKARDIPOLE" ||
-          beamModel == "OSKARSPHERICALWAVE") {
-        settings.beam_model = beamModel;
-      } else {
-        throw std::runtime_error(
-            "Invalid beam-model: should be either Hamaker, Lobes, OskarDipole "
-            "or OskarSphericalWave (case insensitive)");
+#ifdef HAVE_EVERYBEAM
+      // EveryBeam knows which models it has, so that new models can be used without a change
+      // here. It throws for a model that it does not have.
+      try {
+        everybeam::ElementResponseModelFromString(argv[argi]);
+      } catch (const std::runtime_error& e) {
+        throw std::runtime_error("Invalid -beam-model: " + std::string(e.what()));
       }
+#endif
+      settings.beam_model = beamModel;
     } else if (param == "beam-mode") {
       IncArgi(argi, argc);
       std::string beamMode = argv[argi];

@@ -76,7 +76,7 @@ build-with-everybeam:
     - apt-get install -y -qq gcovr python3-astropy python3-pytest
     - mkdir -p /opt/everybeam/build
     - cd /opt/everybeam && git clone https://git.astron.nl/RD/EveryBeam.git
-    - cd /opt/everybeam/EveryBeam && git checkout 96b0fc3e4dc57813b43d7d9e42ed32cda21882ac
+    - cd /opt/everybeam/EveryBeam && git checkout eb6a16a9f51af752a2fd56a336bab3d89d5a8411
     - cd /opt/everybeam/build && cmake -DCMAKE_INSTALL_PREFIX=.. ../EveryBeam/
     - make -j`nproc` install
     - cd $CI_PROJECT_DIR && mkdir build && cd build

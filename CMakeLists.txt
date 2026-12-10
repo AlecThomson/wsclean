@@ -186,11 +186,11 @@ endif(MPI_FOUND)
 
 find_package(EveryBeam NO_MODULE QUIET)
 if(${EVERYBEAM_FOUND})
-  if(${EVERYBEAM_VERSION} VERSION_LESS "0.9.0"
+  if(${EVERYBEAM_VERSION} VERSION_LESS "0.9.2"
      OR ${EVERYBEAM_VERSION} VERSION_GREATER_EQUAL "0.10.0")
     message(
       FATAL_ERROR
-        "EveryBeam version ${EVERYBEAM_VERSION} was found, but it is not compatible with this version of WSClean. This WSClean version requires EveryBeam version 0.9."
+        "EveryBeam version ${EVERYBEAM_VERSION} was found, but it is not compatible with this version of WSClean. This WSClean version requires EveryBeam version 0.9.2 or a later 0.9 version."
     )
   else()
     include_directories(${EVERYBEAM_INCLUDE_DIRS})
