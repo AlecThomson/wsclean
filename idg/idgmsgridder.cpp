@@ -523,8 +523,7 @@ void IdgMsGridder::SavePBCorrectedImages(aocommon::FitsWriter& writer,
   reader.Read(beam.Data());
 
   Image image;
-  for (size_t polIndex = 0; polIndex != 4; ++polIndex) {
-    aocommon::PolarizationEnum pol = aocommon::Polarization::IndexToStokes(polIndex);
+  for (aocommon::PolarizationEnum pol : settings.polarizations) {
     ImageFilename name(filename);
     name.SetPolarization(pol);
     aocommon::FitsReader reader(name.GetPrefix(settings) + "-" + filenameKind + ".fits");
