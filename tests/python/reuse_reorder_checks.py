@@ -2,14 +2,62 @@ import os
 import sys
 from subprocess import STDOUT, check_output
 
+import numpy
+import pytest
+from astropy.io import fits
 from astropy.io.fits import FITSDiff
-from utils import check_and_remove_files, compare_rms_fits
+from casacore.tables import makearrcoldesc, table
+from utils import check_and_remove_files, compare_rms_fits, validate_call
 
 # Append current directory to system path in order to import testconfig variables
 sys.path.append(".")
 
 # Import configuration variables as test configuration (tcf)
 import config_vars as tcf
+
+
+@pytest.mark.parametrize("first_row_defined", [True, False])
+def test_reordered_model_writeback_respects_field(
+    tmp_mwa_mock_full, tmp_path, first_row_defined
+):
+    ms_path = str(tmp_mwa_mock_full)
+    with table(ms_path + "::FIELD", readonly=False, ack=False) as fields:
+        fields.addrows(1)
+        rows = fields.row()
+        rows.put(1, rows[0])
+
+    with table(ms_path, readonly=False, ack=False) as ms:
+        selected = numpy.zeros(ms.nrows(), dtype=bool)
+        selected[1:-1:2] = True
+        ms.putcol("FIELD_ID", selected.astype(numpy.int32))
+
+        model = numpy.full(
+            ms.getcol("DATA").shape, 3 + 2j, dtype=numpy.complex64
+        )
+        ms.addcols(
+            makearrcoldesc("MODEL_DATA", 0j, ndim=2, valuetype="complex")
+        )
+        start_row = 0 if first_row_defined else 1
+        ms.putcol("MODEL_DATA", model[start_row:], startrow=start_row)
+        cross_correlations = ms.getcol("ANTENNA1") != ms.getcol("ANTENNA2")
+
+    prefix = str(tmp_path / "field-selection")
+    command = [tcf.WSCLEAN, "-j", "2", "-name", prefix, "-field", "1"]
+    validate_call(command + ["-size", "64", "64", "-scale", "4amin", ms_path])
+    with fits.open(prefix + "-dirty.fits") as image:
+        image[0].data.fill(0)
+        image[0].data[0, 0, 32, 32] = 1
+        image.writeto(prefix + "-model.fits")
+    validate_call(command + ["-predict", "-reorder", ms_path])
+
+    if not first_row_defined:
+        model[0] = 0
+    with table(ms_path, ack=False) as ms:
+        result = ms.getcol("MODEL_DATA")
+    numpy.testing.assert_array_equal(result[~selected], model[~selected])
+    predicted = result[selected & cross_correlations]
+    numpy.testing.assert_allclose(predicted[:, :, [0, 3]], 1, atol=1e-3)
+    numpy.testing.assert_array_equal(predicted[:, :, [1, 2]], 0)
 
 
 class TestReuseReorder:

@@ -351,6 +351,7 @@ add_library(
   msproviders/reordering/bdarowwriter.cpp
   msproviders/reordering/regularrowwriter.cpp
   msproviders/reordering/reorderms.cpp
+  msproviders/reordering/rowwriter.cpp
   msproviders/reordering/writetoms.cpp
   msproviders/rowproviders/averagingmsrowprovider.cpp
   msproviders/rowproviders/bdamsrowprovider.cpp

@@ -1,8 +1,5 @@
 #include "bdarowwriter.h"
 
-#include <cassert>
-#include <exception>
-
 #include <casacore/tables/Tables/ArrayColumn.h>
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 
@@ -11,31 +8,17 @@
 namespace wsclean {
 
 BdaRowWriter::BdaRowWriter(casacore::MeasurementSet& ms,
+                           const schaapcommon::reordering::HandleData& handle,
                            casacore::ArrayColumn<std::complex<float>>& data_column,
-                           casacore::ArrayColumn<std::complex<float>>& model_column)
-    : max_bda_interval_(GetBdaMaxTimeInterval(ms)),
-      data_column_(data_column),
-      model_column_(model_column),
+                           casacore::ArrayColumn<std::complex<float>>& model_column,
+                           bool had_model_column)
+    : RowWriter(ms, handle, data_column, model_column, had_model_column),
+      max_bda_interval_(GetBdaMaxTimeInterval(ms)),
       time_column_(ms, casacore::MS::columnName(casacore::MS::TIME)) {}
 
-BdaRowWriter::~BdaRowWriter() {
-  if (std::uncaught_exceptions() == 0) {
-    while (!rows_.empty()) {
-      FillGapAndWrite(rows_.top());
-    }
-
-    FillGap(data_column_.nrow());
-  }
-}
-
-void BdaRowWriter::FillGap(size_t up_to_row_nr) {
-  while (current_row_ < up_to_row_nr) {
-    scratch_.resize(data_column_.shape(current_row_));
-    scratch_ = 0.0f;
-    model_column_.put(current_row_, scratch_);
-    ++current_row_;
-  }
-  assert(up_to_row_nr == current_row_);
+void BdaRowWriter::Finish() {
+  while (!rows_.empty()) FillGapAndWrite(rows_.top());
+  RowWriter::Finish();
 }
 
 void BdaRowWriter::FillGapAndWrite(const Row& row) {

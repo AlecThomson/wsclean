@@ -60,8 +60,14 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
     row_provider->Ms().reopenRW();
     const aocommon::VectorMap<std::set<aocommon::PolarizationEnum>>
         ms_polarizations_per_data_desc_id = GetMsPolarizationsPerDataDescId(row_provider->Ms());
-    InitializeModelColumn(row_provider->Ms(), handle.data_column_name_, handle.model_column_name_,
-                          handle.model_storage_manager_);
+    // The row writer initializes missing cells. A missing first cell in an existing
+    // column must not trigger a reset of model data in the other fields.
+    const bool had_model_column =
+        row_provider->Ms().tableDesc().isColumn(handle.model_column_name_);
+    if (!had_model_column) {
+      InitializeModelColumn(row_provider->Ms(), handle.data_column_name_, handle.model_column_name_,
+                            handle.model_storage_manager_);
+    }
     casacore::ArrayColumn<casacore::Complex> model_column(row_provider->Ms(),
                                                           handle.model_column_name_);
     casacore::ArrayColumn<casacore::Complex> data_column(row_provider->Ms(),
@@ -71,9 +77,11 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
     const bool has_time_bda = HasTimeBda(row_provider->Ms());
     std::unique_ptr<RowWriter> row_writer;
     if (has_time_bda) {
-      row_writer = std::make_unique<BdaRowWriter>(row_provider->Ms(), data_column, model_column);
+      row_writer = std::make_unique<BdaRowWriter>(row_provider->Ms(), handle, data_column,
+                                                  model_column, had_model_column);
     } else {
-      row_writer = std::make_unique<RegularRowWriter>(data_column, model_column);
+      row_writer = std::make_unique<RegularRowWriter>(row_provider->Ms(), handle, data_column,
+                                                      model_column, had_model_column);
     }
 
     const size_t polarizations_per_file = aocommon::Polarization::GetVisibilityCount(*pols.begin());
@@ -122,6 +130,7 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
       ++selected_row_count_for_debug;
       row_provider->NextRow();
     }
+    row_writer->Finish();
     progress.Finish();
 
     aocommon::Logger::Debug << "Row count for writing reordered data back to the measurement set: "
