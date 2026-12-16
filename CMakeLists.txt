@@ -81,7 +81,7 @@ include_directories(${RADLER_SOURCE_DIR})
 
 # Casacore has a separate CMake file in this directory
 set(CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/CMake)
-find_package(Casacore 3.6 REQUIRED COMPONENTS casa ms tables measures)
+find_package(Casacore 3.9 REQUIRED COMPONENTS casa ms tables measures)
 
 find_package(pybind11 CONFIG REQUIRED)
 

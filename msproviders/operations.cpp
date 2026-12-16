@@ -222,7 +222,7 @@ double GetMsInterval(const casacore::MeasurementSet& ms) {
 }
 
 std::vector<std::string> GetAntennaNames(const casacore::MSAntenna& antenna) {
-  const casacore::ScalarColumn<casacore::String> antennaNameColumn(
+  const casacore::ScalarColumn<std::string> antennaNameColumn(
       antenna, antenna.columnName(casacore::MSAntenna::NAME));
 
   std::vector<std::string> antenna_names;

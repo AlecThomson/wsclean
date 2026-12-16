@@ -140,7 +140,7 @@ casacore::MPosition ArrayPosition(casacore::MeasurementSet& set, bool fallBackTo
   static MPosition arrayPos;
   if (!hasArrayPos) {
     MSObservation obsTable(set.observation());
-    ScalarColumn<casacore::String> telescopeNameColumn(
+    ScalarColumn<std::string> telescopeNameColumn(
         obsTable, obsTable.columnName(casacore::MSObservation::TELESCOPE_NAME));
     bool hasTelescopeName = telescopeNameColumn.nrow() != 0;
     bool hasObservatoryInfo = false;
@@ -213,7 +213,7 @@ void processField(casacore::MeasurementSet& set, const std::string& dataColumn, 
                   MSField& fieldTable, const MDirection& newDirection, bool onlyUVW, bool shiftback,
                   double newDl, double newDm, bool flipUVWSign, bool force) {
   aocommon::MultiBandData bandData(set.spectralWindow(), set.dataDescription());
-  ScalarColumn<casacore::String> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
+  ScalarColumn<std::string> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
   MDirection::ArrayColumn phaseDirCol(fieldTable, fieldTable.columnName(MSFieldEnums::PHASE_DIR));
   MEpoch::ScalarColumn timeCol(set, set.columnName(MSMainEnums::TIME));
 
@@ -368,7 +368,7 @@ void processField(casacore::MeasurementSet& set, const std::string& dataColumn, 
 
 void showChanges(casacore::MeasurementSet& set, int fieldIndex, MSField& fieldTable,
                  const MDirection& newDirection, bool flipUVWSign) {
-  ScalarColumn<casacore::String> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
+  ScalarColumn<std::string> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
   MDirection::ArrayColumn phaseDirCol(fieldTable, fieldTable.columnName(MSFieldEnums::PHASE_DIR));
   MEpoch::ScalarColumn timeCol(set, set.columnName(MSMainEnums::TIME));
 
@@ -419,7 +419,7 @@ void showChanges(casacore::MeasurementSet& set, int fieldIndex, MSField& fieldTa
 void rotateToGeoZenith(casacore::MeasurementSet& set, int fieldIndex, MSField& fieldTable,
                        bool onlyUVW, bool flipUVWSign) {
   aocommon::MultiBandData bandData(set.spectralWindow(), set.dataDescription());
-  ScalarColumn<casacore::String> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
+  ScalarColumn<std::string> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
   MDirection::ArrayColumn phaseDirCol(fieldTable, fieldTable.columnName(MSFieldEnums::PHASE_DIR));
   MEpoch::ScalarColumn timeCol(set, set.columnName(MSMainEnums::TIME));
 
@@ -601,7 +601,7 @@ MDirection MinWDirection(casacore::MeasurementSet& set) {
 void printPhaseDir(casacore::MeasurementSet& set) {
   MSField fieldTable = set.field();
   MDirection::ArrayColumn phaseDirCol(fieldTable, fieldTable.columnName(MSFieldEnums::PHASE_DIR));
-  ScalarColumn<casacore::String> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
+  ScalarColumn<std::string> nameCol(fieldTable, fieldTable.columnName(MSFieldEnums::NAME));
   MDirection zenith = ZenithDirection(set);
 
   std::cout << "Current phase direction:\n";

@@ -17,26 +17,59 @@ workflow:
   before_script:
     - apt-get update -qq
     - export DEBIAN_FRONTEND=noninteractive && apt-get install -y -qq
+      bison
       bzip2
-      casacore-dev
       cmake
+      flex
       g++
+      gfortran
       git
       libblas-dev liblapack-dev
-      libboost-filesystem-dev libboost-program-options-dev libboost-test-dev
+      libboost-filesystem-dev libboost-program-options-dev libboost-python-dev libboost-test-dev
+      libblas-dev
       libcfitsio-dev
       libfftw3-dev
+      libdeflate-dev
       libgsl-dev
       libhdf5-dev
+      liblapack-dev
       libopenmpi-dev
       libpython3-dev
+      libreadline-dev
       pkg-config
       pybind11-dev
       python3-dev python3-numpy
       python3-sphinx
       python3-pip
+      wcslib-dev
       tar
       wget
+    - mkdir -p /usr/share/casacore/data &&
+      cd /usr/share/casacore/data &&
+      wget -nv --timeout 5 --tries=3 https://iers.astron.nl/WSRT_Measures.ztar &&
+      tar xfz WSRT_Measures.ztar &&
+      rm WSRT_Measures.ztar
+    # Install casacore master branch (which may vary between CI runs).
+    - mkdir /external &&
+      cd /external &&
+      git clone --depth 1 https://github.com/casacore/casacore.git &&
+      cd /external/casacore &&
+      mkdir build &&
+      cd build &&
+      cmake .. -DDATA_DIR=/usr/share/casacore/data -DBUILD_TESTING=OFF && 
+      make -j`nproc` &&
+      make install -j`nproc` &&
+      cd /external &&
+      rm -rf /external/casacore
+    - export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/lib/
+    # Install python-casacore master branch (which may vary between CI runs).
+    - git clone --depth 1 https://github.com/casacore/python-casacore.git &&
+      cd /external/python-casacore &&
+      pip3 install . --break-system-packages &&
+      cd /external &&
+      rm -rf /external/python-casacore &&
+      python3 -c "import casacore.tables ; print('Using casacore from path ' + casacore.tables.__file__);" &&
+      cd $CI_PROJECT_DIR
 
 format:
   stage: format
@@ -75,8 +108,9 @@ build-with-everybeam:
   script:
     - apt-get install -y -qq gcovr python3-astropy python3-pytest
     - mkdir -p /opt/everybeam/build
-    - cd /opt/everybeam && git clone https://git.astron.nl/RD/EveryBeam.git
-    - cd /opt/everybeam/EveryBeam && git checkout eb6a16a9f51af752a2fd56a336bab3d89d5a8411
+    # Install everybeam master branch (which may vary between CI runs)
+    - cd /opt/everybeam && git clone --depth 1 https://git.astron.nl/RD/EveryBeam.git
+    - cd /opt/everybeam/EveryBeam
     - cd /opt/everybeam/build && cmake -DCMAKE_INSTALL_PREFIX=.. ../EveryBeam/
     - make -j`nproc` install
     - cd $CI_PROJECT_DIR && mkdir build && cd build
