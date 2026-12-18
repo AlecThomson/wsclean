@@ -26,7 +26,7 @@ namespace wsclean {
  */
 class PrimaryBeamImageSet {
  public:
-  PrimaryBeamImageSet() {}
+  PrimaryBeamImageSet() = default;
 
   PrimaryBeamImageSet(size_t width, size_t height) {
     for (size_t i = 0; i != _beamImages.size(); ++i)
@@ -107,11 +107,17 @@ class PrimaryBeamImageSet {
       aocommon::HMC4x4 beam = Value(j);
       if (beam.Norm() > beamLimit) {
         if (!beam.Invert()) beam = aocommon::HMC4x4::Zero();
-        double stokesVal[4] = {images[0][j], images[1][j], images[2][j], images[3][j]};
+        // Stokes V is flipped. This is because, to match with EveryBeam, the matrix needs
+        // to be column-major vectorized, i.e. ordered as XX, YX, XY, YY. However,
+        // StokesToLinear() writes it as XX, XY, YX, YY. The effect of swapping XY and YX
+        // is equal to inverting V.
+        double stokesVal[4] = {images[0][j], images[1][j], images[2][j], -images[3][j]};
         aocommon::Vector4 v;
         aocommon::polarization::StokesToLinear(stokesVal, v.data());
         v = beam * v;
         aocommon::polarization::LinearToStokes(v.data(), stokesVal);
+        // Flip Stokes V again to go back to row-major vectorized.
+        stokesVal[3] = -stokesVal[3];
         for (size_t p = 0; p != 4; ++p) images[p][j] = stokesVal[p];
       } else {
         for (size_t p = 0; p != 4; ++p) images[p][j] = std::numeric_limits<float>::quiet_NaN();
