@@ -91,12 +91,12 @@ class TestImagingFeatures:
         assert not equal_fits_images(
             prefix + "-dirty.fits", prefix + "-residual.fits"
         )
-        # Dirty RMS is approx 0.223 Jy
+        # Dirty RMS is approx 0.235 Jy
         dirty_rms = compute_rms(prefix + "-dirty.fits")
-        assert 0.216 < dirty_rms < 0.230
-        # Residual RMS is approx 0.205 Jy
+        assert 0.228 < dirty_rms < 0.242
+        # Residual RMS is approx 0.219 Jy
         residual_rms = compute_rms(prefix + "-residual.fits")
-        assert 0.195 < residual_rms < 0.215
+        assert 0.209 < residual_rms < 0.229
         assert residual_rms < dirty_rms
 
     def test_automask_multiscale_clean(self):

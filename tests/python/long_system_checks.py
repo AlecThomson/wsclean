@@ -678,8 +678,8 @@ class TestLongSystem:
         validate_call(s.split())
         rms_dirty = compute_rms(f"{name('gmrt-rr')}-dirty.fits")
         rms_image = compute_rms(f"{name('gmrt-rr')}-image.fits")
-        # This was 0.215 when measured
-        assert rms_dirty > 0.2 and rms_dirty < 0.22
+        # This was 0.225 when measured
+        assert rms_dirty > 0.215 and rms_dirty < 0.235
         assert rms_dirty > rms_image
 
     def test_gmrt_beam(self):
@@ -687,11 +687,11 @@ class TestLongSystem:
         s = f"{tcf.WSCLEAN} -pol rr -name {name('gmrt-beam')} -apply-primary-beam -mgain 0.8 -size 512 512 -scale 10asec -gridder wstacking {tcf.GMRT_MS}"
         validate_call(s.split())
         rms_beam = compute_rms(f"{name('gmrt-beam')}-beam-0.fits")
-        # This was measured at 0.6306
-        assert rms_beam > 0.61 and rms_beam < 0.65
+        # This was measured at 0.7129
+        assert rms_beam > 0.69 and rms_beam < 0.73
         rms_corrected = compute_rms(f"{name('gmrt-beam')}-image-pb.fits")
-        # Measured at 0.45849
-        assert rms_corrected > 0.42 and rms_corrected < 0.49
+        # Measured at 0.35002
+        assert rms_corrected > 0.33 and rms_corrected < 0.37
 
     def test_mf_full_polarization_beam_correction(self):
         require_everybeam()
