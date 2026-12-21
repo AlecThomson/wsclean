@@ -23,7 +23,7 @@
 
 using aocommon::FitsWriter;
 using aocommon::Image;
-using aocommon::PolarizationEnum;
+using aocommon::Polarization;
 using radler::ImageSet;
 using schaapcommon::facets::Facet;
 
@@ -63,7 +63,7 @@ class ImageSetFixtureBase {
                                                  n_deconvolution_channels);
   }
 
-  void addToImageSet(size_t outChannel, PolarizationEnum pol, size_t frequencyMHz,
+  void addToImageSet(size_t outChannel, Polarization pol, size_t frequencyMHz,
                      double imageWeight = 1.0) {
     auto e = std::make_unique<radler::WorkTableEntry>();
     e->original_channel_index = outChannel;
@@ -123,7 +123,7 @@ BOOST_FIXTURE_TEST_CASE(load_and_average, ImageSetFixtureBase) {
   // test, except now the CachedImageSet class is used.
   initTable(6, 2);
   const size_t nPol = 2;
-  const PolarizationEnum pols[nPol] = {PolarizationEnum::XX, PolarizationEnum::YY};
+  const Polarization pols[nPol] = {Polarization::XX, Polarization::YY};
   const size_t width = 7;
   const size_t height = 9;
   writer_.SetImageDimensions(width, height);
@@ -139,8 +139,8 @@ BOOST_FIXTURE_TEST_CASE(load_and_average, ImageSetFixtureBase) {
       cSet_.Store(storedImage.Data(), pols[p], ch, false);
     }
   }
-  const std::set<PolarizationEnum> kLinkedPolarizations{aocommon::Polarization::XX,
-                                                        aocommon::Polarization::YY};
+  const std::set<Polarization> kLinkedPolarizations{aocommon::Polarization::XX,
+                                                    aocommon::Polarization::YY};
 
   ImageSet imageSet(*table_, false, kLinkedPolarizations, width, height);
   imageSet.LoadAndAverage(false);
@@ -225,8 +225,8 @@ BOOST_AUTO_TEST_CASE(store_and_load_facet) {
   CachedImageSet cSet;
   cSet.Initialize(writer, 2, 1, facets.size(), prefix);
 
-  std::vector<aocommon::PolarizationEnum> polarizations{aocommon::Polarization::XX,
-                                                        aocommon::Polarization::YY};
+  std::vector<aocommon::Polarization> polarizations{aocommon::Polarization::XX,
+                                                    aocommon::Polarization::YY};
 
   for (const auto& polarization : polarizations) {
     for (size_t facet_idx = 0; facet_idx < facets.size(); ++facet_idx) {
@@ -246,10 +246,8 @@ BOOST_AUTO_TEST_CASE(store_and_load_facet) {
       // Offset in file list
       size_t offset = pol_idx * facets.size() + facet_idx;
       imageStorage.SetFacet(*facets[facet_idx], true);
-      BOOST_CHECK_EQUAL(storedNames[offset],
-                        prefix + "-" +
-                            aocommon::Polarization::TypeToShortString(polarizations[pol_idx]) +
-                            "-f000" + std::to_string(facet_idx) + "-tmp.fits");
+      BOOST_CHECK_EQUAL(storedNames[offset], prefix + "-" + ToShortString(polarizations[pol_idx]) +
+                                                 "-f000" + std::to_string(facet_idx) + "-tmp.fits");
 
       size_t num_facet_pixels = facets[facet_idx]->GetTrimmedBoundingBox().Width() *
                                 facets[facet_idx]->GetTrimmedBoundingBox().Height();
@@ -272,10 +270,8 @@ BOOST_AUTO_TEST_CASE(store_and_load_facet) {
     }
     cSet.Store(imageMain.Data(), polarizations[pol_idx], 1, false);
     const std::set<std::string> stored_names = cSet.GetStoredNames();
-    BOOST_CHECK(
-        stored_names.find(prefix + "-" +
-                          aocommon::Polarization::TypeToShortString(polarizations[pol_idx]) +
-                          "-tmp.fits") != stored_names.end());
+    BOOST_CHECK(stored_names.find(prefix + "-" + ToShortString(polarizations[pol_idx]) +
+                                  "-tmp.fits") != stored_names.end());
   }
 }
 

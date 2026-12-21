@@ -51,7 +51,7 @@ constexpr bool AllowScalarCorrection(GainMode mode) { return mode == GainMode::k
 /**
  * @param polarization The polarization requested
  */
-inline GainMode SelectGainMode(aocommon::PolarizationEnum polarization,
+inline GainMode SelectGainMode(aocommon::Polarization polarization,
                                size_t n_visibility_polarizations) {
   switch (n_visibility_polarizations) {
     case 1:
@@ -79,14 +79,12 @@ inline GainMode SelectGainMode(aocommon::PolarizationEnum polarization,
       break;
     case 4:
       if (polarization == aocommon::Polarization::FullStokes ||
-          polarization == aocommon::Polarization::Instrumental ||
-          aocommon::Polarization::IsStokes(polarization) ||
+          polarization == aocommon::Polarization::Instrumental || IsStokes(polarization) ||
           polarization == aocommon::Polarization::XX || polarization == aocommon::Polarization::YY)
         return GainMode::kFull;
       break;
   }
-  throw std::runtime_error("Invalid combination of polarization (" +
-                           aocommon::Polarization::TypeToFullString(polarization) +
+  throw std::runtime_error("Invalid combination of polarization (" + ToFullString(polarization) +
                            ") and n_visibility_polarizations (" +
                            std::to_string(n_visibility_polarizations) + ") in GetGainMode()");
 }

@@ -34,7 +34,7 @@ class ReorderedMsProvider final : public MSProvider {
 
  public:
   ReorderedMsProvider(const ReorderedHandle& handle, size_t part_index,
-                      aocommon::PolarizationEnum polarization);
+                      aocommon::Polarization polarization);
 
   ~ReorderedMsProvider() final;
 
@@ -55,7 +55,7 @@ class ReorderedMsProvider final : public MSProvider {
 
   double StartTime() override { return meta_header_.start_time; }
 
-  aocommon::PolarizationEnum Polarization() override { return polarization_; }
+  aocommon::Polarization Polarization() override { return polarization_; }
 
   std::string PartDescription() const final;
 
@@ -89,7 +89,7 @@ class ReorderedMsProvider final : public MSProvider {
   size_t current_output_row_ = 0;
   size_t current_output_position_ = 0;
   std::unique_ptr<std::ofstream> model_data_file_;
-  const aocommon::PolarizationEnum polarization_;
+  const aocommon::Polarization polarization_;
   size_t polarization_count_in_file_;
   double interval_ = 0.0;
   std::optional<ReorderedMsReader> reader_;

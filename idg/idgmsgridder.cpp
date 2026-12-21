@@ -333,7 +333,7 @@ void IdgMsGridder::StartPredict(std::vector<Image>&& images) {
                   _image.data() + polarization_index * width * height);
     }
   } else {
-    const size_t stokes_index = aocommon::Polarization::StokesToIndex(Polarization());
+    const size_t stokes_index = StokesToIndex(Polarization());
     std::copy_n(images[0].Data(), width * height, _image.data() + stokes_index * width * height);
   }
 
@@ -484,7 +484,7 @@ std::vector<Image> IdgMsGridder::ResultImages() {
                   images[polIndex].Data());
     }
   } else {
-    size_t polIndex = aocommon::Polarization::StokesToIndex(Polarization());
+    size_t polIndex = StokesToIndex(Polarization());
     images.emplace_back(width, height);
     std::copy_n(_image.data() + polIndex * width * height, width * height, images[0].Data());
   }
@@ -523,7 +523,7 @@ void IdgMsGridder::SavePBCorrectedImages(aocommon::FitsWriter& writer,
   reader.Read(beam.Data());
 
   Image image;
-  for (aocommon::PolarizationEnum pol : settings.polarizations) {
+  for (aocommon::Polarization pol : settings.polarizations) {
     ImageFilename name(filename);
     name.SetPolarization(pol);
     aocommon::FitsReader reader(name.GetPrefix(settings) + "-" + filenameKind + ".fits");

@@ -28,7 +28,7 @@ constexpr size_t kWidth = 64;
 constexpr size_t kHeight = 48;
 constexpr double kPixelScale = 1.0e-3;
 constexpr size_t kNFacets = 2;
-const aocommon::PolarizationEnum kPolarization = aocommon::Polarization::StokesI;
+const aocommon::Polarization kPolarization = aocommon::Polarization::StokesI;
 
 struct PartitionFixture {
   PartitionFixture() {

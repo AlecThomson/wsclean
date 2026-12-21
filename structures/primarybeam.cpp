@@ -36,7 +36,6 @@ using aocommon::CoordinateSystem;
 using aocommon::Image;
 using aocommon::Logger;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 
 using schaapcommon::reordering::MSSelection;
 
@@ -306,7 +305,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
     // This creates four images of which only one is used, so this can be
     // made more efficient with some refactoring.
     const PrimaryBeamImageSet beam_images = LoadStokesI(image_name);
-    for (PolarizationEnum polarization : settings_.polarizations) {
+    for (Polarization polarization : settings_.polarizations) {
       ImageFilename name(image_name);
       name.SetPolarization(polarization);
       aocommon::FitsReader reader(name.GetPrefix(settings_) + "-" + filename_kind + ".fits");
@@ -319,7 +318,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
     }
   } else if (settings_.polarizations.size() == 1 || filename_kind == "psf") {
     const PrimaryBeamImageSet beam_images = LoadStokesI(image_name);
-    PolarizationEnum pol = *settings_.polarizations.begin();
+    Polarization pol = *settings_.polarizations.begin();
 
     const bool pseudo_correction =
         settings_.polarizations.size() == 1 && (pol == Polarization::RR || pol == Polarization::LL);
@@ -346,13 +345,13 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
           "image all four polarizations or turn off beam correction.");
     }
   } else if (settings_.polarizations ==
-             std::set<aocommon::PolarizationEnum>{aocommon::Polarization::XX,
-                                                  aocommon::Polarization::YY}) {
+             std::set<aocommon::Polarization>{aocommon::Polarization::XX,
+                                              aocommon::Polarization::YY}) {
     const PrimaryBeamImageSet beam_images = LoadDiagonal(image_name);
     Image images[2];
     std::unique_ptr<aocommon::FitsReader> reader;
     for (size_t pol_index = 0; pol_index != 2; ++pol_index) {
-      const aocommon::PolarizationEnum pol =
+      const aocommon::Polarization pol =
           (pol_index == 0) ? aocommon::Polarization::XX : aocommon::Polarization::YY;
       ImageFilename name(image_name);
       name.SetPolarization(pol);
@@ -366,7 +365,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
     beam_images.ApplyDiagonal(image_ptrs, settings_.primary_beam_limit);
 
     for (size_t pol_index = 0; pol_index != 2; ++pol_index) {
-      const aocommon::PolarizationEnum pol =
+      const aocommon::Polarization pol =
           (pol_index == 0) ? aocommon::Polarization::XX : aocommon::Polarization::YY;
       ImageFilename name(image_name);
       name.SetPolarization(pol);
@@ -374,12 +373,12 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
       writer.Write(name.GetPrefix(settings_) + "-" + filename_kind + "-pb.fits",
                    images[pol_index].Data());
     }
-  } else if (aocommon::Polarization::HasFullStokesPolarization(settings_.polarizations)) {
+  } else if (aocommon::polarization::HasFullStokesPolarization(settings_.polarizations)) {
     const PrimaryBeamImageSet beam_images = LoadFull(image_name);
     Image images[4];
     std::unique_ptr<aocommon::FitsReader> reader;
     for (size_t pol_index = 0; pol_index != 4; ++pol_index) {
-      aocommon::PolarizationEnum pol = aocommon::Polarization::IndexToStokes(pol_index);
+      aocommon::Polarization pol = aocommon::polarization::IndexToStokes(pol_index);
       ImageFilename name(image_name);
       name.SetPolarization(pol);
       reader = std::make_unique<aocommon::FitsReader>(name.GetPrefix(settings_) + "-" +
@@ -391,7 +390,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
     float* image_ptrs[4] = {images[0].Data(), images[1].Data(), images[2].Data(), images[3].Data()};
     beam_images.ApplyFullStokes(image_ptrs, settings_.primary_beam_limit);
     for (size_t pol_index = 0; pol_index != 4; ++pol_index) {
-      aocommon::PolarizationEnum pol = aocommon::Polarization::IndexToStokes(pol_index);
+      aocommon::Polarization pol = aocommon::polarization::IndexToStokes(pol_index);
       ImageFilename name(image_name);
       name.SetPolarization(pol);
       writer.SetPolarization(pol);

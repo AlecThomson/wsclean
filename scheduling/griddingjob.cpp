@@ -19,7 +19,7 @@ void GriddingJob::Serialize(aocommon::SerialOStream& stream) const {
   stream.UInt32(operation)
       .Bool(image_psf)
       .Bool(subtractModel)
-      .UInt32(polarization)
+      .UInt32(static_cast<uint32_t>(polarization))
       .Bool(is_first_job)
       .Bool(storeImagingWeights)
       .Ptr(imageWeights)
@@ -47,7 +47,7 @@ void GriddingJob::Serialize(aocommon::SerialOStream& stream) const {
 void GriddingJob::Unserialize(aocommon::SerialIStream& stream) {
   operation = static_cast<Operation>(stream.UInt32());
   stream.Bool(image_psf).Bool(subtractModel);
-  polarization = static_cast<aocommon::PolarizationEnum>(stream.UInt32());
+  polarization = static_cast<aocommon::Polarization>(stream.UInt32());
   stream.Bool(is_first_job)
       .Bool(storeImagingWeights)
       .Ptr(imageWeights)

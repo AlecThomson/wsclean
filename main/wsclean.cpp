@@ -67,7 +67,6 @@ using aocommon::CoordinateSystem;
 using aocommon::Image;
 using aocommon::Logger;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 using aocommon::units::Angle;
 
 namespace wsclean {
@@ -102,7 +101,7 @@ void StartJobSchedulerForFacetGroups(ImagingTable::Groups facet_groups, Settings
 constexpr size_t kNParallelTopLevelJobs = 1;
 
 ImagingTable::Groups FilterGroupsForPolarization(ImagingTable::Groups groups,
-                                                 PolarizationEnum polarization) {
+                                                 Polarization polarization) {
   std::ranges::filter_view filtered_view(groups, [polarization](const ImagingTable::Group& group) {
     return !group.empty() && group.front()->polarization == polarization;
   });
@@ -392,7 +391,7 @@ void WSClean::Predict(const ImagingTable::Group& facet_group) {
       height = _settings.trimmed_image_height;
     }
 
-    std::vector<PolarizationEnum> polarizations;
+    std::vector<Polarization> polarizations;
     if (is_full_stokes)
       polarizations.assign(_settings.polarizations.begin(), _settings.polarizations.end());
     else
@@ -400,13 +399,13 @@ void WSClean::Predict(const ImagingTable::Group& facet_group) {
 
     std::vector<Image> entry_model_images;
     entry_model_images.reserve(polarizations.size());
-    for (PolarizationEnum& polarization : polarizations) {
+    for (Polarization& polarization : polarizations) {
       entry_model_images.emplace_back(width, height);
       bool is_yx = polarization == Polarization::YX;
-      const PolarizationEnum loadPol = is_yx ? Polarization::XY : polarization;
+      const Polarization loadPol = is_yx ? Polarization::XY : polarization;
       _modelImages.LoadFacet(entry_model_images.back().Data(), loadPol, entry->outputChannelIndex,
                              entry->facetIndex, entry->facet.get(), false);
-      if (Polarization::IsComplex(polarization)) {  // XY or YX
+      if (IsLinearAndComplex(polarization)) {  // XY or YX
         entry_model_images.emplace_back(width, height);
         // YX is never stored: it is always combined with XY and stored as XY
         _modelImages.LoadFacet(entry_model_images.back().Data(), Polarization::XY,
@@ -801,7 +800,7 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
 }
 
 void WSClean::initializeModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
-                                    PolarizationEnum polarization, size_t maxFacetGroupIndex) {
+                                    Polarization polarization, size_t maxFacetGroupIndex) {
   _modelImages.SetWSCFitsWriter(createWSCFitsWriter(entry, polarization, false, true));
 
   if (_settings.continued_run) {
@@ -812,14 +811,14 @@ void WSClean::initializeModelImages(size_t facet_group_size, const ImagingTableE
           _settings.polarizations.count(Polarization::XY) != 0)) {
       Image modelImage(_settings.trimmed_image_width, _settings.trimmed_image_height, 0.0f);
       _modelImages.Store(modelImage, polarization, entry.outputChannelIndex, false);
-      if (Polarization::IsComplex(polarization))
+      if (IsLinearAndComplex(polarization))
         _modelImages.Store(modelImage, polarization, entry.outputChannelIndex, true);
     }
   }
 }
 
 void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry& entry,
-                                      PolarizationEnum polarization, size_t maxFacetGroupIndex) {
+                                      Polarization polarization, size_t maxFacetGroupIndex) {
   // load image(s) from disk and store them in the model-image cache.
   for (size_t i = 0; i != entry.imageCount; ++i) {
     std::string prefix = ImageFilename::GetPrefix(_settings, polarization, entry.outputChannelIndex,
@@ -938,7 +937,7 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
     ResetModelColumns(group_table.FacetGroups());
   }
 
-  const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
+  const aocommon::Polarization first_polarization = *_settings.polarizations.begin();
 
   // Gather all facet groups on which we will operate in the next loop (filter for polarization).
   // This is required so that the job scheduler can compute resource allocation when we start it.
@@ -1008,7 +1007,7 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
     facetGroupsQueue.emplace_back(groupTable.FacetGroups());
   } else {
     // Only use parallelism for entries with the same polarization.
-    for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
+    for (aocommon::Polarization polarization : _settings.polarizations) {
       facetGroupsQueue.emplace_back(groupTable.FacetGroups([&](const ImagingTableEntry& entry) {
         return !entry.isDdPsf && (entry.polarization == polarization);
       }));
@@ -1037,7 +1036,7 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
     }
 
     if (_settings.reuse_dirty) {
-      const PolarizationEnum first_polarization = *_settings.polarizations.begin();
+      const Polarization first_polarization = *_settings.polarizations.begin();
       // maxFacetGroupIndex is always 1
       const size_t max_facet_group_index = 1;
       std::vector<ImagingTableEntry*> entries;
@@ -1081,7 +1080,7 @@ void WSClean::runFirstInversionGroup(ImagingTable::Group& facet_group) {
     const size_t maxFacetGroupIndex = 1;
     for (const std::shared_ptr<ImagingTableEntry>& entry : facet_group) {
       if (is_full_stokes) {
-        for (PolarizationEnum polarization : _settings.polarizations) {
+        for (Polarization polarization : _settings.polarizations) {
           initializeModelImages(facet_group.size(), *entry, polarization, maxFacetGroupIndex);
         }
       } else {
@@ -1152,7 +1151,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
         if (_facetCount != 0) ResetModelColumns(facet_groups);
 
         if (_settings.request_polarizations_at_once) {
-          const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
+          const aocommon::Polarization first_polarization = *_settings.polarizations.begin();
           ImagingTable::Groups first_polarization_facet_groups =
               FilterGroupsForPolarization(facet_groups, first_polarization);
           StartJobSchedulerForFacetGroups(
@@ -1186,7 +1185,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
           }
           job_scheduler_->Finish();
         } else {  // only parallelize channels
-          for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
+          for (aocommon::Polarization polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
             StartJobSchedulerForFacetGroups(
@@ -1198,7 +1197,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
             job_scheduler_->Finish();
           }
 
-          for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
+          for (aocommon::Polarization polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
             StartJobSchedulerForFacetGroups(polarization_facet_groups, _settings,
@@ -1501,7 +1500,7 @@ void WSClean::makeImagingTableEntryChannelSettings(
 }
 
 void WSClean::addPolarizationsToImagingTable(ImagingTableEntry& templateEntry) {
-  for (PolarizationEnum p : _settings.polarizations) {
+  for (Polarization p : _settings.polarizations) {
     const bool isFirstPol = (p == *_settings.polarizations.begin());
     templateEntry.polarization = p;
     if (p == Polarization::XY)
@@ -1602,7 +1601,7 @@ WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry, bool 
 }
 
 WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry,
-                                           PolarizationEnum polarization, bool isImaginary,
+                                           Polarization polarization, bool isImaginary,
                                            bool isModel) const {
   return FitsWriterFactory().Create(entry, polarization, isImaginary, isModel);
 }

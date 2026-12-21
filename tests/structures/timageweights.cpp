@@ -100,7 +100,7 @@ BOOST_AUTO_TEST_CASE(grid_ms_provider) {
   InMemoryPart data;
   data.info = std::make_shared<InMemoryInfo>();
   data.is_regular = true;
-  data.polarization = aocommon::PolarizationEnum::DiagonalInstrumental;
+  data.polarization = aocommon::Polarization::DiagonalInstrumental;
   const std::vector<aocommon::ChannelInfo> channels{
       {100.0e6, 1.0e6}, {120.0e6, 1.0e6}, {140.0e6, 1.0e6}};
   data.selected_bands.SetBand(0, aocommon::BandData(channels, channels[0].Frequency()));

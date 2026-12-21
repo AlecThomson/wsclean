@@ -43,8 +43,7 @@ namespace {
 
 // The polarization of the writer of an image cache that a job creates. A job that grids all
 // polarizations at once (IDG) has polarization FullStokes, which can not be written to a FITS file.
-aocommon::PolarizationEnum CacheWriterPolarization(const GriddingJob& job,
-                                                   const Settings& settings) {
+aocommon::Polarization CacheWriterPolarization(const GriddingJob& job, const Settings& settings) {
   return job.polarization == aocommon::Polarization::FullStokes ? *settings.polarizations.begin()
                                                                 : job.polarization;
 }

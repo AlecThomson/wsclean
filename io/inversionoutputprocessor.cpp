@@ -27,7 +27,7 @@ bool InversionOutputProcessor::Process(InversionOutput& output, OutputChannelInf
 
 void InversionOutputProcessor::StoreAndCombineXYandYX(size_t facet_index,
                                                       const schaapcommon::facets::Facet* facet,
-                                                      aocommon::PolarizationEnum polarization,
+                                                      aocommon::Polarization polarization,
                                                       bool is_imaginary,
                                                       const aocommon::Image& image) {
   const size_t channel_index = job_.output_channel_index;
@@ -91,7 +91,7 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
       channel_info.averageBeamFacetCorrection[facet_index] = facet_output.average_beam_correction;
     }
 
-    using PolImagesPair = std::pair<const aocommon::PolarizationEnum, std::vector<aocommon::Image>>;
+    using PolImagesPair = std::pair<const aocommon::Polarization, std::vector<aocommon::Image>>;
     std::vector<PolImagesPair> image_list;
     if (settings_.gridder_type == GridderType::IDG && settings_.polarizations.size() != 1) {
       assert(facet_output.images.size() == settings_.polarizations.size());
@@ -106,7 +106,7 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
 
     for (PolImagesPair& pol_image_pair : image_list) {
       std::vector<aocommon::Image>& images = pol_image_pair.second;
-      const aocommon::PolarizationEnum polarization = pol_image_pair.first;
+      const aocommon::Polarization polarization = pol_image_pair.first;
       for (size_t i = 0; i != images.size(); ++i) {
         // IDG performs normalization on the dirty images, so only normalize if
         // not using IDG

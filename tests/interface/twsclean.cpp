@@ -35,7 +35,7 @@ InMemoryMs MakeInMemorySet() {
   ms.observer = "André";
   ms.phase_centre_dec = M_PI * 0.5;
   ms.phase_centre_ra = 0.0;
-  ms.polarizations = {aocommon::PolarizationEnum::XX, aocommon::PolarizationEnum::YY};
+  ms.polarizations = {aocommon::Polarization::XX, aocommon::Polarization::YY};
   ms.start_time = 61041 * 24.0 * 60.0 * 60.0;  // 1 Jan 2026
   ms.telescope_name = "Test telescope";
 

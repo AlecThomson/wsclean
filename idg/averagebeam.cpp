@@ -73,7 +73,7 @@ std::unique_ptr<AverageBeam> AverageBeam::Load(const CachedImageSet& scalar_cach
     result->scalar_height_ = scalar_dimensions.second;
     const size_t n_scalar_pixels = result->scalar_width_ * result->scalar_height_;
     result->scalar_beam_ = std::make_shared<std::vector<float>>(n_scalar_pixels);
-    scalar_cache.Load(result->scalar_beam_->data(), aocommon::PolarizationEnum::StokesI,
+    scalar_cache.Load(result->scalar_beam_->data(), aocommon::Polarization::StokesI,
                       frequency_index, false);
 
     // Inverse matrix beam
@@ -91,7 +91,7 @@ std::unique_ptr<AverageBeam> AverageBeam::Load(const CachedImageSet& scalar_cach
     result->matrix_inverse_beam_ =
         std::make_shared<std::vector<std::complex<float>>>(n_matrix_pixels);
     matrix_cache.Load(reinterpret_cast<float*>(result->matrix_inverse_beam_->data()),
-                      aocommon::PolarizationEnum::StokesI, frequency_index, false);
+                      aocommon::Polarization::StokesI, frequency_index, false);
   }
   return result;
 }
@@ -101,14 +101,14 @@ void AverageBeam::Store(CachedImageSet& scalar_cache, CachedImageSet& matrix_cac
   if (!Empty()) {
     // Scalar beam
     scalar_cache.SetImageDimensions(scalar_width_, scalar_height_);
-    scalar_cache.Store(scalar_beam_->data(), aocommon::PolarizationEnum::StokesI, frequency_index,
+    scalar_cache.Store(scalar_beam_->data(), aocommon::Polarization::StokesI, frequency_index,
                        false);
 
     // Matrix beam
     matrix_cache.SetImageDimensions(matrix_width_ * kNPolarizations * kNPolarizations * 2,
                                     matrix_height_);
     matrix_cache.Store(reinterpret_cast<float*>(matrix_inverse_beam_->data()),
-                       aocommon::PolarizationEnum::StokesI, frequency_index, false);
+                       aocommon::Polarization::StokesI, frequency_index, false);
   }
 }
 

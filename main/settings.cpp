@@ -15,7 +15,6 @@
 
 using aocommon::Logger;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 
 namespace wsclean {
 
@@ -81,7 +80,7 @@ void Settings::Validate() const {
           "with -apply-facet-solutions or -apply-facet-beam");
     }
     if (visibility_read_mode == VisibilityReadMode::kDiagonal &&
-        (polarizations.size() != 1 || *polarizations.begin() != PolarizationEnum::StokesI)) {
+        (polarizations.size() != 1 || *polarizations.begin() != Polarization::StokesI)) {
       throw std::runtime_error(
           "-diagonal-visibilities can only be used when making Stokes I "
           "images");
@@ -125,9 +124,9 @@ void Settings::Validate() const {
     }
 
     if (apply_facet_solutions || apply_facet_beam) {
-      if (polarizations != std::set{PolarizationEnum::XX, PolarizationEnum::YY}) {
-        for (PolarizationEnum p : polarizations) {
-          if (!Polarization::IsStokes(p)) {
+      if (polarizations != std::set{Polarization::XX, Polarization::YY}) {
+        for (Polarization p : polarizations) {
+          if (!IsStokes(p)) {
             throw std::runtime_error(
                 "A polarized facet correction was requested that is not "
                 "implemented: facet corrections can only be applied on Stokes "
@@ -199,8 +198,7 @@ void Settings::Validate() const {
   if (gridder_type == GridderType::IDG) {
     const bool stokesIOnly =
         polarizations.size() == 1 && *polarizations.begin() == aocommon::Polarization::StokesI;
-    const bool allStokes = aocommon::Polarization::HasFullStokesPolarization(polarizations) &&
-                           polarizations.size() == 4;
+    const bool allStokes = HasFullStokesPolarization(polarizations) && polarizations.size() == 4;
     if (!allStokes && !stokesIOnly) {
       throw std::runtime_error(
           "When using IDG, it is only possible to either image Stokes I or to "
@@ -506,11 +504,10 @@ void Settings::checkPolarizations() const {
           "'-join-polarizations' or disable cleaning.");
   }
 
-  for (PolarizationEnum p : linked_polarizations) {
+  for (Polarization p : linked_polarizations) {
     if (polarizations.count(p) == 0) {
       std::ostringstream str;
-      str << "Linked polarization cleaning was requested for polarization "
-          << aocommon::Polarization::TypeToFullString(p)
+      str << "Linked polarization cleaning was requested for polarization " << ToFullString(p)
           << ", but this polarization is not imaged.";
       throw std::runtime_error(str.str());
     }
@@ -606,9 +603,8 @@ void Settings::Propagate(bool verbose) {
   // the column already holds (and V keeps U), so I has to be predicted before Q
   // and U before V. Instrumental polarizations are stored in their own
   // correlations, and in-memory data keeps the model of each polarization.
-  const size_t n_stokes = std::count_if(
-      polarizations.begin(), polarizations.end(),
-      [](aocommon::PolarizationEnum p) { return aocommon::Polarization::IsStokes(p); });
+  const size_t n_stokes = std::count_if(polarizations.begin(), polarizations.end(),
+                                        [](aocommon::Polarization p) { return IsStokes(p); });
   const bool shares_model_column = !do_reorder && !in_memory_data && n_stokes > 1;
   parallelize_polarizations = !request_polarizations_at_once && polarizations.size() > 1 &&
                               (!has_xy || !has_yx) && !shares_model_column;
@@ -730,8 +726,8 @@ radler::Settings Settings::GetRadlerSettings() const {
   return radler_settings;
 }
 
-PolarizationEnum Settings::GetProviderPolarization(PolarizationEnum entry_polarization) const {
-  const bool xx_and_yy = polarizations == std::set{PolarizationEnum::XX, PolarizationEnum::YY};
+Polarization Settings::GetProviderPolarization(Polarization entry_polarization) const {
+  const bool xx_and_yy = polarizations == std::set{Polarization::XX, Polarization::YY};
   const bool stokes_i =
       polarizations.size() == 1 && (*polarizations.begin()) == aocommon::Polarization::StokesI;
   if (gridder_type == GridderType::IDG) {
@@ -752,8 +748,8 @@ PolarizationEnum Settings::GetProviderPolarization(PolarizationEnum entry_polari
     return aocommon::Polarization::Instrumental;
   } else {
     bool requires_instrumental = false;
-    for (PolarizationEnum p : polarizations) {
-      if (aocommon::Polarization::IsStokes(p) && p != PolarizationEnum::StokesI) {
+    for (Polarization p : polarizations) {
+      if (IsStokes(p) && p != Polarization::StokesI) {
         requires_instrumental = UseFacetCorrections();
         break;
       }

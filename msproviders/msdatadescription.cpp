@@ -42,7 +42,7 @@ void MSDataDescription::Serialize(aocommon::SerialOStream& stream) const {
   stream.Bool(_isReordered)
       .Bool(_isDistributedReordered)
       .Bool(_isInMemory)
-      .UInt16(_polarization)
+      .UInt16(static_cast<uint16_t>(_polarization))
       .String(_filename)
       .String(_dataColumnName)
       .String(_modelColumnName)

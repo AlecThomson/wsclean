@@ -35,7 +35,7 @@ class MSDataDescription {
       schaapcommon::reordering::StorageManagerType modelStorageManager,
       const schaapcommon::reordering::MSSelection& selection,
       const aocommon::VectorMap<schaapcommon::reordering::ChannelRange>& channel_selection,
-      aocommon::PolarizationEnum polarization, bool useMPI) {
+      aocommon::Polarization polarization, bool useMPI) {
     std::unique_ptr<MSDataDescription> mdd(new MSDataDescription());
     mdd->_isReordered = false;
     mdd->_useMPI = useMPI;
@@ -52,7 +52,7 @@ class MSDataDescription {
 
   static std::unique_ptr<MSDataDescription> ForReordered(ReorderedHandle reorderedHandle,
                                                          size_t partIndex,
-                                                         aocommon::PolarizationEnum polarization,
+                                                         aocommon::Polarization polarization,
                                                          bool useMPI) {
     std::unique_ptr<MSDataDescription> mdd(new MSDataDescription());
     mdd->_isReordered = true;
@@ -67,7 +67,7 @@ class MSDataDescription {
   // executes the job resolves them against the pieces it wrote itself, see
   // ReorderPieceJob.
   static std::unique_ptr<MSDataDescription> ForDistributedReordered(
-      size_t ms_index, size_t output_channel_index, aocommon::PolarizationEnum polarization,
+      size_t ms_index, size_t output_channel_index, aocommon::Polarization polarization,
       bool useMPI) {
     std::unique_ptr<MSDataDescription> mdd(new MSDataDescription());
     mdd->_isDistributedReordered = true;
@@ -81,7 +81,7 @@ class MSDataDescription {
   static std::unique_ptr<MSDataDescription> ForInMemory(InMemoryHandle& in_memory_handle,
                                                         const std::string& filename_or_empty,
                                                         size_t partIndex,
-                                                        aocommon::PolarizationEnum polarization,
+                                                        aocommon::Polarization polarization,
                                                         bool useMPI) {
     std::unique_ptr<MSDataDescription> mdd(new MSDataDescription());
     mdd->_isReordered = false;
@@ -99,7 +99,7 @@ class MSDataDescription {
   bool IsDistributedReordered() const { return _isDistributedReordered; }
   size_t MsIndex() const { return _msIndex; }
   size_t OutputChannelIndex() const { return _outputChannelIndex; }
-  aocommon::PolarizationEnum Polarization() const { return _polarization; }
+  aocommon::Polarization Polarization() const { return _polarization; }
   std::unique_ptr<MSProvider> GetProvider() const;
 
   // True if the data is read from reordered files, which hold the data of one output channel.
@@ -122,7 +122,7 @@ class MSDataDescription {
   bool _isInMemory = false;
   bool _useMPI = false;
   bool _sortMsInTime = false;
-  aocommon::PolarizationEnum _polarization;
+  aocommon::Polarization _polarization;
   std::string _filename;
 
   // Contiguous

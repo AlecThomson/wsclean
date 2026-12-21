@@ -26,7 +26,6 @@
 using aocommon::Image;
 using aocommon::Logger;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 
 namespace wsclean {
 
@@ -70,10 +69,10 @@ struct StitchContext {
   std::optional<size_t> central_psf_index{};
 };
 
-std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
+std::map<Polarization, Image> LoadAndApplyFacetCorrection(
     const ImagingTable& polarized_facet_entries, CachedImageSet& image_cache,
     const Settings& settings, const std::vector<OutputChannelInfo>& info_per_channel) {
-  std::map<PolarizationEnum, Image> corrected_images;
+  std::map<Polarization, Image> corrected_images;
   std::vector<Image> facet_images;
   facet_images.reserve(polarized_facet_entries.EntryCount());
 
@@ -92,11 +91,11 @@ std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
   aocommon::HMC4x4 matrix =
       info_per_channel[channel_index].averageFacetCorrection[facet_index].GetMatrixValue();
   if (matrix.Invert()) {
-    if (Polarization::HasFullStokesPolarization(settings.polarizations)) {
+    if (aocommon::polarization::HasFullStokesPolarization(settings.polarizations)) {
       std::array<Image*, 4> images{&facet_images[0], &facet_images[1], &facet_images[2],
                                    &facet_images[3]};
       math::CorrectImagesForMuellerMatrix(matrix * stokes_i_sqrt, images);
-    } else if (settings.polarizations == std::set{PolarizationEnum::XX, PolarizationEnum::YY}) {
+    } else if (settings.polarizations == std::set{Polarization::XX, Polarization::YY}) {
       std::array<Image*, 2> images{&facet_images[0], &facet_images[1]};
       math::CorrectDualImagesForMuellerMatrix(matrix * stokes_i_sqrt, images);
     } else {
@@ -104,8 +103,8 @@ std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
                       "Stokes images. This may not\n"
                       "correct for polarization leakage well.\n";
 
-      for (PolarizationEnum p : settings.polarizations) {
-        if (!Polarization::IsStokes(p)) {
+      for (Polarization p : settings.polarizations) {
+        if (!IsStokes(p)) {
           throw std::runtime_error(
               "A polarized facet correction was requested that is not "
               "implemented: facet corrections can only be applied on Stokes "
@@ -115,8 +114,8 @@ std::map<PolarizationEnum, Image> LoadAndApplyFacetCorrection(
 
       std::array<Image*, 4> images{nullptr, nullptr, nullptr, nullptr};
       auto facet_image_iterator = facet_images.begin();
-      for (PolarizationEnum p : settings.polarizations) {
-        const size_t pol_index = Polarization::StokesToIndex(p);
+      for (Polarization p : settings.polarizations) {
+        const size_t pol_index = StokesToIndex(p);
         images[pol_index] = &*facet_image_iterator;
         ++facet_image_iterator;
       }
@@ -173,7 +172,7 @@ void StitchSingleGroup(const ImagingTable::Group& facet_group, size_t image_inde
       if (facet_iter == facets_by_index.end()) {
         throw std::runtime_error("Missing facet correction input for stitch task");
       }
-      std::map<PolarizationEnum, Image> corrected_images =
+      std::map<Polarization, Image> corrected_images =
           LoadAndApplyFacetCorrection(facet_iter->second, image_cache, settings, info_per_channel);
       const auto image_iter = corrected_images.find(facet_entry->polarization);
       if (image_iter == corrected_images.end()) {
@@ -236,7 +235,7 @@ void StitchSingleGroup(const ImagingTable::Group& facet_group, size_t image_inde
 
   if (type != StitchImageType::kFacetPbModel) {
     const size_t channel_index = facet_group.front()->outputChannelIndex;
-    const PolarizationEnum polarization = facet_group.front()->polarization;
+    const Polarization polarization = facet_group.front()->polarization;
     WSCFitsWriter cache_writer =
         context.writer_factory.Create(*facet_group.front(), polarization, false, false);
     image_cache.Store(full_image, cache_writer, polarization, channel_index, is_imaginary);

@@ -36,12 +36,12 @@ class Measurement {
 
   void SetFrequencyHz(long double frequencyHz) { _frequencyHz = frequencyHz; }
 
-  long double FluxDensity(aocommon::PolarizationEnum polarization) const {
+  long double FluxDensity(aocommon::Polarization polarization) const {
 #ifdef EXTRA_ASSERTIONS
     if (!aocommon::Polarization::IsStokes(polarization))
       throw std::runtime_error("Cannot store specified polarization in model");
 #endif
-    return _fluxDensities[aocommon::Polarization::StokesToIndex(polarization)];
+    return _fluxDensities[StokesToIndex(polarization)];
   }
 
   long double FluxDensityFromIndex(size_t polarizationIndex) const {
@@ -52,13 +52,13 @@ class Measurement {
     _fluxDensities[polarizationIndex] = flux;
   }
 
-  void SetFluxDensity(aocommon::PolarizationEnum polarization, long double flux) {
-    _fluxDensities[aocommon::Polarization::StokesToIndex(polarization)] = flux;
+  void SetFluxDensity(aocommon::Polarization polarization, long double flux) {
+    _fluxDensities[StokesToIndex(polarization)] = flux;
   }
 
-  void SetZeroExceptSinglePol(aocommon::PolarizationEnum polarization, long double flux) {
+  void SetZeroExceptSinglePol(aocommon::Polarization polarization, long double flux) {
     _fluxDensities.fill(0.0);
-    _fluxDensities[aocommon::Polarization::StokesToIndex(polarization)] = flux;
+    _fluxDensities[StokesToIndex(polarization)] = flux;
 #ifdef EXTRA_ASSERTIONS
     if (!aocommon::Polarization::IsStokes(polarization))
       throw std::runtime_error("Cannot store specified polarization in model");
@@ -69,8 +69,8 @@ class Measurement {
     _fluxDensityStddevs[polarizationIndex] = stddev;
   }
 
-  void SetFluxDensityStddev(aocommon::PolarizationEnum polarization, long double stddev) {
-    _fluxDensityStddevs[aocommon::Polarization::StokesToIndex(polarization)] = stddev;
+  void SetFluxDensityStddev(aocommon::Polarization polarization, long double stddev) {
+    _fluxDensityStddevs[StokesToIndex(polarization)] = stddev;
 #ifdef EXTRA_ASSERTIONS
     if (!aocommon::Polarization::IsStokes(polarization))
       throw std::runtime_error("Cannot store specified polarization in model");

@@ -110,7 +110,7 @@ class MSProvider {
    * which means it provides 2 or 4 polarizations that are provided by the
    * underlying measurement set / data.
    */
-  virtual aocommon::PolarizationEnum Polarization() = 0;
+  virtual aocommon::Polarization Polarization() = 0;
 
   /**
    * Number of channels provided by this provider. If the set is regular,

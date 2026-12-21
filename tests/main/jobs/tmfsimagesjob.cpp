@@ -109,9 +109,9 @@ void WriteChannelImages(const Settings& settings) {
     for (const char* suffix : {"-0", "-15"}) {
       WriteImage(beam_prefix + suffix + ".fits", channel, MakeImage(++seed, false));
     }
-    for (const aocommon::PolarizationEnum polarization : settings.polarizations) {
+    for (const aocommon::Polarization polarization : settings.polarizations) {
       for (const bool is_imaginary : {false, true}) {
-        if (is_imaginary && !Polarization::IsComplex(polarization)) {
+        if (is_imaginary && !IsLinearAndComplex(polarization)) {
           continue;
         }
         const std::string prefix =
@@ -167,10 +167,10 @@ std::vector<std::string> MfsImageNames(const Settings& settings) {
   for (const std::string suffix : {"-0.fits", "-15.fits"}) {
     add(beam_prefix, suffix);
   }
-  for (const aocommon::PolarizationEnum polarization :
+  for (const aocommon::Polarization polarization :
        {Polarization::XX, Polarization::XY, Polarization::YY}) {
     for (const bool is_imaginary : {false, true}) {
-      if (is_imaginary && !Polarization::IsComplex(polarization)) {
+      if (is_imaginary && !IsLinearAndComplex(polarization)) {
         continue;
       }
       const std::string prefix = ImageFilename::GetMFSPrefix(

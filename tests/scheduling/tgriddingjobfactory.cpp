@@ -52,7 +52,7 @@ struct FactoryFixture {
     // Create two entries with identical facet group index:
     group[0] = std::make_shared<ImagingTableEntry>();
     group[0]->index = 0;
-    group[0]->polarization = aocommon::PolarizationEnum::LR;
+    group[0]->polarization = aocommon::Polarization::LR;
     group[0]->facetIndex = 4;
     group[0]->facetGroupIndex = 42;
     group[0]->centreShiftX = 10;
@@ -61,7 +61,7 @@ struct FactoryFixture {
 
     group[1] = std::make_shared<ImagingTableEntry>();
     group[1]->index = 1;
-    group[1]->polarization = aocommon::PolarizationEnum::XY;
+    group[1]->polarization = aocommon::Polarization::XY;
     group[1]->facetIndex = 2;
     group[1]->facetGroupIndex = group[0]->facetGroupIndex;
     group[1]->centreShiftX = 30;

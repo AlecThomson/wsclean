@@ -109,9 +109,9 @@ class PrimaryBeamImageSet {
         if (!beam.Invert()) beam = aocommon::HMC4x4::Zero();
         double stokesVal[4] = {images[0][j], images[1][j], images[2][j], images[3][j]};
         aocommon::Vector4 v;
-        aocommon::Polarization::StokesToLinear(stokesVal, v.data());
+        aocommon::polarization::StokesToLinear(stokesVal, v.data());
         v = beam * v;
-        aocommon::Polarization::LinearToStokes(v.data(), stokesVal);
+        aocommon::polarization::LinearToStokes(v.data(), stokesVal);
         for (size_t p = 0; p != 4; ++p) images[p][j] = stokesVal[p];
       } else {
         for (size_t p = 0; p != 4; ++p) images[p][j] = std::numeric_limits<float>::quiet_NaN();

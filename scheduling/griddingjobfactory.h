@@ -90,7 +90,7 @@ class GriddingJobFactory {
                 std::vector<aocommon::Image>&& model_images = {});
 
   /// Determine the polarization value for an invert or predict job.
-  aocommon::PolarizationEnum DeterminePolarization(const ImagingTableEntry& entry) const;
+  aocommon::Polarization DeterminePolarization(const ImagingTableEntry& entry) const;
 
   /// Common code for initializing a job.
   /// After this function, the remaining job fields should be initialized.

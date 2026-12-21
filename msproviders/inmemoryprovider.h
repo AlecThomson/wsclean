@@ -39,7 +39,7 @@ class InMemoryProvider final : public MSProvider {
 
   double StartTime() override { return data_.info->start_time; }
 
-  aocommon::PolarizationEnum Polarization() override { return data_.polarization; }
+  aocommon::Polarization Polarization() override { return data_.polarization; }
 
   size_t NMaxChannels() override { return data_.selected_bands.MaxBandChannels(); }
 
@@ -49,9 +49,7 @@ class InMemoryProvider final : public MSProvider {
 
   size_t NAntennas() override { return data_.info->antenna_names.size(); }
 
-  size_t NPolarizations() override {
-    return aocommon::Polarization::GetVisibilityCount(data_.polarization);
-  }
+  size_t NPolarizations() override { return GetVisibilityCount(data_.polarization); }
 
   size_t NRows() override { return data_.rows.size(); }
 

@@ -127,9 +127,9 @@ void CorrectImagesForMuellerMatrix(const aocommon::HMC4x4& mueller_correction,
   for (size_t i = 0; i != images[0]->Size(); ++i) {
     double stokes_values[4] = {*a, *b, *c, *d};
     aocommon::Vector4 v;
-    aocommon::Polarization::StokesToLinear(stokes_values, v.data());
+    aocommon::polarization::StokesToLinear(stokes_values, v.data());
     v = mueller_correction * v;
-    aocommon::Polarization::LinearToStokes(v.data(), stokes_values);
+    aocommon::polarization::LinearToStokes(v.data(), stokes_values);
     *a = stokes_values[0];
     ++a;
     *b = stokes_values[1];
@@ -193,7 +193,7 @@ void DetermineBeamSize(const Settings& settings, double& bMaj, double& bMin, dou
 
 void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>& info_per_channel,
                   OutputChannelInfo& mfs_info, const std::string& suffix, size_t interval_index,
-                  aocommon::PolarizationEnum pol, ImageFilenameType image_type,
+                  aocommon::Polarization pol, ImageFilenameType image_type,
                   std::optional<size_t> direction_index, size_t max_read_memory) {
   const std::string suffix_with_extension = suffix.empty() ? ".fits" : '-' + suffix + ".fits";
   std::vector<std::string> names;
@@ -258,7 +258,7 @@ void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>
 }
 
 void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
-                    size_t interval_index, aocommon::PolarizationEnum pol, bool is_imaginary,
+                    size_t interval_index, aocommon::Polarization pol, bool is_imaginary,
                     bool is_pb_corrected) {
   const size_t size = settings.trimmed_image_width * settings.trimmed_image_height;
 

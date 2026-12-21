@@ -111,7 +111,7 @@ class Model {
   void Save(std::ostream& stream) const;
 
   double TotalFlux(double frequencyStartHz, double frequencyEndHz,
-                   aocommon::PolarizationEnum polarization) const {
+                   aocommon::Polarization polarization) const {
     double flux = 0.0;
     for (const_iterator i = begin(); i != end(); ++i)
       flux += i->TotalFlux(frequencyStartHz, frequencyEndHz, polarization);
@@ -119,7 +119,7 @@ class Model {
     return flux;
   }
 
-  double TotalFlux(double frequency, aocommon::PolarizationEnum polarization) const {
+  double TotalFlux(double frequency, aocommon::Polarization polarization) const {
     double flux = 0.0;
     for (const_iterator i = begin(); i != end(); ++i) flux += i->TotalFlux(frequency, polarization);
 

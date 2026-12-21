@@ -54,7 +54,7 @@ struct InMemoryPart {
   std::shared_ptr<InMemoryInfo> info;
   aocommon::MultiBandData selected_bands;
   bool is_regular;
-  aocommon::PolarizationEnum polarization;
+  aocommon::Polarization polarization;
 };
 
 }  // namespace wsclean

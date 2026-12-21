@@ -19,7 +19,7 @@ namespace wsclean {
 std::unique_ptr<JobResult> LoadExistingImagesJob::Run(JobContext& context) {
   const Settings& settings = context.settings;
   const bool is_psf = kind_ == Kind::kPsf;
-  const aocommon::PolarizationEnum first_polarization = *settings.polarizations.begin();
+  const aocommon::Polarization first_polarization = *settings.polarizations.begin();
   auto result = std::make_unique<Result>();
 
   for (ImagingTableEntry* entry : entries_) {

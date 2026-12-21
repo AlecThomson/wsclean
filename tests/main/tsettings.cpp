@@ -110,12 +110,11 @@ BOOST_AUTO_TEST_CASE(invalid_mpi_message_size) {
 
 BOOST_AUTO_TEST_CASE(get_provider_polarization) {
   Settings settings = ValidSettings();
-  settings.polarizations = {aocommon::PolarizationEnum::StokesU,
-                            aocommon::PolarizationEnum::StokesU};
+  settings.polarizations = {aocommon::Polarization::StokesU, aocommon::Polarization::StokesU};
   settings.facet_region_filename = "somefile.reg";
   settings.apply_facet_beam = true;
-  BOOST_CHECK(settings.GetProviderPolarization(aocommon::PolarizationEnum::StokesU) ==
-              aocommon::PolarizationEnum::Instrumental);
+  BOOST_CHECK(settings.GetProviderPolarization(aocommon::Polarization::StokesU) ==
+              aocommon::Polarization::Instrumental);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

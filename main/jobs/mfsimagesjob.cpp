@@ -22,7 +22,6 @@
 
 using aocommon::Logger;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 
 namespace wsclean {
 
@@ -93,7 +92,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
   std::vector<OutputChannelInfo> psf_infos(n_psfs);
   std::vector<MfsTask> psf_tasks;
   // The PSF and beam images don't depend on the polarization, so they are made once, for the first.
-  const PolarizationEnum first_pol = *settings.polarizations.begin();
+  const Polarization first_pol = *settings.polarizations.begin();
   for (size_t direction = 0; direction != n_psfs; ++direction) {
     const std::optional<size_t> dd_psf_direction =
         dd_psf_count_ ? std::optional<size_t>(direction) : std::nullopt;
@@ -133,7 +132,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
     }
   }
 
-  for (const PolarizationEnum pol : settings.polarizations) {
+  for (const Polarization pol : settings.polarizations) {
     const auto make_image = [&settings, &channels, interval, pol](
                                 OutputChannelInfo& info, size_t max_read_memory,
                                 const std::string& suffix, ImageFilenameType type) {
@@ -150,7 +149,7 @@ std::unique_ptr<JobResult> MfsImagesJob::Run(JobContext& context) {
     }
 
     for (const bool is_imaginary : {false, true}) {
-      if (is_imaginary && !Polarization::IsComplex(pol)) {
+      if (is_imaginary && !IsLinearAndComplex(pol)) {
         continue;
       }
       const ImageFilenameType type =

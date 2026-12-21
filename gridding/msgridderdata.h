@@ -39,7 +39,7 @@ namespace internal {
 
 template <size_t PolarizationCount>
 inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
-                         [[maybe_unused]] aocommon::PolarizationEnum polarization) {
+                         [[maybe_unused]] aocommon::Polarization polarization) {
   if constexpr (PolarizationCount == 2) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
       // Match the Stokes-I conversion from four correlations, which averages
@@ -51,7 +51,7 @@ inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
   } else if constexpr (PolarizationCount == 4) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
       buffer[ch] =
-          aocommon::Polarization::ConvertFromLinear(buffer + ch * PolarizationCount, polarization);
+          aocommon::polarization::ConvertFromLinear(buffer + ch * PolarizationCount, polarization);
     }
   } else
     throw std::runtime_error("Invalid polarization conversion");
@@ -60,7 +60,7 @@ inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
 template <size_t PolarizationCount>
 inline void ExpandData(size_t n_channels, const std::complex<float>* input,
                        std::complex<float>* output,
-                       [[maybe_unused]] aocommon::PolarizationEnum polarization) {
+                       [[maybe_unused]] aocommon::Polarization polarization) {
   if constexpr (PolarizationCount == 2) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
       output[ch * 2] = input[ch];
@@ -69,7 +69,7 @@ inline void ExpandData(size_t n_channels, const std::complex<float>* input,
   } else if constexpr (PolarizationCount == 4) {
     for (size_t i = 0; i != n_channels; ++i) {
       const size_t ch = n_channels - 1 - i;
-      aocommon::Polarization::ConvertToLinear(input[ch], polarization, &output[ch * 4]);
+      aocommon::polarization::ConvertToLinear(input[ch], polarization, &output[ch * 4]);
     }
   } else
     throw std::runtime_error("Invalid polarization conversion");
@@ -540,8 +540,8 @@ class MsGridderData {
   void SetMainImageDL(const double main_image_dl) { main_image_dl_ = main_image_dl; }
   double MainImageDM() const { return main_image_dm_; }
   void SetMainImageDM(const double main_image_dm) { main_image_dm_ = main_image_dm; }
-  aocommon::PolarizationEnum Polarization() const { return polarization_; }
-  void SetPolarization(aocommon::PolarizationEnum polarization) { polarization_ = polarization; }
+  aocommon::Polarization Polarization() const { return polarization_; }
+  void SetPolarization(aocommon::Polarization polarization) { polarization_ = polarization; }
 
   VisibilityModifier& GetVisibilityModifier() { return visibility_modifier_; };
   const VisibilityModifier& GetVisibilityModifier() const { return visibility_modifier_; };
@@ -971,7 +971,7 @@ class MsGridderData {
       if constexpr (PolarizationCount == 4) {
         // Construct a unit visibility of the right polarization.
         std::complex<float> polarized_unit_visibility[4];
-        aocommon::Polarization::ConvertToLinear<float>(1.0f, polarization_,
+        aocommon::polarization::ConvertToLinear<float>(1.0f, polarization_,
                                                        polarized_unit_visibility);
         for (size_t i = 0; i != data_size; i += PolarizationCount) {
           std::copy_n(polarized_unit_visibility, PolarizationCount, &visibilities[i]);
@@ -1066,7 +1066,7 @@ class MsGridderData {
   double main_image_dm_ = 0.0;
   double l_shift_ = 0.0;
   double m_shift_ = 0.0;
-  aocommon::PolarizationEnum polarization_ = aocommon::Polarization::StokesI;
+  aocommon::Polarization polarization_ = aocommon::Polarization::StokesI;
   const ImageWeights* precalculated_weight_info_ = nullptr;
   PsfMode psf_mode_ = PsfMode::kNone;
 

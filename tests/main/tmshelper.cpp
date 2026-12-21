@@ -37,7 +37,7 @@ BOOST_AUTO_TEST_CASE(initialize_ms_list) {
   ImagingTableEntry entry;
   entry.lowestFrequency = 200.0e6;
   entry.highestFrequency = 300.0e6;
-  entry.polarization = aocommon::PolarizationEnum::StokesI;
+  entry.polarization = aocommon::Polarization::StokesI;
   const std::vector<MsListItem> result = ms_helper.InitializeMsList(entry);
   // Since the entry only covers the second band, the result should
   // have only one item (instead of two), with ms_index 1.

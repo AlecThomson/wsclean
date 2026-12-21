@@ -925,7 +925,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       settings.model_storage_manager = schaapcommon::reordering::GetStorageManagerType(argv[argi]);
     } else if (param == "pol") {
       IncArgi(argi, argc);
-      settings.polarizations = aocommon::Polarization::ParseList(argv[argi]);
+      settings.polarizations = aocommon::polarization::ParseList(argv[argi]);
     } else if (param == "beam-model") {
       IncArgi(argi, argc);
       std::string beamModel = argv[argi];
@@ -1083,7 +1083,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     } else if (param == "link-polarizations") {
       IncArgi(argi, argc);
       settings.joined_polarization_deconvolution = true;
-      settings.linked_polarizations = aocommon::Polarization::ParseList(argv[argi]);
+      settings.linked_polarizations = aocommon::polarization::ParseList(argv[argi]);
     } else if (param == "join-channels") {
       settings.joined_frequency_deconvolution = true;
     } else if (param == "component-optimization") {

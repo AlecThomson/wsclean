@@ -257,7 +257,7 @@ BOOST_AUTO_TEST_CASE(create_deconvolution_table_single_entry) {
       std::runtime_error);
 
   test::UniquePtr<ImagingTableEntry> entry;
-  entry->polarization = aocommon::PolarizationEnum::StokesV;
+  entry->polarization = aocommon::Polarization::StokesV;
   entry->bandStartFrequency = 42.0;
   entry->bandEndFrequency = 43.0;
   entry->outputChannelIndex = 0;

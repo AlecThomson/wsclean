@@ -41,7 +41,7 @@ class TimestepBuffer final : public MSProvider {
 
   double StartTime() final { return ms_provider_->StartTime(); }
 
-  aocommon::PolarizationEnum Polarization() final { return ms_provider_->Polarization(); }
+  aocommon::Polarization Polarization() final { return ms_provider_->Polarization(); }
 
   bool IsRegular() const final { return ms_provider_->IsRegular(); }
 

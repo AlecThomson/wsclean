@@ -62,7 +62,7 @@ void ImagingTable::PrintEntry(const ImagingTableEntry& entry) {
   std::ostringstream str;
 
   str << std::setw(2) << entry.index << "  ";
-  str << aocommon::Polarization::TypeToShortString(entry.polarization) << "  ";
+  str << ToShortString(entry.polarization) << "  ";
   str << std::setw(2) << entry.outputChannelIndex << " ";
   str << std::setw(2) << entry.joinedGroupIndex << " ";
   str << std::setw(2) << entry.squaredDeconvolutionIndex << " ";
@@ -94,7 +94,7 @@ ImagingTable::Groups ImagingTable::CreateGroups(
   return groups;
 }
 
-void ImagingTable::AssignGridDataFromPolarization(aocommon::PolarizationEnum polarization) {
+void ImagingTable::AssignGridDataFromPolarization(aocommon::Polarization polarization) {
   for (Group& group : _squaredGroups) {
     const EntryPtr& sourceEntry = *std::find_if(
         group.begin(), group.end(),

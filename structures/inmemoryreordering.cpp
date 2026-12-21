@@ -18,7 +18,6 @@
 #include "../msproviders/operations.h"
 
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 using aocommon::VectorMap;
 
 using schaapcommon::reordering::ChannelRange;
@@ -225,17 +224,16 @@ InMemoryHandle ReorderInMemory(InMemoryMs&& data,
   // Make a list of the independent output polarizations. Note that this list
   // may have Instrumental or DiagonalInstrumental values in them that expand
   // to multiple correlations per output part.
-  std::set<PolarizationEnum> output_polarizations;
-  for (PolarizationEnum p : settings.polarizations) {
+  std::set<Polarization> output_polarizations;
+  for (Polarization p : settings.polarizations) {
     output_polarizations.emplace(settings.GetProviderPolarization(p));
   }
 
   std::shared_ptr<InMemoryInfo> info = GetInMemoryInfo(data);
 
-  const size_t n_provider_correlations =
-      Polarization::GetVisibilityCount(*output_polarizations.begin());
-  const std::set<PolarizationEnum> input_polarizations(data.polarizations.begin(),
-                                                       data.polarizations.end());
+  const size_t n_provider_correlations = GetVisibilityCount(*output_polarizations.begin());
+  const std::set<Polarization> input_polarizations(data.polarizations.begin(),
+                                                   data.polarizations.end());
   const size_t max_n_flags = input_polarizations.size() * data.bands.MaxBandChannels();
   std::unique_ptr<bool[]> flag_buffer(std::make_unique<bool[]>(max_n_flags));
   std::fill_n(flag_buffer.get(), max_n_flags, false);
@@ -247,7 +245,7 @@ InMemoryHandle ReorderInMemory(InMemoryMs&& data,
       MakeSelectedBands(data.bands, channels);
 
   for (size_t output_channel = 0; output_channel != channels.size(); ++output_channel) {
-    for (aocommon::PolarizationEnum out_polarization : output_polarizations) {
+    for (aocommon::Polarization out_polarization : output_polarizations) {
       InMemoryPart& part_data = result.GetPart(out_polarization, output_channel);
 
       part_data.info = info;
@@ -256,7 +254,7 @@ InMemoryHandle ReorderInMemory(InMemoryMs&& data,
       part_data.polarization = out_polarization;
       part_data.selected_bands = bands_per_part[output_channel];
       part_data.description = "Output channel " + std::to_string(output_channel) +
-                              ", polarization " + Polarization::TypeToFullString(out_polarization);
+                              ", polarization " + ToFullString(out_polarization);
     }
   }
 
@@ -275,7 +273,7 @@ InMemoryHandle ReorderInMemory(InMemoryMs&& data,
     for (size_t output_channel = 0; output_channel != channels.size(); ++output_channel) {
       const VectorMap<ChannelRange>& ranges = channels[output_channel];
       if (ContainsDataDescId(ranges, row.data_desc_id)) {
-        for (aocommon::PolarizationEnum out_polarization : output_polarizations) {
+        for (aocommon::Polarization out_polarization : output_polarizations) {
           InMemoryPart& part_data = result.GetPart(out_polarization, output_channel);
           InMemoryPartRow& part_row = part_data.rows.emplace_back();
 

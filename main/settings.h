@@ -117,7 +117,7 @@ class Settings {
   std::string model_column_name = "MODEL_DATA";
   schaapcommon::reordering::StorageManagerType model_storage_manager =
       schaapcommon::reordering::StorageManagerType::Default;
-  std::set<aocommon::PolarizationEnum> polarizations{aocommon::Polarization::StokesI};
+  std::set<aocommon::Polarization> polarizations{aocommon::Polarization::StokesI};
   bool request_polarizations_at_once = false;
   bool parallelize_polarizations = false;
   std::string facet_region_filename;
@@ -207,7 +207,7 @@ class Settings {
   /** @{
    * These settings all relate to the deconvolution.
    */
-  std::set<aocommon::PolarizationEnum> linked_polarizations;
+  std::set<aocommon::Polarization> linked_polarizations;
   size_t parallel_deconvolution_max_size = 0;
   size_t parallel_deconvolution_grid_width = 0;   // derived setting
   size_t parallel_deconvolution_grid_height = 0;  // derived setting
@@ -324,8 +324,7 @@ class Settings {
    * Determines if the gridder uses diagonal instrumental or full instrumental
    * polarizations.
    */
-  aocommon::PolarizationEnum GetProviderPolarization(
-      aocommon::PolarizationEnum entry_polarization) const;
+  aocommon::Polarization GetProviderPolarization(aocommon::Polarization entry_polarization) const;
 
   /**
    * True if either a h5parm solution file was specified or the beam is applied

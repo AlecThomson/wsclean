@@ -49,8 +49,8 @@ ReorderedHandle ReorderMS(
                          settings.subtract_model || settings.continued_run;
   const bool initial_model_required = settings.subtract_model || settings.continued_run;
   const bool model_update_required = settings.model_update_required;
-  std::set<aocommon::PolarizationEnum> pols_out;
-  for (aocommon::PolarizationEnum p : settings.polarizations)
+  std::set<aocommon::Polarization> pols_out;
+  for (aocommon::Polarization p : settings.polarizations)
     pols_out.insert(settings.GetProviderPolarization(p));
   const std::string output_directory =
       temporary_directory.empty() ? settings.temporary_directory : temporary_directory;
@@ -114,7 +114,7 @@ ReorderedHandle ReorderMS(
         initial_model_required);
   }
 
-  const std::map<size_t, std::set<aocommon::PolarizationEnum>> ms_polarizations_per_data_desc_id =
+  const std::map<size_t, std::set<aocommon::Polarization>> ms_polarizations_per_data_desc_id =
       GetMsPolarizationsPerDataDescId(row_provider->Ms());
   const size_t nAntennas = row_provider->Ms().antenna().nrow();
   const aocommon::MultiBandData original_bands(row_provider->Ms());

@@ -98,7 +98,7 @@ class ModelSource {
   void ClearComponents() { _components.clear(); }
 
   double TotalFlux(double frequencyStartHz, double frequencyEndHz,
-                   aocommon::PolarizationEnum polarization) const {
+                   aocommon::Polarization polarization) const {
     double flux = 0.0;
     for (const_iterator i = begin(); i != end(); ++i)
       flux += i->SED().IntegratedFlux(frequencyStartHz, frequencyEndHz, polarization);
@@ -106,7 +106,7 @@ class ModelSource {
     return flux;
   }
 
-  double TotalFlux(double frequency, aocommon::PolarizationEnum polarization) const {
+  double TotalFlux(double frequency, aocommon::Polarization polarization) const {
     double flux = 0.0;
     for (const_iterator i = begin(); i != end(); ++i)
       flux += i->SED().FluxAtFrequency(frequency, polarization);
@@ -114,7 +114,7 @@ class ModelSource {
     return flux;
   }
 
-  double TotalFlux(aocommon::PolarizationEnum polarization) const {
+  double TotalFlux(aocommon::Polarization polarization) const {
     if (_components.empty())
       return 0.0;
     else
@@ -266,7 +266,7 @@ class SourceGroup {
 
   void AddSource(const ModelSource& source) { _sources.push_back(source); }
 
-  double TotalFlux(aocommon::PolarizationEnum polarization) const {
+  double TotalFlux(aocommon::Polarization polarization) const {
     double f = 0.0;
     for (const_iterator s = _sources.begin(); s != _sources.end(); ++s)
       f += s->TotalFlux(polarization);

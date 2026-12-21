@@ -49,11 +49,11 @@ void DetermineBeamSize(const Settings& settings, double& bMaj, double& bMin, dou
  */
 void MakeMFSImage(const Settings& settings, const std::vector<OutputChannelInfo>& info_per_channel,
                   OutputChannelInfo& mfs_info, const std::string& suffix, size_t interval_index,
-                  aocommon::PolarizationEnum pol, ImageFilenameType image_type,
+                  aocommon::Polarization pol, ImageFilenameType image_type,
                   std::optional<size_t> direction_index, size_t max_read_memory);
 
 void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
-                    size_t interval_index, aocommon::PolarizationEnum pol, bool is_imaginary,
+                    size_t interval_index, aocommon::Polarization pol, bool is_imaginary,
                     bool is_pb_corrected);
 
 }  // namespace math

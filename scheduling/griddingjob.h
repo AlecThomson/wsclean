@@ -60,7 +60,7 @@ class GriddingJob final : public DistributableJob {
 
   enum Operation { Invert, Predict } operation;
 
-  aocommon::PolarizationEnum polarization;
+  aocommon::Polarization polarization;
 
   /// Only used for the FITS headers of the images.
   /// @{

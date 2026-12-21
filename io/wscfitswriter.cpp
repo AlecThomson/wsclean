@@ -19,7 +19,7 @@ namespace wsclean {
 
 WSCFitsWriter::WSCFitsWriter(double band_start_frequency, double band_end_frequency,
                              size_t output_channel_index, size_t output_interval_index,
-                             aocommon::PolarizationEnum polarization, bool is_imaginary,
+                             aocommon::Polarization polarization, bool is_imaginary,
                              const Settings& settings,
                              const std::optional<radler::Radler>& deconvolution,
                              const ObservationInfo& observation_info, double l_shift,
@@ -93,7 +93,7 @@ void WSCFitsWriter::setDeconvolutionResultKeywords(size_t minorIterationNr,
 }
 
 void WSCFitsWriter::setChannelKeywords(double band_start, double band_end,
-                                       aocommon::PolarizationEnum polarization,
+                                       aocommon::Polarization polarization,
                                        const OutputChannelInfo& channel_info) {
   const double centre_frequency = 0.5 * (band_start + band_end);
   const double bandwidth = band_end - band_start;
@@ -270,7 +270,7 @@ void WSCFitsWriter::RestoreList(const Settings& settings) {
 
 WSCFitsWriter CreateJobFitsWriter(const GriddingJob& job, const Settings& settings,
                                   const OutputChannelInfo& channel_info,
-                                  aocommon::PolarizationEnum polarization, bool is_imaginary,
+                                  aocommon::Polarization polarization, bool is_imaginary,
                                   bool is_model, double start_time) {
   return WSCFitsWriter(job.band_start_frequency, job.band_end_frequency, job.output_channel_index,
                        job.output_interval_index, polarization, is_imaginary, settings,

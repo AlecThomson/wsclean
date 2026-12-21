@@ -63,11 +63,11 @@ std::vector<aocommon::VectorMap<ChannelRange>> MsHelper::GenerateChannelInfo(
     const ImagingTable& imaging_table, size_t ms_index) const {
   assert(imaging_table.IndependentGroupCount() > 0);
   std::vector<aocommon::VectorMap<ChannelRange>> channels;
-  std::map<aocommon::PolarizationEnum, size_t> next_index;
+  std::map<aocommon::Polarization, size_t> next_index;
   // Independent groups may be independent because they are a non-joined polarization or a
   // non-joined output channel index. Polarizations have the same channel info, but output channels
   // do not. The first polarization is used as template.
-  const aocommon::PolarizationEnum first_polarization = imaging_table.Front().polarization;
+  const aocommon::Polarization first_polarization = imaging_table.Front().polarization;
   for (size_t independent_index = 0; independent_index != imaging_table.IndependentGroupCount();
        ++independent_index) {
     const ImagingTable independent_group = imaging_table.GetIndependentGroup(independent_index);
@@ -105,8 +105,8 @@ void MsHelper::ReuseReorderedFiles(const ImagingTable& imaging_table) {
 
   Logger::Info << "Reading pre-generated reordered data...\n";
 
-  std::set<aocommon::PolarizationEnum> polarization_types;
-  for (aocommon::PolarizationEnum p : settings_.polarizations)
+  std::set<aocommon::Polarization> polarization_types;
+  for (aocommon::Polarization p : settings_.polarizations)
     polarization_types.insert(settings_.GetProviderPolarization(p));
 
   for (size_t ms_index = 0; ms_index < settings_.filenames.size(); ++ms_index) {
@@ -226,8 +226,7 @@ void MsHelper::PrepareInMemoryData(const ImagingTable& imaging_table, bool is_pr
 }
 
 std::vector<MsListItem> MsHelper::InitializeMsList(const ImagingTableEntry& entry) {
-  const aocommon::PolarizationEnum polarization =
-      settings_.GetProviderPolarization(entry.polarization);
+  const aocommon::Polarization polarization = settings_.GetProviderPolarization(entry.polarization);
 
   std::vector<MsListItem> ms_list;
 

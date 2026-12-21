@@ -29,7 +29,7 @@ void ReadMsMetaData(casacore::MeasurementSet& ms, InMemoryMs& result,
   result.observer = info.observer;
   result.phase_centre_dec = info.phaseCentreDec;
   result.phase_centre_ra = info.phaseCentreRA;
-  const std::set<aocommon::PolarizationEnum> polarizations =
+  const std::set<aocommon::Polarization> polarizations =
       GetMSPolarizations(*result.bands.DataDescIds().begin(), ms);
   result.polarizations.assign(polarizations.begin(), polarizations.end());
   result.telescope_name = info.telescopeName;

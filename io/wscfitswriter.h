@@ -50,7 +50,7 @@ class WSCFitsWriter {
                       observation_info, l_shift, m_shift, major_iteration, command_line,
                       channel_info, is_model, start_time) {}
 
-  WSCFitsWriter(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
+  WSCFitsWriter(const ImagingTableEntry& entry, aocommon::Polarization polarization,
                 bool is_imaginary, const Settings& settings,
                 const std::optional<radler::Radler>& deconvolution,
                 const ObservationInfo& observation_info, double l_shift, double m_shift,
@@ -62,7 +62,7 @@ class WSCFitsWriter {
                       command_line, channel_info, is_model, start_time) {}
 
   WSCFitsWriter(double band_start_frequency, double band_end_frequency, size_t output_channel_index,
-                size_t output_interval_index, aocommon::PolarizationEnum polarization,
+                size_t output_interval_index, aocommon::Polarization polarization,
                 bool is_imaginary, const Settings& settings,
                 const std::optional<radler::Radler>& deconvolution,
                 const ObservationInfo& observation_info, double l_shift, double m_shift,
@@ -111,8 +111,7 @@ class WSCFitsWriter {
 
   void setDeconvolutionResultKeywords(size_t minorIterationNr, size_t majorIterationNr);
 
-  void setChannelKeywords(double band_start, double band_end,
-                          aocommon::PolarizationEnum polarization,
+  void setChannelKeywords(double band_start, double band_end, aocommon::Polarization polarization,
                           const OutputChannelInfo& channelInfo);
 
   void copyWSCleanKeywords(aocommon::FitsReader& reader);
@@ -148,7 +147,7 @@ class WSCFitsWriterFactory {
     return Create(entry, entry.polarization, is_imaginary, is_model);
   }
 
-  WSCFitsWriter Create(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
+  WSCFitsWriter Create(const ImagingTableEntry& entry, aocommon::Polarization polarization,
                        bool is_imaginary, bool is_model) const {
     return Create(entry, polarization, (*info_per_channel_)[entry.outputChannelIndex], is_imaginary,
                   is_model);
@@ -156,7 +155,7 @@ class WSCFitsWriterFactory {
 
   // Creates a writer with the given channel info, instead of the info of
   // the entry's output channel.
-  WSCFitsWriter Create(const ImagingTableEntry& entry, aocommon::PolarizationEnum polarization,
+  WSCFitsWriter Create(const ImagingTableEntry& entry, aocommon::Polarization polarization,
                        const OutputChannelInfo& channel_info, bool is_imaginary,
                        bool is_model) const {
     return WSCFitsWriter(entry, polarization, is_imaginary, *settings_, *deconvolution_,
@@ -181,7 +180,7 @@ class WSCFitsWriterFactory {
  */
 WSCFitsWriter CreateJobFitsWriter(const GriddingJob& job, const Settings& settings,
                                   const OutputChannelInfo& channel_info,
-                                  aocommon::PolarizationEnum polarization, bool is_imaginary,
+                                  aocommon::Polarization polarization, bool is_imaginary,
                                   bool is_model, double start_time);
 
 }  // namespace wsclean

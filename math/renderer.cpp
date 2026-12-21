@@ -127,7 +127,7 @@ void RenderGaussianComponent(aocommon::Image& image, const ImageCoordinateSettin
 
 void RenderModel(aocommon::Image& image, const ImageCoordinateSettings& image_settings,
                  const Model& model, long double start_frequency, long double end_frequency,
-                 aocommon::PolarizationEnum polarization) {
+                 aocommon::Polarization polarization) {
   for (const ModelSource& source : model) {
     for (const ModelComponent& component : source) {
       const long double position_ra = component.PosRA();
@@ -153,7 +153,7 @@ void RestoreWithEllipticalBeam(aocommon::Image& image,
                                const ImageCoordinateSettings& image_settings, const Model& model,
                                long double beam_major_axis, long double beam_minor_axis,
                                long double beam_position_angle, long double start_frequency,
-                               long double end_frequency, aocommon::PolarizationEnum polarization) {
+                               long double end_frequency, aocommon::Polarization polarization) {
   aocommon::Image rendered_without_beam(image.Width(), image.Height(), 0.0);
   RenderModel(rendered_without_beam, image_settings, model, start_frequency, end_frequency,
               polarization);

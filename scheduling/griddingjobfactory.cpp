@@ -32,7 +32,7 @@ void GriddingJobFactory::AddFacet(std::vector<GriddingJob>& jobs, const ImagingT
                                   entry.facet, std::move(model_images));
 }
 
-aocommon::PolarizationEnum GriddingJobFactory::DeterminePolarization(
+aocommon::Polarization GriddingJobFactory::DeterminePolarization(
     const ImagingTableEntry& entry) const {
   if (settings_.gridder_type == GridderType::IDG && settings_.polarizations.size() != 1)
     return aocommon::Polarization::FullStokes;

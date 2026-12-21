@@ -18,7 +18,7 @@
 
 using aocommon::Image;
 using aocommon::Logger;
-using aocommon::PolarizationEnum;
+using aocommon::Polarization;
 using aocommon::units::Angle;
 
 namespace wsclean {
@@ -38,7 +38,7 @@ void RestoreImagesJob::RestoreGroup(const Settings& settings, const ImagingTable
   const size_t channel_index = table_entry.outputChannelIndex;
   const OutputChannelInfo& channel_info = (*info_per_channel_)[channel_index];
 
-  const PolarizationEnum polarization = table_entry.polarization;
+  const Polarization polarization = table_entry.polarization;
   for (size_t image_index = 0; image_index != table_entry.imageCount; ++image_index) {
     const bool is_imaginary = (image_index == 1);
     WSCFitsWriter writer(writer_factory_.Create(table_entry, is_imaginary, false));

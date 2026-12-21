@@ -19,7 +19,6 @@
 
 using aocommon::Image;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 using schaapcommon::facets::Facet;
 
 namespace wsclean {
@@ -119,7 +118,7 @@ struct ProcessorFixture {
     return std::make_shared<Facet>(data, std::move(coords));
   }
 
-  Image Load(PolarizationEnum polarization, bool is_imaginary = false) const {
+  Image Load(Polarization polarization, bool is_imaginary = false) const {
     Image image(kImageSize, kImageSize);
     cache.Load(image.Data(), polarization, job.output_channel_index, is_imaginary);
     return image;

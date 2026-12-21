@@ -86,11 +86,11 @@ class InversionOutputProcessor {
   // Stores an image. YX images are combined with the XY image, which must
   // have been stored before, and stored as XY.
   void StoreAndCombineXYandYX(size_t facet_index, const schaapcommon::facets::Facet* facet,
-                              aocommon::PolarizationEnum polarization, bool is_imaginary,
+                              aocommon::Polarization polarization, bool is_imaginary,
                               const aocommon::Image& image);
 
   WSCFitsWriter CreateWriter(const OutputChannelInfo& channel_info,
-                             aocommon::PolarizationEnum polarization, bool is_imaginary) const {
+                             aocommon::Polarization polarization, bool is_imaginary) const {
     return CreateJobFitsWriter(job_, settings_, channel_info, polarization, is_imaginary, false,
                                start_time_);
   }
