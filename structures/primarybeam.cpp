@@ -649,9 +649,10 @@ double PrimaryBeam::MakeBeamForMS(std::vector<aocommon::HMC4x4>& result, MSProvi
         Logger::Warn << "       : The beam will be calculated only for the "
                         "first field!\n";
       }
+      const bool squared_beam = settings_.UseFacetCorrections();
       result = grid_response->UndersampledIntegratedCorrection(
           beam_mode_, time_array, central_frequency, field_id, undersample_, baseline_weights,
-          false);
+          squared_beam);
     } break;
     case everybeam::TelescopeType::kUnknownTelescope:
       throw std::runtime_error(
