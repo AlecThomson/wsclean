@@ -1,6 +1,6 @@
 module purge
 
-module load spack/2026.12.11
+module load spack/2026.12.23
 
 module load boost
 module load casacore
