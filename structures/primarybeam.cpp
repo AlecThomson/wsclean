@@ -3,6 +3,7 @@
 
 #include "../main/settings.h"
 
+#include "../math/polarizationframe.h"
 #include "../structures/imageweights.h"
 
 #include "../msproviders/msdatadescription.h"
@@ -314,6 +315,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
 
       beam_images.ApplyStokesI(image.Data(), settings_.primary_beam_limit);
       writer.SetPolarization(polarization);
+      math::CopyPolarizationFrame(reader, writer);
       writer.Write(name.GetPrefix(settings_) + "-" + filename_kind + "-pb.fits", image.Data());
     }
   } else if (settings_.polarizations.size() == 1 || filename_kind == "psf") {
@@ -376,11 +378,12 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
   } else if (aocommon::polarization::HasFullStokesPolarization(settings_.polarizations)) {
     const PrimaryBeamImageSet beam_images = LoadFull(image_name);
     Image images[4];
-    std::unique_ptr<aocommon::FitsReader> reader;
+    std::unique_ptr<aocommon::FitsReader> readers[4];
     for (size_t pol_index = 0; pol_index != 4; ++pol_index) {
       aocommon::Polarization pol = aocommon::polarization::IndexToStokes(pol_index);
       ImageFilename name(image_name);
       name.SetPolarization(pol);
+      std::unique_ptr<aocommon::FitsReader>& reader = readers[pol_index];
       reader = std::make_unique<aocommon::FitsReader>(name.GetPrefix(settings_) + "-" +
                                                       filename_kind + ".fits");
       images[pol_index] = Image(reader->ImageWidth(), reader->ImageHeight());
@@ -394,6 +397,7 @@ void PrimaryBeam::CorrectImages(aocommon::FitsWriter& writer, const ImageFilenam
       ImageFilename name(image_name);
       name.SetPolarization(pol);
       writer.SetPolarization(pol);
+      math::CopyPolarizationFrame(*readers[pol_index], writer);
       writer.Write(name.GetPrefix(settings_) + "-" + filename_kind + "-pb.fits",
                    images[pol_index].Data());
     }

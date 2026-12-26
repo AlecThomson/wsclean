@@ -1,5 +1,7 @@
 #include "observationinfo.h"
 
+#include <tuple>
+
 #include <casacore/measures/Measures/MDirection.h>
 #include <casacore/measures/Measures/MCDirection.h>
 #include <casacore/measures/Measures/MEpoch.h>
@@ -18,6 +20,8 @@ namespace wsclean {
 void ObservationInfo::Serialize(aocommon::SerialOStream& stream) const {
   stream.Double(phaseCentreRA)
       .Double(phaseCentreDec)
+      .Double(polRefRA)
+      .Double(polRefDec)
       .String(telescopeName)
       .String(observer)
       .String(fieldName);
@@ -26,14 +30,20 @@ void ObservationInfo::Serialize(aocommon::SerialOStream& stream) const {
 void ObservationInfo::Unserialize(aocommon::SerialIStream& stream) {
   stream.Double(phaseCentreRA)
       .Double(phaseCentreDec)
+      .Double(polRefRA)
+      .Double(polRefDec)
       .String(telescopeName)
       .String(observer)
       .String(fieldName);
 }
 
-ObservationInfo ReadObservationInfo(casacore::MeasurementSet& ms, size_t fieldId) {
-  ObservationInfo obsInfo;
+namespace {
+size_t FieldRow(size_t field_id) {
+  return (field_id == schaapcommon::reordering::MSSelection::kAllFields) ? 0 : field_id;
+}
 
+std::pair<double, double> ReadFieldDirection(casacore::MeasurementSet& ms, size_t field_id,
+                                             casacore::MSFieldEnums::PredefinedColumns column) {
   casacore::MSAntenna aTable = ms.antenna();
   size_t antennaCount = aTable.nrow();
   if (antennaCount == 0) throw std::runtime_error("No antennae in set");
@@ -41,20 +51,27 @@ ObservationInfo ReadObservationInfo(casacore::MeasurementSet& ms, size_t fieldId
       aTable, aTable.columnName(casacore::MSAntennaEnums::POSITION));
   casacore::MPosition ant1Pos = antPosColumn(0);
 
-  size_t fieldRow = (fieldId == schaapcommon::reordering::MSSelection::kAllFields) ? 0 : fieldId;
   casacore::MEpoch::ScalarColumn timeColumn(ms, ms.columnName(casacore::MSMainEnums::TIME));
   casacore::MSField fTable(ms.field());
-  casacore::MDirection::ScalarColumn phaseDirColumn(
-      fTable, fTable.columnName(casacore::MSFieldEnums::PHASE_DIR));
-  casacore::MDirection phaseDir = phaseDirColumn(fieldRow);
+  casacore::MDirection::ScalarColumn directionColumn(fTable, fTable.columnName(column));
+  casacore::MDirection direction = directionColumn(FieldRow(field_id));
   casacore::MEpoch curtime = timeColumn(0);
   casacore::MeasFrame frame(ant1Pos, curtime);
   casacore::MDirection::Ref j2000Ref(casacore::MDirection::J2000, frame);
-  casacore::MDirection j2000 = casacore::MDirection::Convert(phaseDir, j2000Ref)();
+  casacore::MDirection j2000 = casacore::MDirection::Convert(direction, j2000Ref)();
   casacore::Vector<double> j2000Val = j2000.getValue().get();
 
-  obsInfo.phaseCentreRA = j2000Val[0];
-  obsInfo.phaseCentreDec = j2000Val[1];
+  return {j2000Val[0], j2000Val[1]};
+}
+}  // namespace
+
+ObservationInfo ReadObservationInfo(casacore::MeasurementSet& ms, size_t fieldId) {
+  ObservationInfo obsInfo;
+
+  std::tie(obsInfo.phaseCentreRA, obsInfo.phaseCentreDec) =
+      ReadFieldDirection(ms, fieldId, casacore::MSFieldEnums::PHASE_DIR);
+  const size_t fieldRow = FieldRow(fieldId);
+  casacore::MSField fTable(ms.field());
 
   if (fTable.keywordSet().isDefined("WSCLEAN_DL") || fTable.keywordSet().isDefined("WSCLEAN_DM")) {
     throw std::runtime_error(
@@ -82,6 +99,10 @@ ObservationInfo ReadObservationInfo(casacore::MeasurementSet& ms, size_t fieldId
   obsInfo.fieldName = fieldNameColumn(fieldRow);
 
   return obsInfo;
+}
+
+std::pair<double, double> ReadDelayDirection(casacore::MeasurementSet& ms, size_t field_id) {
+  return ReadFieldDirection(ms, field_id, casacore::MSFieldEnums::DELAY_DIR);
 }
 
 }  // namespace wsclean

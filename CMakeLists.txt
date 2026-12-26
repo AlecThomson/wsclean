@@ -332,6 +332,7 @@ add_library(
   io/readinmemory.cpp
   io/wscfitswriter.cpp
   math/imageoperations.cpp
+  math/polarizationframe.cpp
   math/renderer.cpp
   math/subpixelrenderer.cpp
   math/fourierdomainrenderer.cpp

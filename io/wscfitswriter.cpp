@@ -9,6 +9,7 @@
 
 #include <schaapcommon/math/restoreimage.h>
 
+#include "../math/polarizationframe.h"
 #include "../math/renderer.h"
 
 #include "../model/bbsmodel.h"
@@ -36,6 +37,11 @@ WSCFitsWriter::WSCFitsWriter(double band_start_frequency, double band_end_freque
     setDeconvolutionResultKeywords(deconvolution->IterationNumber(), major_iteration);
   }
   if (is_model) _writer.SetUnit(aocommon::FitsWriter::JanskyPerPixel);
+  if (settings.correct_pa && (polarization == aocommon::Polarization::StokesQ ||
+                              polarization == aocommon::Polarization::StokesU)) {
+    // WSClean::RunClean() rotates the images with these keywords once all images are written.
+    math::SetFixedPolarizationFrame(_writer, observation_info.polRefRA, observation_info.polRefDec);
+  }
 }
 
 WSCFitsWriter::WSCFitsWriter(aocommon::FitsReader& templateReader) : _writer(templateReader) {
@@ -121,6 +127,7 @@ void WSCFitsWriter::copyWSCleanKeywords(aocommon::FitsReader& reader) {
     _writer.CopyStringKeywordIfExists(reader, strKeywords[i]);
   for (size_t i = 0; i != N_DBLKEYWORDS; ++i)
     _writer.CopyDoubleKeywordIfExists(reader, dblKeywords[i]);
+  math::CopyPolarizationFrame(reader, _writer);
 }
 
 void WSCFitsWriter::WriteImage(const std::string& suffix, const aocommon::Image& image) {

@@ -20,6 +20,7 @@ add_executable(
   main/jobs/tmfsimagesjob.cpp
   main/jobs/twriteimagesjob.cpp
   math/timageoperations.cpp
+  math/tpolarizationframe.cpp
   main/tmshelper.cpp
   math/trenderer.cpp
   main/tsettings.cpp

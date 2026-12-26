@@ -58,6 +58,11 @@ class Settings {
   bool has_shift = false;
   double shift_ra = 0.0;
   double shift_dec = 0.0;
+  // See -correct-pa.
+  bool correct_pa = false;
+  // Right ascension and declination in radians, see -pol-ref-direction. If empty, DELAY_DIR of the
+  // measurement sets is used.
+  std::optional<std::pair<double, double>> pol_ref_direction;
   double image_padding = 1.2;
   size_t width_for_nw_calculation = 0;
   size_t height_for_nw_calculation = 0;

@@ -39,6 +39,18 @@ BOOST_AUTO_TEST_CASE(validate_default_settings) {
   BOOST_CHECK_NO_THROW(settings.Validate());
 }
 
+BOOST_AUTO_TEST_CASE(validate_correct_pa) {
+  Settings settings = ValidSettings();
+  settings.correct_pa = true;
+  BOOST_CHECK_THROW(settings.Validate(), std::runtime_error);
+  settings.polarizations = {aocommon::Polarization::StokesQ, aocommon::Polarization::StokesU};
+  BOOST_CHECK_NO_THROW(settings.Validate());
+  settings.pol_ref_direction = {1.0, -1.0};
+  BOOST_CHECK_NO_THROW(settings.Validate());
+  settings.correct_pa = false;
+  BOOST_CHECK_THROW(settings.Validate(), std::runtime_error);
+}
+
 BOOST_AUTO_TEST_CASE(validate_multiscale_fits_mask) {
   Settings settings = ValidSettings();
   settings.fits_scales_mask = "scale-mask.fits";

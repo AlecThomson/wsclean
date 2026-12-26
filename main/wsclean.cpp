@@ -33,6 +33,7 @@
 #include "../idg/averagebeam.h"
 #include "../idg/idgmsgridder.h"
 
+#include "../math/polarizationframe.h"
 #include "../math/renderer.h"
 #include "../math/tophatconvolution.h"
 #include "../math/subpixelrenderer.h"
@@ -45,6 +46,8 @@
 #include <aocommon/fits/fitswriter.h>
 #include <aocommon/image.h>
 #include <aocommon/logger.h>
+#include <aocommon/imagecoordinates.h>
+#include <aocommon/radeccoord.h>
 #include <aocommon/uvector.h>
 #include <aocommon/units/angle.h>
 
@@ -57,6 +60,8 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <numeric>
+#include <optional>
 #include <ranges>
 
 #ifdef __GLIBC__
@@ -475,9 +480,63 @@ std::pair<double, double> WSClean::getLMShift() const {
   return std::make_pair(l_shift, m_shift);
 }
 
+std::pair<double, double> WSClean::GetPolarizationReference() const {
+  if (_settings.pol_ref_direction) return *_settings.pol_ref_direction;
+  if (!in_memory_data_.empty()) {
+    throw std::runtime_error(
+        "Correcting the polarization angles of in-memory data requires -pol-ref-direction.");
+  }
+
+  // Q and U of data with different directions are in different frames, and can't be corrected with
+  // a single rotation after they have been imaged together. Close to the poles, a small distance
+  // can still be a large rotation, so check both.
+  constexpr double kMaxDistance = M_PI / (180.0 * 60.0);
+  constexpr double kMaxRotation = 0.1 * M_PI / 180.0;
+  std::optional<std::pair<double, double>> reference;
+  for (const std::string& filename : _settings.filenames) {
+    casacore::MeasurementSet ms(filename);
+    std::vector<size_t> field_ids = _settings.field_ids;
+    if (field_ids.front() == MSSelection::kAllFields) {
+      field_ids.resize(ms.field().nrow());
+      std::iota(field_ids.begin(), field_ids.end(), 0);
+    }
+    for (size_t field_id : field_ids) {
+      const std::pair<double, double> direction = ReadDelayDirection(ms, field_id);
+      if (!reference) {
+        reference = direction;
+      } else if (aocommon::ImageCoordinates::AngularDistance(reference->first, reference->second,
+                                                             direction.first,
+                                                             direction.second) > kMaxDistance ||
+                 std::abs(math::PolarizationFrameAngle(direction.first, direction.second,
+                                                       reference->first, reference->second)) >
+                     kMaxRotation) {
+        throw std::runtime_error(
+            "The measurement sets or fields have different directions in DELAY_DIR. If their Q and "
+            "U are nevertheless all referenced to north at one direction, specify that direction "
+            "with -pol-ref-direction. Otherwise, their polarization angles can't be corrected "
+            "after imaging them together.");
+      }
+    }
+  }
+  return *reference;
+}
+
 void WSClean::RunClean() {
   _observationInfo = getObservationInfo();
   std::tie(_l_shift, _m_shift) = getLMShift();
+  if (_settings.correct_pa) {
+    std::tie(_observationInfo.polRefRA, _observationInfo.polRefDec) = GetPolarizationReference();
+    Logger::Info << "Stokes Q and U are referenced to north at "
+                 << aocommon::RaDecCoord::RaDecToString(_observationInfo.polRefRA,
+                                                        _observationInfo.polRefDec)
+                 << ", and will be rotated to north at each pixel.\n";
+    if (_settings.apply_primary_beam || _settings.apply_facet_beam ||
+        _settings.GriddingUsesATerms()) {
+      Logger::Warn << "Warning: -correct-pa is combined with a beam correction. This is only valid "
+                      "if the beam does not already set the polarization frame at each pixel, as "
+                      "it does for phased arrays.\n";
+    }
+  }
 
   const bool make_square =
       _settings.gridder_type == GridderType::IDG || _settings.gridder_type == GridderType::FacetIDG;
@@ -563,6 +622,10 @@ void WSClean::RunClean() {
           RunJobAndWait(MfsImagesJob(intervalIndex, _infoPerChannel, _infoForMFS, _ddPsfCount))
               ->info_for_mfs;
     }
+
+    // The MFS and beam-corrected images are made from the channel images, so rotate only once all
+    // images have been written.
+    if (_settings.correct_pa) math::CorrectPolarizationAngles(_settings, intervalIndex);
 
     // The PSF and residual caches are owned by the job scheduler.
     psf_images_ = nullptr;
@@ -859,7 +922,14 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     _modelImages.SetWSCFitsWriter(writer);
 
     Image buffer(_settings.trimmed_image_width, _settings.trimmed_image_height);
-    reader.Read(buffer.Data());
+    const Polarization counterpart =
+        polarization == Polarization::StokesQ ? Polarization::StokesU : Polarization::StokesQ;
+    math::ReadImageInFixedFrame(
+        _settings, reader, polarization,
+        ImageFilename::GetPrefix(_settings, counterpart, entry.outputChannelIndex,
+                                 entry.outputIntervalIndex, false) +
+            PredictModelFileSuffix(),
+        buffer);
     for (size_t j = 0; j != _settings.trimmed_image_width * _settings.trimmed_image_height; ++j) {
       if (!std::isfinite(buffer[j]))
         throw std::runtime_error(

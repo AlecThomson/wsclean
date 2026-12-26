@@ -292,6 +292,16 @@ Options can be:
 -shift <ra> <dec>
    Shift the phase centre to the given location. The shift is along
    the tangential plane.
+-correct-pa, and
+-no-correct-pa (default)
+   Rotate the final Stokes Q and U images to north at each pixel, as the IAU convention requires.
+   Without this, polarization angles are relative to north at a single direction, which is
+   increasingly wrong away from that direction and towards the poles. Requires imaging both Q and U.
+   Should not be used when the applied beam or solutions already set the polarization frame at each
+   pixel, as is the case for phased arrays.
+-pol-ref-direction <ra> <dec>
+   The direction at which Q and U are referenced to north before correction. Normally this is the
+   pointing direction of the antennas. Default: DELAY_DIR of the measurement sets.
 -facet-regions <facets.reg>
    Split the image into facets using the facet regions defined in  the facets.reg file. Default: off.
 -select-facets <facet-list>
@@ -1061,6 +1071,16 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
       settings.shift_ra = aocommon::RaDecCoord::ParseRA(argv[argi]);
       IncArgi(argi, argc);
       settings.shift_dec = aocommon::RaDecCoord::ParseDec(argv[argi]);
+    } else if (param == "correct-pa") {
+      settings.correct_pa = true;
+    } else if (param == "no-correct-pa") {
+      settings.correct_pa = false;
+    } else if (param == "pol-ref-direction") {
+      IncArgi(argi, argc);
+      const double ra = aocommon::RaDecCoord::ParseRA(argv[argi]);
+      IncArgi(argi, argc);
+      const double dec = aocommon::RaDecCoord::ParseDec(argv[argi]);
+      settings.pol_ref_direction = {ra, dec};
     } else if (param == "channels-out") {
       IncArgi(argi, argc);
       settings.channels_out = ParseSizeT(argv[argi], "channels-out");

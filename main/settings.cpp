@@ -52,6 +52,16 @@ void Settings::Validate() const {
 
     if (pixel_scale_x == 0.0 || pixel_scale_y == 0.0)
       throw std::runtime_error("Invalid pixel scale given: one direction was set to zero.");
+
+    if (correct_pa && (polarizations.count(Polarization::StokesQ) == 0 ||
+                       polarizations.count(Polarization::StokesU) == 0)) {
+      throw std::runtime_error(
+          "Correcting the polarization angles (-correct-pa) requires imaging both Stokes Q and U, "
+          "e.g. with -pol iquv or -pol qu.");
+    }
+    if (pol_ref_direction && !correct_pa) {
+      throw std::runtime_error("-pol-ref-direction has no effect without -correct-pa.");
+    }
   } else if (mode == PredictMode) {
     if (joined_frequency_deconvolution)
       throw std::runtime_error(

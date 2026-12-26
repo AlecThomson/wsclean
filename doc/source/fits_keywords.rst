@@ -48,6 +48,15 @@ WSClean adds the following non-standard keywords to its output FITS files:
                 WSCNORMF is available since WSClean 2.
     WSCTHRES -- Manually applied threshold
 
+With ``-correct-pa`` (see :doc:`polarizations and weights <polarizations_and_weights>`), the Stokes Q and U images also have these keywords:
+
+.. code-block:: text
+
+    POLFRAME -- NORTH if Q and U are relative to north at each pixel, or FIXED if they are
+                relative to north at the direction given by POLRA and POLDEC.
+    POLRA / POLDEC -- direction in degrees at which Q and U are referenced to north before
+                correction. For NORTH images, this is used to undo the correction.
+
 Cleaning
 --------
    

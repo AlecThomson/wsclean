@@ -1,5 +1,6 @@
 #include "imageoperations.h"
 
+#include "polarizationframe.h"
 #include "../io/fitsiomutex.h"
 #include "../io/wscfitswriter.h"
 
@@ -316,6 +317,7 @@ void RenderMFSImage(const Settings& settings, const OutputChannelInfo& mfs_info,
 
   Logger::Info << "Writing " << mfs_prefix << "-image" << postfix << "...\n";
   aocommon::FitsWriter image_writer(residual_reader);
+  CopyPolarizationFrame(residual_reader, image_writer);
   fits_lock.lock();
   image_writer.Write(mfs_prefix + "-image" + postfix, image.data());
 }

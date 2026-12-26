@@ -20,6 +20,7 @@
 #include "../io/imagefilename.h"
 #include "../io/parsetreader.h"
 
+#include "../math/polarizationframe.h"
 #include "../structures/imagingtable.h"
 
 #include "../main/settings.h"
@@ -538,6 +539,7 @@ void IdgMsGridder::SavePBCorrectedImages(aocommon::FitsWriter& writer,
     }
 
     writer.SetPolarization(pol);
+    math::CopyPolarizationFrame(reader, writer);
     writer.Write(name.GetPrefix(settings) + "-" + filenameKind + "-pb.fits", image.Data());
   }
 }

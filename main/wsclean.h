@@ -121,6 +121,8 @@ class WSClean {
 
   ObservationInfo getObservationInfo() const;
   std::pair<double, double> getLMShift() const;
+  /// Direction at which the gridded Q and U are referenced to north, see -pol-ref-direction.
+  std::pair<double, double> GetPolarizationReference() const;
 
   MSSelection selectInterval(MSSelection& fullSelection, size_t intervalIndex);
 
