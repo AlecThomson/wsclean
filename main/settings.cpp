@@ -189,6 +189,14 @@ void Settings::Validate() const {
         "-shared-facet-reads.");
   }
 
+  if (use_wgridrs) {
+#ifndef BUILD_WGRIDRS
+    throw std::runtime_error("WSClean not built with wgridrs support");
+#endif
+  } else if (wgridrs_gpu != -1) {
+    throw std::runtime_error("-wgridrs-gpu requires -gridder wgridrs");
+  }
+
   if (gridder_type == GridderType::WTowers) {
 #ifndef BUILD_WTOWERS
     throw std::runtime_error("WSClean not built with w-towers support");

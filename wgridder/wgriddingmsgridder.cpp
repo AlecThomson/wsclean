@@ -1,6 +1,9 @@
 #include "wgriddingmsgridder.h"
 
 #include "wgridder.h"
+#ifdef BUILD_WGRIDRS
+#include "wgridrsgridder.h"
+#endif
 
 #include "../gridding/msgriddermanager.h"
 #include "../msproviders/msreaders/msreader.h"
@@ -41,14 +44,23 @@ WGriddingMSGridder::WGriddingMSGridder(const Settings& settings, const Resources
 WGriddingMSGridder::~WGriddingMSGridder() = default;
 
 std::unique_ptr<WGridderBase> WGriddingMSGridder::MakeGridder(size_t width, size_t height) const {
+  const auto make_gridder = [&]<typename NumT>() -> std::unique_ptr<WGridderBase> {
+#ifdef BUILD_WGRIDRS
+    if (GetSettings().use_wgridrs) {
+      return std::make_unique<WgridrsGridder<NumT>>(
+          ActualInversionWidth(), ActualInversionHeight(), width, height, ActualPixelSizeX(),
+          ActualPixelSizeY(), LShift(), MShift(), resources_.NCpus(), accuracy_,
+          GetSettings().wgridrs_gpu);
+    }
+#endif
+    return std::make_unique<WGridder<NumT>>(ActualInversionWidth(), ActualInversionHeight(), width,
+                                            height, ActualPixelSizeX(), ActualPixelSizeY(),
+                                            LShift(), MShift(), resources_.NCpus(), accuracy_, 0);
+  };
   if (accuracy_ <= 1.01e-5) {
-    return std::make_unique<WGridder<double>>(ActualInversionWidth(), ActualInversionHeight(),
-                                              width, height, ActualPixelSizeX(), ActualPixelSizeY(),
-                                              LShift(), MShift(), resources_.NCpus(), accuracy_, 0);
+    return make_gridder.template operator()<double>();
   } else {
-    return std::make_unique<WGridder<float>>(ActualInversionWidth(), ActualInversionHeight(), width,
-                                             height, ActualPixelSizeX(), ActualPixelSizeY(),
-                                             LShift(), MShift(), resources_.NCpus(), accuracy_, 0);
+    return make_gridder.template operator()<float>();
   }
 }
 

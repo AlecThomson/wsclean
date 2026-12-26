@@ -39,6 +39,8 @@ option(PORTABLE "Build portable binaries (with slightly decreased performance)"
 option(BUILD_PACKAGES "Build Debian packages" OFF)
 option(ENABLE_WTOWERS
        "Enable compiling w-towers gridder (requires ska-sdp-func library)" OFF)
+option(ENABLE_WGRIDRS
+       "Enable compiling wgridrs gridder (requires wgridrs library)" OFF)
 
 # aocommon
 FetchContent_Declare(
@@ -112,6 +114,12 @@ if(ENABLE_WTOWERS)
 else(ENABLE_WTOWERS)
   message(STATUS "Disabling w-towers gridder.")
 endif(ENABLE_WTOWERS)
+
+if(ENABLE_WGRIDRS)
+  find_package(wgridrs REQUIRED)
+  message(STATUS "Enabling wgridrs gridder.")
+  add_definitions(-DBUILD_WGRIDRS)
+endif()
 
 find_package(
   HDF5
@@ -382,6 +390,7 @@ add_library(
   system/pythonfilepath.cpp
   ${IDG_FILES}
   ${MPI_CPP_FILES}
+  $<$<BOOL:${ENABLE_WGRIDRS}>:wgridder/wgridrsgridder.cpp>
   $<$<BOOL:${ENABLE_WTOWERS}>:wtowers/wtowersmsgridder.cpp>)
 
 # A number of files perform the 'core' high-performance floating point
@@ -404,6 +413,7 @@ set_property(TARGET wsclean-object PROPERTY POSITION_INDEPENDENT_CODE 1)
 
 target_link_libraries(
   wsclean-object PRIVATE schaapcommon schaapthreading
+                         $<$<BOOL:${ENABLE_WGRIDRS}>:wgridrs::wgridrs>
                          $<$<BOOL:${ENABLE_WTOWERS}>:${SKA_SDP_FUNC_LIBRARY}>)
 
 set(EXTERNAL_LIBRARIES

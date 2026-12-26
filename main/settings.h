@@ -173,6 +173,10 @@ class Settings {
   size_t dd_psf_grid_width = 1;
   DirectFTPrecision direct_ft_precision = DirectFTPrecision::Double;
   double gridder_accuracy = 0.0f;
+  /// Whether the w-gridder uses the wgridrs library instead of DUCC.
+  bool use_wgridrs = false;
+  /// Index of the GPU for wgridrs, or -1 for the CPU.
+  int wgridrs_gpu = -1;
   // TODO: W-towers parameters should be determined automatically from
   // gridder accuracy. Will need systematic testing / optimisation
   int wtowers_subgrid_size = 256;

@@ -22,6 +22,9 @@
 #endif
 
 #include <fftw3.h>
+#ifdef BUILD_WGRIDRS
+#include <wgridrs.h>
+#endif
 
 #include <algorithm>
 #include <iostream>
@@ -286,7 +289,8 @@ Options can be:
    Subtract the model from the data column in the first iteration. This can be used to reimage
    an already cleaned image, e.g. at a different resolution.
 -gridder <type>
-   Set gridder type: direct-ft, idg, wgridder, or wstacking. Default: wgridder.
+   Set gridder type: direct-ft, idg, wgridder, wgridrs, or wstacking. Default: wgridder.
+   The wgridrs gridder does the same as wgridder, but can use a GPU.
 -channels-out <count>
    Splits the bandwidth and makes count nr. of images. Default: 1.
 -shift <ra> <dec>
@@ -352,6 +356,8 @@ Options can be:
 -wgridder-accuracy <value>
    Set the w-gridding accuracy. Default: 1e-4
    Useful range: 1e-2 to 1e-6
+-wgridrs-gpu <index>
+   Run the wgridrs gridder on the GPU with this index, starting from 0. Default: use the CPU.
 -wtowers-subgrid-size <value>
    Set w-towers subgrid size. Default: 256
 -wtowers-kernel-size <value>
@@ -742,6 +748,9 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
         Logger::Info << "IDG is available.\n";
 #endif
         Logger::Info << "WGridder is available.\n";
+#ifdef BUILD_WGRIDRS
+        Logger::Info << "wgridrs " << wgridrs_version() << " is available.\n";
+#endif
 #ifdef BUILD_WTOWERS
         Logger::Info << "W-Towers is available.\n";
 #endif
@@ -1481,6 +1490,7 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     } else if (param == "gridder") {
       IncArgi(argi, argc);
       const std::string gridder_str = argv[argi];
+      settings.use_wgridrs = gridder_str == "wgridrs";
       if (gridder_str == "idg") {
 #if !defined(HAVE_IDG)
         throw std::runtime_error(
@@ -1498,6 +1508,8 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
         settings.gridder_type = GridderType::FacetIDG;
         settings.min_grid_resolution = false;
       } else if (gridder_str == "wgridder") {
+        settings.gridder_type = GridderType::WGridder;
+      } else if (gridder_str == "wgridrs") {
         settings.gridder_type = GridderType::WGridder;
       } else if (gridder_str == "wtowers") {
         settings.gridder_type = GridderType::WTowers;
@@ -1533,6 +1545,9 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     } else if (param == "wgridder-accuracy") {
       IncArgi(argi, argc);
       settings.gridder_accuracy = ParseDouble(argv[argi], 0.0, "wgridder-accuracy", false);
+    } else if (param == "wgridrs-gpu") {
+      IncArgi(argi, argc);
+      settings.wgridrs_gpu = ParseSizeT(argv[argi], "wgridrs-gpu");
     } else if (param == "wtowers-accuracy") {
       IncArgi(argi, argc);
       settings.gridder_accuracy = ParseDouble(argv[argi], 0.0, "wtowers-accuracy", false);

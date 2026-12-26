@@ -48,3 +48,17 @@ parallelization that can be controlled using the ``-j`` parameter.
 The w-gridder is available since :doc:`WSClean version 2.9 <changelogs/v2.9>`,
 and was further improved in speed in versions
 :doc:`2.10 <changelogs/v2.10>` and :doc:`3.0 <changelogs/v3.0>`.
+
+Using a GPU
+-----------
+
+The w-gridder can also run on a GPU, by using the
+`wgridrs <https://github.com/AlecThomson/wgrid-rs>`_ library instead of DUCC. WSClean has to be
+compiled with ``-DENABLE_WGRIDRS=ON``, and the library has to be built for the kind of GPU.
+The following flags select it::
+
+    wsclean -gridder wgridrs -wgridrs-gpu 0 ...
+
+Here, ``0`` is the index of the GPU. Without ``-wgridrs-gpu``, the library uses the CPU. All other
+options work as with ``-gridder wgridder``, including ``-wgridder-accuracy``. The result has the
+requested accuracy with either library, but is not exactly the same.
