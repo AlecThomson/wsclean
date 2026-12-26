@@ -291,6 +291,7 @@ add_library(
   wgridder/wgriddingmsgridder.cpp
   wgridder/wgridder_float.cpp
   wgridder/wgridder_double.cpp
+  wgridder/visibilitycallback.cpp
   main/commandline.cpp
   main/imageweightinitializer.cpp
   main/jobs/channelresetmodelcolumnsjob.cpp
@@ -390,7 +391,8 @@ add_library(
 set_source_files_properties(
   wsclean/directmsgridder.cpp wsclean/wstackinggridder.cpp
   wgridder/wgridder_float.cpp wgridder/wgridder_double.cpp
-  gridding/msgriddermanager.cpp PROPERTIES COMPILE_FLAGS "-ffast-math")
+  wgridder/visibilitycallback.cpp gridding/msgriddermanager.cpp
+  PROPERTIES COMPILE_FLAGS "-ffast-math")
 
 # GCC only vectorizes the conversion of uv coordinates to weight grid cells if
 # floating point operations may not trap. Unlike -ffast-math, this does not

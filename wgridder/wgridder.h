@@ -3,13 +3,10 @@
 
 #include <algorithm>
 
+#include "visibilitycallback.h"
 #include "wgridderbase.h"
 
 namespace wsclean {
-// A plain function pointer: a std::function costs an extra call per visibility.
-using VisibilityCallbackFunction = const std::complex<float>(size_t,
-                                                             const VisibilityCallbackData &);
-
 /**
  * VisibilityCallbackBuffer implements a virtual buffer replacement to the
  * `cmav` that would ordinarily be used to pass visibility data into DUCC.
@@ -56,92 +53,6 @@ class VisibilityCallbackBuffer : public TInfo {
   const VisibilityCallbackData &data_;
   VisibilityCallbackFunction *visibility_callback_;
 };
-
-namespace internal {
-/**
- * VisibilityCallback implements the logic required by @ref
- * VisibilityCallbackBuffer::raw This is deliberately isolated into a standalone
- * function that can be passed into @ref VisibilityCallbackBuffer as a
- * function pointer in order to break coupling with DUCC.
- * @ref VisibilityCallbackBuffer is passed into DUCC as a template paramater and
- * therefore for each different instance/type of @ref VisibilityCallbackBuffer a
- * new/different instantiation of DUCC is created. This leads to longer compile
- * times and larger binaries, which is especially problematic for builds with
- * debug symbols. By breaking the coupling we avoid these multiple
- * instantiations. Removing this decoupling would theoretically remove some
- * "function call" overhead which potentially might improve performance, however
- * testing at the time of this writing code showed that doing so actually harmed
- * performance and that the decoupled code outperformed the coupled code by
- * about 5%
- *
- * With irregular data (`IsIrregular`), such as multi-band data or frequency
- * BDA, every row has its own data descriptor and thus its own band and number
- * of channels. Row `r` then holds the visibilities with an
- * index in [RowOffset(r), RowOffset(r + 1)), see @ref RowLookup.
- */
-template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-          bool HasH5Parm, bool RotateDdPsf, bool SmearPsf, bool IsIrregular>
-const std::complex<float> VisibilityCallback(size_t index, const VisibilityCallbackData &data) {
-  MsGridder *gridder = data.gridder;
-  const double *uvws = data.uvws;
-  // Calculate offsets
-  size_t row;
-  size_t channel;
-  if constexpr (IsIrregular) {
-    // This is done for every visibility. A binary search over the row
-    // offsets was measured to take a large part of the gridding time, which
-    // is why a lookup is used.
-    row = data.row_lookup->FindRow(index);
-    channel = index - data.row_lookup->RowOffset(row);
-  } else {
-    row = index / data.n_channels;
-    channel = index % data.n_channels;
-  }
-  const size_t data_desc_id = IsIrregular ? data.data_desc_ids[row] : data.data_desc_id;
-  const aocommon::BandData &selected_band =
-      IsIrregular ? (*data.bands)[data_desc_id] : data.selected_band;
-  const size_t n_channels = IsIrregular ? selected_band.ChannelCount() : data.n_channels;
-  std::complex<float> visibilities_temp[NPolarizations];
-  std::copy_n(&data.visibilities[index * NPolarizations], NPolarizations, visibilities_temp);
-
-  // Apply the rotation of a direction-dependent PSF and the smearing of a PSF.
-  // These depend on the direction of the facet, so they can not be applied to
-  // the shared buffer.
-  if constexpr (RotateDdPsf) {
-    double dl = gridder->LShift();
-    double dm = gridder->MShift();
-    gridder->RotateSingleVisibilityToPhaseCenter<NPolarizations>(
-        dl, dm, channel, selected_band, uvws + (row * 3), &visibilities_temp[0]);
-  }
-  if constexpr (SmearPsf) {
-    const float smearing_factor = gridder->GetVisibilityModifier().TimeFrequencySmearingFactor(
-        uvws + (row * 3), data.intervals[row], selected_band, channel);
-    for (std::complex<float> &visibility : visibilities_temp) visibility *= smearing_factor;
-  }
-
-  // Apply correction. A psf without corrections only uses this callback for its
-  // rotation and smearing, and then has no antennas or time offsets.
-  if constexpr (ApplyBeam || HasH5Parm) {
-    // Retrieve value for offsets
-    const std::pair<size_t, size_t> &antenna_pair = data.antennas[row];
-    const size_t &time_offset = data.time_offsets[row];
-    const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> empty_beam_response;
-    const aocommon::VectorMap<std::vector<aocommon::MC2x2F>> &cached_beam_response =
-        ApplyBeam ? data.beam_response.GetCachedBeamResponseForRow(row) : empty_beam_response;
-    const std::complex<float> *parm_response =
-        IsIrregular ? data.band_parm_responses[data_desc_id] : data.parm_response;
-    gridder->FindAndApplySingleCorrection<Mode, NParms, ModifierBehaviour::kApply, ApplyBeam,
-                                          ApplyForward, HasH5Parm>(
-        parm_response, channel, n_channels, data_desc_id, data.n_antennas, visibilities_temp,
-        nullptr, antenna_pair.first, antenna_pair.second, time_offset, nullptr,
-        cached_beam_response);
-  }
-  if constexpr (NPolarizations > 1) {
-    internal::CollapseData<NPolarizations>(1, visibilities_temp, gridder->Polarization());
-  }
-  return visibilities_temp[0];
-}
-}  // namespace internal
 
 /* Memory usage of this gridder is:
    between calls:
@@ -368,54 +279,6 @@ class WGridder final : public WGridderBase {
         sigma_min, sigma_max, -l_shift_, -m_shift_, kAllowNShift);
     for (size_t i = 0; i < trimmed_width_ * trimmed_height_; ++i) image_[i] += tdirty.raw(i);
   }
-
-  // Each of the following versions of CreateAndAddInversionMs converts the
-  // first parameter into a template argument and then passes the rest of the
-  // parameters on to the next call.
-  // We add multiple template parameters in a chain to avoid an exponential
-  // explosion of boilerplate code.
-  // Sorted and numbered in the order that they will be called.
-  void CreateAndAddInversionMs(GainMode mode, size_t n_polarizations, size_t n_parms,
-                               bool apply_beam, bool apply_forward, bool has_h5_parm, size_t n_rows,
-                               const double *uvws, const ducc0::cmav<double, 1> &frequencies,
-                               VisibilityCallbackData &data);
-  template <GainMode Mode>
-  void CreateAndAddInversionMs2(size_t n_polarizations, size_t n_parms, bool apply_beam,
-                                bool apply_forward, bool has_h5_parm, size_t n_rows,
-                                const double *uvws, const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
-  template <GainMode Mode, size_t NPolarizations>
-  void CreateAndAddInversionMs3(size_t n_parms, bool apply_beam, bool apply_forward,
-                                bool has_h5_parm, size_t n_rows, const double *uvws,
-                                const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
-  template <GainMode Mode, size_t NPolarizations, size_t NParms>
-  void CreateAndAddInversionMs4(bool apply_beam, bool apply_forward, bool has_h5_parm,
-                                size_t n_rows, const double *uvws,
-                                const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
-  template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam>
-  void CreateAndAddInversionMs5(bool apply_forward, bool has_h5_parm, size_t n_rows,
-                                const double *uvws, const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
-  template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward>
-  void CreateAndAddInversionMs6(bool has_h5_parm, size_t n_rows, const double *uvws,
-                                const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
-  template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-            bool HasH5Parm>
-  void CreateAndAddInversionMs7(size_t n_rows, const double *uvws,
-                                const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
-  // Construct a VisibilityCallbackBuffer object using the remaining paramaters
-  // and templatized based on all the paramaters that previous calls in the
-  // template chain have parsed.
-  // Call AddInversionMs with the constructed callback object.
-  template <GainMode Mode, size_t NPolarizations, size_t NParms, bool ApplyBeam, bool ApplyForward,
-            bool HasH5Parm, bool RotateDdPsf, bool SmearPsf>
-  void CreateAndAddInversionMs8(size_t n_rows, const double *uvws,
-                                const ducc0::cmav<double, 1> &frequencies,
-                                VisibilityCallbackData &data);
 };
 
 // Prevent implicit instantiation of these templates as they are costly.
