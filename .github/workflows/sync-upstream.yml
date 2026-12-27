@@ -1,16 +1,16 @@
-# Keep master, main and wgridrs up to date with upstream master on GitLab.
+# Keep master, github and wgridrs up to date with upstream master on GitLab.
 #
 # master is an exact copy of upstream and is only ever fast-forwarded.
 #
-# main and wgridrs have commits of their own, so upstream is merged into them.
+# github and wgridrs have commits of their own, so upstream is merged into them.
 # Never rebase or force-push wgridrs: AlecThomson/wgrid-rs has it as a submodule
 # and refers to its commits. Both merge from GitLab directly. In particular,
-# never merge main into wgridrs, which is to go upstream without this file.
+# never merge github into wgridrs, which is to go upstream without this file.
 #
 # If a branch cannot be updated, its job fails and the branch is left untouched.
-# This file is on main because scheduled workflows only run from the default
+# This file is on github because scheduled workflows only run from the default
 # branch.
-name: Sync master, main and wgridrs from GitLab
+name: Sync master, github and wgridrs from GitLab
 
 on:
   schedule:
@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [main, wgridrs]
+        branch: [github, wgridrs]
     env:
       BRANCH: ${{ matrix.branch }}
     steps:
