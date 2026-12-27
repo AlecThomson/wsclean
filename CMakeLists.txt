@@ -392,6 +392,7 @@ add_library(
   ${IDG_FILES}
   ${MPI_CPP_FILES}
   $<$<BOOL:${ENABLE_WGRIDRS}>:wgridder/wgridrsgridder.cpp>
+  $<$<AND:$<BOOL:${ENABLE_WGRIDRS}>,$<BOOL:${EVERYBEAM_FOUND}>>:wgridder/wgridrsatermgridder.cpp>
   $<$<BOOL:${ENABLE_WTOWERS}>:wtowers/wtowersmsgridder.cpp>)
 
 # A number of files perform the 'core' high-performance floating point

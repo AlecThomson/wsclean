@@ -193,6 +193,22 @@ void Settings::Validate() const {
 #ifndef BUILD_WGRIDRS
     throw std::runtime_error("WSClean not built with wgridrs support");
 #endif
+    if (GriddingUsesATerms()) {
+#ifndef HAVE_EVERYBEAM
+      throw std::runtime_error("Gridding with a-terms requires WSClean to be built with EveryBeam");
+#endif
+      if (wgridrs_gpu == -1)
+        throw std::runtime_error("wgridrs needs a GPU to apply a-terms: specify -wgridrs-gpu");
+      if (polarizations != std::set{aocommon::Polarization::StokesI})
+        throw std::runtime_error("wgridrs can only apply a-terms to Stokes I images yet");
+      if (!facet_region_filename.empty() || dd_psf_grid_width > 1 || dd_psf_grid_height > 1)
+        throw std::runtime_error(
+            "wgridrs can not combine a-terms with facets or direction-dependent PSFs yet");
+      if (apply_primary_beam)
+        throw std::runtime_error("-apply-primary-beam can not be combined with a-terms");
+      if (baseline_dependent_averaging_in_wavelengths != 0.0)
+        throw std::runtime_error("wgridrs can not combine a-terms with -baseline-averaging yet");
+    }
   } else if (wgridrs_gpu != -1) {
     throw std::runtime_error("-wgridrs-gpu requires -gridder wgridrs");
   }
@@ -315,9 +331,11 @@ void Settings::Validate() const {
     }
   }
 
-  if (grid_with_beam && gridder_type != GridderType::IDG)
+  const bool gridder_has_aterms = gridder_type == GridderType::IDG || use_wgridrs;
+  if (grid_with_beam && !gridder_has_aterms)
     throw std::runtime_error(
-        "Can't grid with the beam without IDG: specify '-use-idg' to use IDG.");
+        "Can't grid with the beam without IDG or wgridrs: specify '-gridder idg' or "
+        "'-gridder wgridrs'.");
   if (grid_with_beam && apply_primary_beam)
     throw std::runtime_error(
         "Can't simultaneously grid with the beam and apply the average beam: "
@@ -327,8 +345,10 @@ void Settings::Validate() const {
         "Use of an aterm config file can't be combined with -grid-with-beam: "
         "add the beam to your aterm config and remove -grid-with-beam from the "
         "command line");
-  if (gridder_type != GridderType::IDG && !aterm_config_filename.empty())
-    throw std::runtime_error("Use of an aterm config file required IDG enabled: add -use-idg");
+  if (!gridder_has_aterms && !aterm_config_filename.empty())
+    throw std::runtime_error(
+        "Use of an aterm config file requires IDG or wgridrs: specify '-gridder idg' or "
+        "'-gridder wgridrs'.");
 
   if (baseline_dependent_averaging_in_wavelengths != 0.0) {
     if (force_no_reorder)
@@ -738,7 +758,9 @@ Polarization Settings::GetProviderPolarization(Polarization entry_polarization) 
   const bool xx_and_yy = polarizations == std::set{Polarization::XX, Polarization::YY};
   const bool stokes_i =
       polarizations.size() == 1 && (*polarizations.begin()) == aocommon::Polarization::StokesI;
-  if (gridder_type == GridderType::IDG) {
+  if (use_wgridrs && GriddingUsesATerms()) {
+    return aocommon::Polarization::DiagonalInstrumental;
+  } else if (gridder_type == GridderType::IDG) {
     if (stokes_i) {
       if ((dd_psf_grid_width > 1 || dd_psf_grid_height > 1) && grid_with_beam) {
         return aocommon::Polarization::StokesI;

@@ -354,11 +354,11 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResu
     storeAverageBeam(entry, facet_result.averageBeam);
 
     if (isFirstInversion && _settings.GriddingUsesATerms()) {
-      Logger::Info << "Writing IDG beam image...\n";
+      Logger::Info << "Writing beam image...\n";
       ImageFilename imageName(entry.outputChannelIndex, entry.outputIntervalIndex);
       if (!facet_result.averageBeam || facet_result.averageBeam->Empty()) {
         throw std::runtime_error(
-            "Trying to write the IDG beam while the beam has not been computed "
+            "Trying to write the beam while the beam has not been computed "
             "yet.");
       }
       SaveBeamImage(entry, imageName, _settings, _observationInfo.phaseCentreRA,

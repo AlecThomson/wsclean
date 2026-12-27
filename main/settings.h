@@ -185,6 +185,8 @@ class Settings {
   double wtowers_padding = 1.5;
   double wtowers_w_padding = 1.5;
   std::string aterm_config_filename;
+  /// Width of the kernel for the a-terms in uv cells. With wgridrs, zero derives
+  /// it from the diameter of the dishes.
   double aterm_kernel_size = 5.0;
   bool grid_with_beam = false;
   double beam_aterm_update_time = 300.0;  // in seconds.
@@ -345,7 +347,7 @@ class Settings {
   /**
    * True when the imaging uses any of the methods to apply a beam.
    * A beam can be applied through facetting (with solutions or beam),
-   * through gridding with the beam using IDG or by correcting for the beam
+   * through gridding with the beam or by correcting for the beam
    * in image space after imaging.
    */
   bool UsesBeam() const {

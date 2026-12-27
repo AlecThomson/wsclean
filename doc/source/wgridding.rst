@@ -62,3 +62,13 @@ The following flags select it::
 Here, ``0`` is the index of the GPU. Without ``-wgridrs-gpu``, the library uses the CPU. All other
 options work as with ``-gridder wgridder``, including ``-wgridder-accuracy``. The result has the
 requested accuracy with either library, but is not exactly the same.
+
+On a GPU, wgridrs can also apply a-terms while gridding, such as the primary beam::
+
+    wsclean -gridder wgridrs -wgridrs-gpu 0 -grid-with-beam ...
+
+The options and output images are those that :doc:`image_domain_gridding` describes, and
+``-aterm-config`` works as explained in :doc:`idg_a_term_correction`. For the primary beam, the width
+of the kernel follows from the diameters of the dishes in the measurement set, unless
+``-aterm-kernel-size`` is given. This is only possible for Stokes I images for now, and not together
+with facets or baseline-dependent averaging.

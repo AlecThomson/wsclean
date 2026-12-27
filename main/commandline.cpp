@@ -381,15 +381,18 @@ Options can be:
   ** A-TERM GRIDDING **
 -aterm-config <filename>
    Specify a parameter set describing how a-terms should be applied. Please refer to the documentation for
-   details of the configuration file format. Applying a-terms is only possible when IDG is enabled.
+   details of the configuration file format. Applying a-terms is only possible with the idg gridder,
+   or with the wgridrs gridder on a GPU.
 -grid-with-beam
-   Apply a-terms to correct for the primary beam. This is only possible when IDG is enabled.
+   Apply a-terms to correct for the primary beam. This is only possible with the idg gridder, or with
+   the wgridrs gridder on a GPU.
 -beam-aterm-update <seconds>
    Set the ATerm update time in seconds. The default is every 300 seconds.
    It also sets the interval over which to calculate the primary beam when using
    -apply-primary-beam when not gridding with the beam.
 -aterm-kernel-size <double>
-   Kernel size reserved for aterms by IDG.
+   Width in uv cells of the kernel reserved for aterms. With -aterm-config, the default is 16. Otherwise it
+   is 5 for the idg gridder, and depends on the diameter of the dishes for the wgridrs gridder.
 -apply-facet-solutions <path-to-file> <name1[,name2]>
    Apply solutions from the provided (h5) file per facet when gridding facet based images.
    Provided file is assumed to be in H5Parm format.
@@ -1612,7 +1615,8 @@ bool CommandLine::ParseWithoutValidation(WSClean& wsclean, int argc, const char*
     settings.gridder_accuracy = 1e-4;
   }
 
-  const size_t defaultAtermSize = settings.aterm_config_filename.empty() ? 5 : 16;
+  const size_t defaultAtermSize =
+      !settings.aterm_config_filename.empty() ? 16 : (settings.use_wgridrs ? 0 : 5);
   settings.aterm_kernel_size = atermKernelSize.value_or(defaultAtermSize);
 
   settings.mf_weighting =

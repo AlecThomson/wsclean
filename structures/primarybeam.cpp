@@ -412,9 +412,10 @@ PrimaryBeamImageSet PrimaryBeam::Load(const ImageFilename& image_name,
   // correction, so we can assume that the first element is always required:
   assert(*elements.begin() == 0);
   const bool use_squared_beam = settings_.UseFacetCorrections();
-  if (use_squared_beam || settings_.gridder_type == GridderType::IDG) {
+  if (use_squared_beam || settings_.gridder_type == GridderType::IDG ||
+      settings_.GriddingUsesATerms()) {
     PrimaryBeamImageSet beam_images;
-    // IDG and facet-based imaging produce only a Stokes I beam, and images
+    // Gridding with a-terms and facet-based imaging produce only a Stokes I beam, and images
     // have already been corrected for the rest. Currently we just load that
     // beam into the 4 diagonal entries. This is a bit wasteful so might
     // require a better strategy for big images.

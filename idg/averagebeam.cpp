@@ -90,7 +90,7 @@ std::unique_ptr<AverageBeam> AverageBeam::Load(const CachedImageSet& scalar_cach
     // height. This makes these images not easy to interpret, but it avoids
     // having to reshuffle the data, and they are only for temporary storage,
     // not for interpretation.
-    assert(!matrix_cache.Empty());
+    if (matrix_cache.Empty()) return result;
     const std::pair<size_t, size_t> matrix_dimensions = matrix_cache.GetImageDimensions();
     result->matrix_width_ = matrix_dimensions.first / (kNPolarizations * kNPolarizations * 2);
     result->matrix_height_ = matrix_dimensions.second;
@@ -113,6 +113,7 @@ void AverageBeam::Store(CachedImageSet& scalar_cache, CachedImageSet& matrix_cac
                        false);
 
     // Matrix beam
+    if (!matrix_inverse_beam_) return;
     matrix_cache.SetImageDimensions(matrix_width_ * kNPolarizations * kNPolarizations * 2,
                                     matrix_height_);
     matrix_cache.Store(reinterpret_cast<float*>(matrix_inverse_beam_->data()),

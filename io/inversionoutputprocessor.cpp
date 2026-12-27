@@ -108,10 +108,11 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
       std::vector<aocommon::Image>& images = pol_image_pair.second;
       const aocommon::Polarization polarization = pol_image_pair.first;
       for (size_t i = 0; i != images.size(); ++i) {
-        // IDG performs normalization on the dirty images, so only normalize if
-        // not using IDG
-        const double psf_factor =
-            settings_.gridder_type == GridderType::IDG ? 1.0 : channel_info.psfNormalizationFactor;
+        // Gridders that apply a-terms normalize the dirty images, and so does
+        // IDG without them.
+        const bool is_normalized =
+            settings_.gridder_type == GridderType::IDG || settings_.GriddingUsesATerms();
+        const double psf_factor = is_normalized ? 1.0 : channel_info.psfNormalizationFactor;
         images[i] *= psf_factor * job_.spectral_index_correction;
         const bool is_imaginary = i == 1;
         StoreAndCombineXYandYX(facet_index, facet, polarization, is_imaginary, images[i]);

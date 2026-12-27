@@ -33,6 +33,9 @@
 #include "../structures/numberlist.h"
 #include "../structures/resources.h"
 #include "../wgridder/wgriddingmsgridder.h"
+#if defined(BUILD_WGRIDRS) && defined(HAVE_EVERYBEAM)
+#include "../wgridder/wgridrsatermgridder.h"
+#endif
 #include "../wtowers/wtowersmsgridder.h"
 
 using aocommon::Logger;
@@ -439,7 +442,7 @@ void MSGridderManager::InitializeGridders(GriddingJob& job,
 
     // Create a new gridder for each facet / sub-job, since gridders do not
     // support reusing them for multiple tasks.
-    std::unique_ptr<MsGridder> gridder = ConstructGridder(per_gridder_resources);
+    std::unique_ptr<MsGridder> gridder = ConstructGridder(per_gridder_resources, job.image_psf);
     GriddingJob::FacetData* facet_task = &job.facets[facet_index];
     GriddingJobResult::FacetData* facet_result = &facet_results[facet_index];
 
@@ -1485,13 +1488,20 @@ InversionOutput MSGridderManager::CollectInversionOutput() {
   return output;
 }
 
-std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& resources) {
+std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& resources,
+                                                              bool is_psf) {
   switch (settings_.gridder_type) {
     case GridderType::IDG:
       return std::make_unique<IdgMsGridder>(settings_, resources, ms_provider_collection_);
     case GridderType::FacetIDG:
       return std::make_unique<FacetIdgMsGridder>(settings_, resources, ms_provider_collection_);
     case GridderType::WGridder:
+#if defined(BUILD_WGRIDRS) && defined(HAVE_EVERYBEAM)
+      // The PSF is made without a-terms.
+      if (settings_.GriddingUsesATerms() && !is_psf) {
+        return std::make_unique<WgridrsATermGridder>(settings_, resources, ms_provider_collection_);
+      }
+#endif
       return std::make_unique<WGriddingMSGridder>(settings_, resources, ms_provider_collection_);
     case GridderType::WTowers:
 #ifdef BUILD_WTOWERS

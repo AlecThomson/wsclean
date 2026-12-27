@@ -467,7 +467,7 @@ class MSGridderManager {
                      bool add_assign_model, const size_t& n_total_chunks,
                      std::function<void()> signal_last_predict_of_last_chunk_has_started);
 
-  std::unique_ptr<MsGridder> ConstructGridder(const Resources& resources);
+  std::unique_ptr<MsGridder> ConstructGridder(const Resources& resources, bool is_psf);
   struct GriddingFacetTask {
     std::unique_ptr<MsGridder> facet_gridder;
     GriddingJob::FacetData* facet_task;

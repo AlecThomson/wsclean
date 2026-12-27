@@ -19,7 +19,7 @@ class Settings;
 class AverageBeam {
  public:
   AverageBeam() : scalar_width_(0), scalar_height_(0), matrix_width_(0), matrix_height_(0) {}
-  bool Empty() const { return (!scalar_beam_ || !matrix_inverse_beam_); }
+  bool Empty() const { return !scalar_beam_; }
 
   void SetScalarBeam(const std::shared_ptr<std::vector<float>>& scalar_beam, size_t width,
                      size_t height);
@@ -47,7 +47,7 @@ class AverageBeam {
 
   /**
    * The matrix inverse beam is applied while gridding. It is the inverse of the
-   * mean square matrix beam.
+   * mean square matrix beam. Only IDG has a matrix beam.
    *
    * The returned vector contains sub_grid_size^2 matrices, where
    * each matrix is 4x4 complex numbers.
