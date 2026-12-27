@@ -36,6 +36,9 @@ jobs:
         with:
           ref: master
           fetch-depth: 0
+          # A ruleset lets only deploy keys update master, to block stray commits.
+          # Without this secret, the push falls back to GITHUB_TOKEN.
+          ssh-key: ${{ secrets.SYNC_DEPLOY_KEY }}
 
       # The push is rejected if master has commits that upstream does not.
       - name: Update master
