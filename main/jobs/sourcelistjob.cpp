@@ -14,7 +14,7 @@ std::unique_ptr<JobResult> SourceListJob::Run(JobContext& context) {
   const double dec = observation_info_.phaseCentreDec;
 
   std::unique_ptr<radler::WorkTable> deconvolution_table = table_.CreateDeconvolutionTable(
-      settings.deconvolutionChannelCount, *psf_images_, *model_images_, *residual_images_);
+      settings.deconvolution_channel_count, *psf_images_, *model_images_, *residual_images_);
   ComponentListWriter component_list_writer(settings, std::move(deconvolution_table));
   component_list_writer.SaveSourceList(*radler_, ra, dec, l_shift_, m_shift_);
   if (settings.UsesBeam()) {

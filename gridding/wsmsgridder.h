@@ -53,9 +53,9 @@ class WSMSGridder final : public MsGridder {
   size_t OverSamplingFactor() const { return _overSamplingFactor; }
 
   bool HasNWSize() const { return NWWidth() != 0 || NWHeight() != 0; }
-  size_t NWWidth() const { return GetSettings().widthForNWCalculation; }
-  size_t NWHeight() const { return GetSettings().heightForNWCalculation; }
-  double NWFactor() const { return GetSettings().nWLayersFactor; }
+  size_t NWWidth() const { return GetSettings().width_for_nw_calculation; }
+  size_t NWHeight() const { return GetSettings().height_for_nw_calculation; }
+  double NWFactor() const { return GetSettings().n_w_layers_factor; }
 
  private:
   struct InversionWorkSample {

@@ -168,8 +168,8 @@ casacore::ArrayColumn<float> InitializeImagingWeightColumn(casacore::Measurement
   }
 }
 
-std::set<aocommon::PolarizationEnum> GetMSPolarizations(size_t data_desc_id,
-                                                        const casacore::MeasurementSet& ms) {
+std::set<aocommon::Polarization> GetMSPolarizations(size_t data_desc_id,
+                                                    const casacore::MeasurementSet& ms) {
   // First get the polarization index corresponding with the data desc id
   casacore::MSDataDescription data_description_table = ms.dataDescription();
   casacore::ScalarColumn<int> polarization_index_column(
@@ -177,15 +177,15 @@ std::set<aocommon::PolarizationEnum> GetMSPolarizations(size_t data_desc_id,
       casacore::MSDataDescription::columnName(casacore::MSDataDescription::POLARIZATION_ID));
   const size_t polarization_index = polarization_index_column(data_desc_id);
   casacore::MSPolarization pol_table = ms.polarization();
-  std::set<aocommon::PolarizationEnum> pols;
+  std::set<aocommon::Polarization> pols;
   casacore::ArrayColumn<int> corr_type_column(
-      pol_table, casacore::MSPolarization::columnName(casacore::MSPolarizationEnums::CORR_TYPE));
+      pol_table, casacore::MSPolarization::columnName(casacore::MSPolarization::CORR_TYPE));
 
   // Now get the information corresponding with the polarization index
   casacore::Array<int> corr_type_vec(corr_type_column(polarization_index));
   for (casacore::Array<int>::const_contiter p = corr_type_vec.cbegin(); p != corr_type_vec.cend();
        ++p) {
-    pols.emplace(aocommon::Polarization::AipsIndexToEnum(*p));
+    pols.emplace(aocommon::polarization::FromAipsIndex(*p));
   }
 
   return pols;
@@ -222,7 +222,7 @@ double GetMsInterval(const casacore::MeasurementSet& ms) {
 }
 
 std::vector<std::string> GetAntennaNames(const casacore::MSAntenna& antenna) {
-  const casacore::ScalarColumn<casacore::String> antennaNameColumn(
+  const casacore::ScalarColumn<std::string> antennaNameColumn(
       antenna, antenna.columnName(casacore::MSAntenna::NAME));
 
   std::vector<std::string> antenna_names;
@@ -233,10 +233,10 @@ std::vector<std::string> GetAntennaNames(const casacore::MSAntenna& antenna) {
   return antenna_names;
 }
 
-std::map<size_t, std::set<aocommon::PolarizationEnum>> GetMsPolarizationsPerDataDescId(
+std::map<size_t, std::set<aocommon::Polarization>> GetMsPolarizationsPerDataDescId(
     casacore::MeasurementSet& ms) {
   const casacore::MSDataDescription data_description_table = ms.dataDescription();
-  std::map<size_t, std::set<aocommon::PolarizationEnum>> ms_polarizations_per_data_desc_id;
+  std::map<size_t, std::set<aocommon::Polarization>> ms_polarizations_per_data_desc_id;
   for (size_t data_desc_id = 0; data_desc_id != data_description_table.nrow(); ++data_desc_id) {
     ms_polarizations_per_data_desc_id.emplace(data_desc_id, GetMSPolarizations(data_desc_id, ms));
   }

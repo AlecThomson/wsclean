@@ -66,7 +66,7 @@ struct ImagingTableEntry {
   double siCorrection;
   size_t inputChannelCount;
 
-  aocommon::PolarizationEnum polarization;
+  aocommon::Polarization polarization;
 
   /**
    * All facets that belong to one image have the same facet group index.

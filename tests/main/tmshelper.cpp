@@ -17,7 +17,7 @@ BOOST_AUTO_TEST_SUITE(ms_helper)
 BOOST_AUTO_TEST_CASE(initialize_ms_list) {
   Settings settings;
   settings.filenames = {"dummy_a.ms", "dummy_b.ms"};
-  settings.doReorder = false;
+  settings.do_reorder = false;
 
   MSSelection global_selection;
   std::vector<aocommon::MultiBandData> bands(2);
@@ -37,7 +37,7 @@ BOOST_AUTO_TEST_CASE(initialize_ms_list) {
   ImagingTableEntry entry;
   entry.lowestFrequency = 200.0e6;
   entry.highestFrequency = 300.0e6;
-  entry.polarization = aocommon::PolarizationEnum::StokesI;
+  entry.polarization = aocommon::Polarization::StokesI;
   const std::vector<MsListItem> result = ms_helper.InitializeMsList(entry);
   // Since the entry only covers the second band, the result should
   // have only one item (instead of two), with ms_index 1.

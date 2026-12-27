@@ -43,8 +43,7 @@ namespace {
 
 // The polarization of the writer of an image cache that a job creates. A job that grids all
 // polarizations at once (IDG) has polarization FullStokes, which can not be written to a FITS file.
-aocommon::PolarizationEnum CacheWriterPolarization(const GriddingJob& job,
-                                                   const Settings& settings) {
+aocommon::Polarization CacheWriterPolarization(const GriddingJob& job, const Settings& settings) {
   return job.polarization == aocommon::Polarization::FullStokes ? *settings.polarizations.begin()
                                                                 : job.polarization;
 }
@@ -538,7 +537,7 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
                                                           InversionChunkData& chunk_data,
                                                           MsGridderData& shared_data) {
   if constexpr (ApplyCorrections) {
-    const bool apply_beam = settings_.applyFacetBeam || settings_.gridWithBeam;
+    const bool apply_beam = settings_.apply_facet_beam || settings_.grid_with_beam;
     if (apply_beam) {
       return ReadChunkForInvertImplementation<Mode, NParms, ApplyCorrections, true>(
           gridders, ms_data, n_chunk_rows, ms_reader, selected_buffer, chunk_data, shared_data);
@@ -782,7 +781,8 @@ size_t MSGridderManager::ReadChunkForInvertImplementation(const std::vector<MsGr
                       ms_data.antenna_names.size(), row_view_in.visibilities_, band,
                       row_view_in.metadata_->data_desc_id, row_view_in.weights_,
                       row_view_in.metadata_->antenna1, row_view_in.metadata_->antenna2, time_offset,
-                      image_weights_temp.data(), beam_response);
+                      image_weights_temp.data(), chunk_view_out.uvws_,
+                      row_view_in.metadata_->interval, beam_response);
             }
           }
 
@@ -1482,13 +1482,14 @@ InversionOutput MSGridderManager::CollectInversionOutput() {
     facet_output.w_grid_size = gridder->ActualWGridSize();
     facet_output.effective_visibility_count = gridder->EffectiveGriddedVisibilityCount();
     facet_output.average_correction = gridder->GetAverageCorrection();
+    facet_output.average_correction_with_smearing = gridder->GetAverageCorrectionWithSmearing();
     facet_output.average_beam_correction = gridder->GetAverageBeamCorrection();
   }
   return output;
 }
 
 std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& resources) {
-  switch (settings_.gridderType) {
+  switch (settings_.gridder_type) {
     case GridderType::IDG:
       return std::make_unique<IdgMsGridder>(settings_, resources, ms_provider_collection_);
     case GridderType::FacetIDG:
@@ -1502,7 +1503,7 @@ std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& r
       throw std::runtime_error("w-towers gridder is not available");
 #endif
     case GridderType::DirectFT:
-      switch (settings_.directFTPrecision) {
+      switch (settings_.direct_ft_precision) {
         case DirectFTPrecision::Float:
           return std::make_unique<DirectMSGridder<float>>(settings_, resources,
                                                           ms_provider_collection_);
@@ -1522,18 +1523,18 @@ std::unique_ptr<MsGridder> MSGridderManager::ConstructGridder(const Resources& r
 
 void MSGridderManager::InitializeGridderForJob(MsGridder& gridder, const GriddingJob& job,
                                                JobScheduler* writer_lock_manager) {
-  gridder.SetGridMode(settings_.gridMode);
+  gridder.SetGridMode(settings_.grid_mode);
 
   gridder.SetFacetGroupIndex(job.facetGroupIndex);
-  gridder.SetImagePadding(settings_.imagePadding);
+  gridder.SetImagePadding(settings_.image_padding);
   gridder.SetPhaseCentreDec(job.observationInfo.phaseCentreDec);
   gridder.SetPhaseCentreRA(job.observationInfo.phaseCentreRA);
 
-  if (settings_.hasShift) {
+  if (settings_.has_shift) {
     double main_image_dl = 0.0;
     double main_image_dm = 0.0;
     aocommon::ImageCoordinates::RaDecToLM(
-        settings_.shiftRA, settings_.shiftDec, job.observationInfo.phaseCentreRA,
+        settings_.shift_ra, settings_.shift_dec, job.observationInfo.phaseCentreRA,
         job.observationInfo.phaseCentreDec, main_image_dl, main_image_dm);
     gridder.SetMainImageDL(main_image_dl);
     gridder.SetMainImageDM(main_image_dm);
@@ -1546,7 +1547,7 @@ void MSGridderManager::InitializeGridderForJob(MsGridder& gridder, const Griddin
   gridder.SetImageWeights(job.imageWeights.get());
   if (job.operation == GriddingJob::Invert) {
     if (job.image_psf) {
-      if (settings_.ddPsfGridWidth > 1 || settings_.ddPsfGridHeight > 1) {
+      if (settings_.dd_psf_grid_width > 1 || settings_.dd_psf_grid_height > 1) {
         gridder.SetPsfMode(PsfMode::kDirectionDependent);
       } else {
         gridder.SetPsfMode(PsfMode::kSingle);
@@ -1575,9 +1576,9 @@ void MSGridderManager::InitializeGridderForFacet(bool is_first_polarization, MsG
     gridder.GetVisibilityModifier().SetFacetDirection(facet->DirectionLabel(), facet->RA(),
                                                       facet->Dec());
   } else {
-    gridder.SetImageWidth(settings_.paddedImageWidth);
-    gridder.SetImageHeight(settings_.paddedImageHeight);
-    gridder.SetTrimSize(settings_.trimmedImageWidth, settings_.trimmedImageHeight);
+    gridder.SetImageWidth(settings_.padded_image_width);
+    gridder.SetImageHeight(settings_.padded_image_height);
+    gridder.SetTrimSize(settings_.trimmed_image_width, settings_.trimmed_image_height);
   }
   gridder.SetLShift(facet_task.l_shift);
   gridder.SetMShift(facet_task.m_shift);

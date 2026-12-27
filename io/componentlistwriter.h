@@ -67,7 +67,7 @@ class ComponentListWriter {
    * are stored as a real and imaginary part.
    */
   struct PolarizationSlot {
-    aocommon::PolarizationEnum polarization;
+    aocommon::Polarization polarization;
     bool is_imaginary;
   };
 

@@ -112,7 +112,7 @@ class WSClean {
   void runMajorIterations(ImagingTable& groupTable, std::unique_ptr<PrimaryBeam>& primaryBeam);
 
   std::string PredictModelFileSuffix() const {
-    return _settings.applyFacetBeam
+    return _settings.apply_facet_beam
                ? "-model-fpb.fits"
                : ((_settings.UseFacetCorrections() || _settings.GriddingUsesATerms())
                       ? "-model-pb.fits"
@@ -144,9 +144,9 @@ class WSClean {
    * them to zero.
    */
   void initializeModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
-                             aocommon::PolarizationEnum polarization, size_t maxFacetGroupIndex);
+                             aocommon::Polarization polarization, size_t maxFacetGroupIndex);
   void readExistingModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
-                               aocommon::PolarizationEnum polarization, size_t maxFacetGroupIndex);
+                               aocommon::Polarization polarization, size_t maxFacetGroupIndex);
   /**
    * Override the image settings given a FitsReader object.
    * The boolean return value indicates whether the gridder needs
@@ -197,7 +197,7 @@ class WSClean {
                                     bool isModel) const;
 
   WSCFitsWriter createWSCFitsWriter(const ImagingTableEntry& entry,
-                                    aocommon::PolarizationEnum polarization, bool isImaginary,
+                                    aocommon::Polarization polarization, bool isImaginary,
                                     bool isModel) const;
   /**
    * @brief Apply the H5 solution to the (restored) image and save as -pb.fits

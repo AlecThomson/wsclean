@@ -63,11 +63,11 @@ std::vector<aocommon::VectorMap<ChannelRange>> MsHelper::GenerateChannelInfo(
     const ImagingTable& imaging_table, size_t ms_index) const {
   assert(imaging_table.IndependentGroupCount() > 0);
   std::vector<aocommon::VectorMap<ChannelRange>> channels;
-  std::map<aocommon::PolarizationEnum, size_t> next_index;
+  std::map<aocommon::Polarization, size_t> next_index;
   // Independent groups may be independent because they are a non-joined polarization or a
   // non-joined output channel index. Polarizations have the same channel info, but output channels
   // do not. The first polarization is used as template.
-  const aocommon::PolarizationEnum first_polarization = imaging_table.Front().polarization;
+  const aocommon::Polarization first_polarization = imaging_table.Front().polarization;
   for (size_t independent_index = 0; independent_index != imaging_table.IndependentGroupCount();
        ++independent_index) {
     const ImagingTable independent_group = imaging_table.GetIndependentGroup(independent_index);
@@ -101,12 +101,12 @@ void MsHelper::ReuseReorderedFiles(const ImagingTable& imaging_table) {
   assert(reordered_ms_handles_.empty());
 
   reordered_ms_handles_.resize(settings_.filenames.size());
-  bool initial_model_required = settings_.subtractModel || settings_.continuedRun;
+  bool initial_model_required = settings_.subtract_model || settings_.continued_run;
 
   Logger::Info << "Reading pre-generated reordered data...\n";
 
-  std::set<aocommon::PolarizationEnum> polarization_types;
-  for (aocommon::PolarizationEnum p : settings_.polarizations)
+  std::set<aocommon::Polarization> polarization_types;
+  for (aocommon::Polarization p : settings_.polarizations)
     polarization_types.insert(settings_.GetProviderPolarization(p));
 
   for (size_t ms_index = 0; ms_index < settings_.filenames.size(); ++ms_index) {
@@ -120,11 +120,11 @@ void MsHelper::ReuseReorderedFiles(const ImagingTable& imaging_table) {
         MakeSelectedBands(original_bands, channels);
 
     auto data = std::make_unique<schaapcommon::reordering::HandleData>(
-        settings_.filenames[ms_index], settings_.dataColumnName, settings_.modelColumnName,
-        settings_.modelStorageManager, settings_.temporaryDirectory, channels,
-        initial_model_required, settings_.modelUpdateRequired, polarization_types,
-        global_selection_, settings_.sortMsInTime, bands_per_part, has_frequency_bda, n_antennas,
-        settings_.saveReorder, WriteReorderedToMS);
+        settings_.filenames[ms_index], settings_.data_column_name, settings_.model_column_name,
+        settings_.model_storage_manager, settings_.temporary_directory, channels,
+        initial_model_required, settings_.model_update_required, polarization_types,
+        global_selection_, settings_.sort_ms_in_time, bands_per_part, has_frequency_bda, n_antennas,
+        settings_.save_reorder, WriteReorderedToMS);
 
     std::vector<aocommon::OptionalNumber<size_t>> data_desc_ids;
     std::tie(data->metadata_indices_, data_desc_ids) =
@@ -143,20 +143,20 @@ void MsHelper::PerformReordering(const ImagingTable& imaging_table, bool is_pred
 
   reordered_ms_handles_.resize(settings_.filenames.size());
 
-  if (settings_.parallelReordering != 1) Logger::Info << "Reordering...\n";
+  if (settings_.parallel_reordering != 1) Logger::Info << "Reordering...\n";
 
-  std::counting_semaphore semaphore(settings_.parallelReordering);
+  std::counting_semaphore semaphore(settings_.parallel_reordering);
   schaapcommon::DynamicFor<size_t> loop;
   loop.Run(0, settings_.filenames.size(), [&](size_t ms_index) {
     aocommon::ScopedCountingSemaphoreLock semaphore_lock(semaphore);
     std::vector<aocommon::VectorMap<ChannelRange>> channels =
         GenerateChannelInfo(imaging_table, ms_index);
-    ReorderedHandle part_ms = ReorderMS(settings_.filenames[ms_index], channels, global_selection_,
-                                        settings_.dataColumnName, settings_.modelColumnName,
-                                        settings_.modelStorageManager, is_predict_mode, settings_);
+    ReorderedHandle part_ms = ReorderMS(
+        settings_.filenames[ms_index], channels, global_selection_, settings_.data_column_name,
+        settings_.model_column_name, settings_.model_storage_manager, is_predict_mode, settings_);
     std::lock_guard<std::mutex> lock(mutex);
     reordered_ms_handles_[ms_index] = std::move(part_ms);
-    if (settings_.parallelReordering != 1)
+    if (settings_.parallel_reordering != 1)
       Logger::Info << "Finished reordering " << settings_.filenames[ms_index] << " [" << ms_index
                    << "]\n";
   });
@@ -179,7 +179,7 @@ void MsHelper::PrepareInMemoryData(const ImagingTable& imaging_table, bool is_pr
                                                      : settings_.filenames.size();
   in_memory_handles_.resize(ms_count);
 
-  const size_t parallel_reordering = std::clamp<size_t>(settings_.parallelReordering, 0, ms_count);
+  const size_t parallel_reordering = std::clamp<size_t>(settings_.parallel_reordering, 0, ms_count);
   if (parallel_reordering != 1) {
     if (is_in_memory_data_supplied)
       Logger::Info << "In-memory reordering of the data...\n";
@@ -199,8 +199,8 @@ void MsHelper::PrepareInMemoryData(const ImagingTable& imaging_table, bool is_pr
       in_memory_ms = std::move(*in_memory_data_before_reordering_[ms_index]);
       ApplyRowSelectionToMs(in_memory_ms, global_selection_);
     } else {
-      in_memory_ms = ReadMsInMemory(settings_.filenames[ms_index], settings_.dataColumnName,
-                                    global_selection_, settings_.sortMsInTime);
+      in_memory_ms = ReadMsInMemory(settings_.filenames[ms_index], settings_.data_column_name,
+                                    global_selection_, settings_.sort_ms_in_time);
     }
 
     const std::vector<aocommon::VectorMap<ChannelRange>> channels =
@@ -209,12 +209,12 @@ void MsHelper::PrepareInMemoryData(const ImagingTable& imaging_table, bool is_pr
     // not need to be initialized.
     constexpr bool initial_model_required = false;
     InMemoryHandle handle =
-        ReorderInMemory(std::move(in_memory_ms), channels, settings_.dataColumnName,
-                        settings_.modelColumnName, initial_model_required, settings_);
+        ReorderInMemory(std::move(in_memory_ms), channels, settings_.data_column_name,
+                        settings_.model_column_name, initial_model_required, settings_);
 
     std::lock_guard<std::mutex> lock(mutex);
     in_memory_handles_[ms_index] = std::move(handle);
-    if (settings_.parallelReordering != 1) {
+    if (settings_.parallel_reordering != 1) {
       if (is_in_memory_data_supplied) {
         Logger::Info << "Finished reordering ms " << ms_index << "\n";
       } else {
@@ -226,32 +226,34 @@ void MsHelper::PrepareInMemoryData(const ImagingTable& imaging_table, bool is_pr
 }
 
 std::vector<MsListItem> MsHelper::InitializeMsList(const ImagingTableEntry& entry) {
-  const aocommon::PolarizationEnum polarization =
-      settings_.GetProviderPolarization(entry.polarization);
+  const aocommon::Polarization polarization = settings_.GetProviderPolarization(entry.polarization);
 
   std::vector<MsListItem> ms_list;
 
   const size_t ms_count =
-      settings_.inMemoryData ? in_memory_handles_.size() : settings_.filenames.size();
+      settings_.in_memory_data ? in_memory_handles_.size() : settings_.filenames.size();
   for (size_t ms_index = 0; ms_index != ms_count; ++ms_index) {
     MsListItem item;
     aocommon::VectorMap<ChannelRange> channels = GenerateChannelPartInfo(entry, ms_index);
     if (!channels.Empty()) {
-      if (settings_.inMemoryData) {
-        item.ms_description = MSDataDescription::ForInMemory(in_memory_handles_[ms_index],
+      if (settings_.in_memory_data) {
+        // For an in-memory ms, there might be no filename(s) available
+        const std::string filename =
+            settings_.filenames.size() > ms_index ? settings_.filenames[ms_index] : "";
+        item.ms_description = MSDataDescription::ForInMemory(in_memory_handles_[ms_index], filename,
                                                              entry.part_index_per_ms[ms_index],
                                                              polarization, settings_.UseMpi());
       } else if (settings_.distributed_reorder) {
         item.ms_description = MSDataDescription::ForDistributedReordered(
             ms_index, entry.outputChannelIndex, polarization, settings_.UseMpi());
-      } else if (settings_.doReorder) {
+      } else if (settings_.do_reorder) {
         item.ms_description = MSDataDescription::ForReordered(reordered_ms_handles_[ms_index],
                                                               entry.part_index_per_ms[ms_index],
                                                               polarization, settings_.UseMpi());
       } else {
         item.ms_description = MSDataDescription::ForContiguous(
-            settings_.filenames[ms_index], settings_.dataColumnName, settings_.modelColumnName,
-            settings_.sortMsInTime, settings_.modelStorageManager, global_selection_, channels,
+            settings_.filenames[ms_index], settings_.data_column_name, settings_.model_column_name,
+            settings_.sort_ms_in_time, settings_.model_storage_manager, global_selection_, channels,
             polarization, settings_.UseMpi());
       }
       item.ms_index = ms_index;

@@ -19,7 +19,6 @@
 
 using aocommon::Image;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 using schaapcommon::facets::Facet;
 
 namespace wsclean {
@@ -47,14 +46,14 @@ struct ProcessorFixture {
     boost::filesystem::create_directories(directory);
     boost::filesystem::current_path(directory);
 
-    settings.prefixName = "test";
-    settings.trimmedImageWidth = kImageSize;
-    settings.trimmedImageHeight = kImageSize;
-    settings.pixelScaleX = kPixelScale;
-    settings.pixelScaleY = kPixelScale;
-    settings.manualBeamMajorSize = kManualBeam;
-    settings.manualBeamMinorSize = kManualBeam;
-    settings.manualBeamPA = 0.0;
+    settings.prefix_name = "test";
+    settings.trimmed_image_width = kImageSize;
+    settings.trimmed_image_height = kImageSize;
+    settings.pixel_scale_x = kPixelScale;
+    settings.pixel_scale_y = kPixelScale;
+    settings.manual_beam_major_size = kManualBeam;
+    settings.manual_beam_minor_size = kManualBeam;
+    settings.manual_beam_pa = 0.0;
 
     job.operation = GriddingJob::Invert;
     job.polarization = Polarization::StokesI;
@@ -119,7 +118,7 @@ struct ProcessorFixture {
     return std::make_shared<Facet>(data, std::move(coords));
   }
 
-  Image Load(PolarizationEnum polarization, bool is_imaginary = false) const {
+  Image Load(Polarization polarization, bool is_imaginary = false) const {
     Image image(kImageSize, kImageSize);
     cache.Load(image.Data(), polarization, job.output_channel_index, is_imaginary);
     return image;

@@ -18,7 +18,7 @@
 
 using aocommon::Image;
 using aocommon::Logger;
-using aocommon::PolarizationEnum;
+using aocommon::Polarization;
 using aocommon::units::Angle;
 
 namespace wsclean {
@@ -38,22 +38,22 @@ void RestoreImagesJob::RestoreGroup(const Settings& settings, const ImagingTable
   const size_t channel_index = table_entry.outputChannelIndex;
   const OutputChannelInfo& channel_info = (*info_per_channel_)[channel_index];
 
-  const PolarizationEnum polarization = table_entry.polarization;
+  const Polarization polarization = table_entry.polarization;
   for (size_t image_index = 0; image_index != table_entry.imageCount; ++image_index) {
     const bool is_imaginary = (image_index == 1);
     WSCFitsWriter writer(writer_factory_.Create(table_entry, is_imaginary, false));
-    Image restored_image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+    Image restored_image(settings.trimmed_image_width, settings.trimmed_image_height);
     residual_images_->Load(restored_image.Data(), polarization, channel_index, is_imaginary);
 
-    if (settings.deconvolutionIterationCount != 0)
+    if (settings.deconvolution_iteration_count != 0)
       writer.WriteImage("residual.fits", restored_image);
 
-    if (settings.isUVImageSaved) {
+    if (settings.is_uv_image_saved) {
       WSCFitsWriter uv_writer(writer_factory_.Create(table_entry, is_imaginary, false));
       SaveUvImage(restored_image, channel_info.normalizationFactor, "uv", uv_writer);
     }
 
-    Image model_image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+    Image model_image(settings.trimmed_image_width, settings.trimmed_image_height);
     model_images_->Load(model_image.Data(), polarization, channel_index, is_imaginary);
     double beam_maj = channel_info.beamMaj;
     double beam_min;
@@ -73,9 +73,9 @@ void RestoreImagesJob::RestoreGroup(const Settings& settings, const ImagingTable
     Logger::Info << "Rendering sources to restored image " + beam_str + "... ";
     Logger::Info.Flush();
     schaapcommon::math::RestoreImage(restored_image.Data(), model_image.Data(),
-                                     settings.trimmedImageWidth, settings.trimmedImageHeight,
-                                     beam_maj, beam_min, beam_pa, settings.pixelScaleX,
-                                     settings.pixelScaleY);
+                                     settings.trimmed_image_width, settings.trimmed_image_height,
+                                     beam_maj, beam_min, beam_pa, settings.pixel_scale_x,
+                                     settings.pixel_scale_y);
     Logger::Info << "DONE\n";
     model_image.Reset();
 
@@ -85,7 +85,7 @@ void RestoreImagesJob::RestoreGroup(const Settings& settings, const ImagingTable
     Logger::Info << "DONE\n";
     restored_image.Reset();
 
-    const bool has_facet_solutions = !settings.facetSolutionFiles.empty();
+    const bool has_facet_solutions = !settings.facet_solution_files.empty();
     ImageFilename image_name(channel_index, table_entry.outputIntervalIndex);
 
     // Checking for the _last_ polarization ensures that all images are
@@ -93,18 +93,18 @@ void RestoreImagesJob::RestoreGroup(const Settings& settings, const ImagingTable
     if (polarization == *settings.polarizations.rbegin()) {
       if (settings.GriddingUsesATerms()) {
         IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "image", settings);
-        if (settings.savePsfPb)
+        if (settings.save_psf_pb)
           IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "psf", settings);
-        if (settings.deconvolutionIterationCount != 0) {
+        if (settings.deconvolution_iteration_count != 0) {
           IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "residual", settings);
           IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "model", settings);
         }
-      } else if (settings.applyPrimaryBeam || settings.applyFacetBeam || has_facet_solutions) {
+      } else if (settings.apply_primary_beam || settings.apply_facet_beam || has_facet_solutions) {
         if (has_facet_solutions)
           primary_beam_->CorrectBeamForFacetGain(image_name, group, channel_info);
         primary_beam_->CorrectImages(writer.Writer(), image_name, "image");
-        if (settings.savePsfPb) primary_beam_->CorrectImages(writer.Writer(), image_name, "psf");
-        if (settings.deconvolutionIterationCount != 0) {
+        if (settings.save_psf_pb) primary_beam_->CorrectImages(writer.Writer(), image_name, "psf");
+        if (settings.deconvolution_iteration_count != 0) {
           primary_beam_->CorrectImages(writer.Writer(), image_name, "residual");
           primary_beam_->CorrectImages(writer.Writer(), image_name, "model");
         }

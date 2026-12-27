@@ -33,7 +33,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   MeasuredSED(long double fluxDensityJy, long double frequencyHz, long double spectralIndex,
-              aocommon::PolarizationEnum polarization = aocommon::Polarization::StokesI) {
+              aocommon::Polarization polarization = aocommon::Polarization::StokesI) {
     AddMeasurement(fluxDensityJy, frequencyHz, spectralIndex, polarization);
   }
 
@@ -119,7 +119,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   void AddMeasurement(long double fluxDensityJy, long double frequencyHz, long double spectralIndex,
-                      aocommon::PolarizationEnum polarization = aocommon::Polarization::StokesI) {
+                      aocommon::Polarization polarization = aocommon::Polarization::StokesI) {
 #ifdef EXTRA_ASSERTIONS
     if (!aocommon::Polarization::IsStokes(polarization))
       throw std::runtime_error("Cannot store specified polarization in model");
@@ -185,7 +185,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   long double IntegratedFlux(long double startFrequency, long double endFrequency,
-                             aocommon::PolarizationEnum polarization) const {
+                             aocommon::Polarization polarization) const {
     if (startFrequency == endFrequency) return FluxAtFrequency(startFrequency, polarization);
 
     FluxMap::const_iterator iter = _measurements.lower_bound(startFrequency);
@@ -278,7 +278,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
     return integratedSum / (endFrequency - startFrequency);
   }
 
-  long double AverageFlux(aocommon::PolarizationEnum polarization) const {
+  long double AverageFlux(aocommon::Polarization polarization) const {
     long double sum = 0.0;
     size_t count = 0;
     for (FluxMap::const_iterator i = _measurements.begin(); i != _measurements.end(); ++i) {
@@ -293,7 +293,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   long double AverageFlux(long double startFrequency, long double endFrequency,
-                          aocommon::PolarizationEnum polarization) const {
+                          aocommon::Polarization polarization) const {
     if (startFrequency == endFrequency) return FluxAtFrequency(startFrequency, polarization);
 
     /** Handle special cases */
@@ -322,7 +322,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   void FitPowerlaw(long double& factor, long double& exponent,
-                   aocommon::PolarizationEnum polarization) const {
+                   aocommon::Polarization polarization) const {
     long double sumxy = 0.0, sumx = 0.0, sumy = 0.0, sumxx = 0.0;
     size_t n = 0;
     bool requireNonLinear = false;
@@ -374,7 +374,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   void FitPowerlaw2ndOrder(long double& a, long double& b, long double& c,
-                           aocommon::PolarizationEnum polarization) const {
+                           aocommon::Polarization polarization) const {
     schaapcommon::fitters::NonLinearPowerLawFitter fitter;
     for (FluxMap::const_iterator i = _measurements.begin(); i != _measurements.end(); ++i) {
       const Measurement& m = i->second;
@@ -391,7 +391,7 @@ class MeasuredSED : public SpectralEnergyDistribution {
   }
 
   void FitLogPolynomial(std::vector<float>& terms, size_t nTerms,
-                        aocommon::PolarizationEnum polarization,
+                        aocommon::Polarization polarization,
                         double referenceFrequencyHz = 1.0) const {
     schaapcommon::fitters::NonLinearPowerLawFitter fitter;
     for (FluxMap::const_iterator i = _measurements.begin(); i != _measurements.end(); ++i) {

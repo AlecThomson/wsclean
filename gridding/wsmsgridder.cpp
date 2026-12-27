@@ -29,8 +29,8 @@ namespace wsclean {
 WSMSGridder::WSMSGridder(const Settings& settings, const Resources& resources,
                          MsProviderCollection& ms_provider_collection)
     : MsGridder(settings, ms_provider_collection),
-      _antialiasingKernelSize(settings.antialiasingKernelSize),
-      _overSamplingFactor(settings.overSamplingFactor),
+      _antialiasingKernelSize(settings.antialiasing_kernel_size),
+      _overSamplingFactor(settings.over_sampling_factor),
       _resources(resources),
       _laneBufferSize(std::max<size_t>(_resources.NCpus() * 2, 1024)) {
   // We do this once here. WStackingGridder does this too, but by default only

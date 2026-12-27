@@ -41,7 +41,7 @@ ContiguousMS::ContiguousMS(const std::string& msPath, const std::string& dataCol
                            const std::string& modelColumnName,
                            StorageManagerType modelStorageManager, const MSSelection& selection,
                            const aocommon::VectorMap<ChannelRange>& channel_ranges,
-                           aocommon::PolarizationEnum outputPolarization, bool useMPI,
+                           aocommon::Polarization outputPolarization, bool useMPI,
                            bool sort_in_time)
     : _useMPI(useMPI),
       sort_in_time_(sort_in_time),
@@ -164,9 +164,7 @@ double ContiguousMS::StartTime() {
 
 size_t ContiguousMS::NMaxChannels() { return selected_bands_.MaxBandChannels(); }
 
-size_t ContiguousMS::NPolarizations() {
-  return aocommon::Polarization::GetVisibilityCount(_outputPolarization);
-}
+size_t ContiguousMS::NPolarizations() { return GetVisibilityCount(_outputPolarization); }
 
 void ContiguousMS::prepareModelColumn() {
   InitializeModelColumn(*_ms, _dataColumnName, _modelColumnName, _modelStorageManager);

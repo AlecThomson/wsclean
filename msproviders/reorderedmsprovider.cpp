@@ -41,12 +41,12 @@ using schaapcommon::reordering::PartHeader;
 namespace wsclean {
 
 ReorderedMsProvider::ReorderedMsProvider(const ReorderedHandle& handle, size_t part_index,
-                                         aocommon::PolarizationEnum polarization)
+                                         aocommon::Polarization polarization)
     : handle_(handle),
       part_index_(part_index),
       current_output_row_(0),
       polarization_(polarization),
-      polarization_count_in_file_(aocommon::Polarization::GetVisibilityCount(polarization_)) {
+      polarization_count_in_file_(GetVisibilityCount(polarization_)) {
   const size_t meta_file_index = handle_.data_->metadata_indices_[part_index_];
   std::ifstream meta_file(
       GetMetaFilename(handle.data_->ms_path_, handle.data_->temporary_directory_, meta_file_index));

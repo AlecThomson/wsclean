@@ -20,7 +20,7 @@ struct MsListItem {
    * Index of the measurement set in the filename list (@ref
    * Settings::filenames). This is useful to associate the measurement set with
    * other information that might depend on the original measurment set index,
-   * such as the h5parm solution files (@ref Settings::facetSolutionFiles).
+   * such as the h5parm solution files (@ref Settings::facet_solution_files).
    */
   size_t ms_index;
 

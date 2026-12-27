@@ -60,7 +60,7 @@ class GriddingJob final : public DistributableJob {
 
   enum Operation { Invert, Predict } operation;
 
-  aocommon::PolarizationEnum polarization;
+  aocommon::Polarization polarization;
 
   /// Only used for the FITS headers of the images.
   /// @{
@@ -159,7 +159,7 @@ inline bool IsGriddingBatched(const Settings& settings, GriddingJob::Operation o
 /// The number of gridders that a batched gridding job with n_facets facets
 /// runs in parallel.
 inline size_t NParallelGridders(const Settings& settings, size_t n_facets) {
-  return std::max<size_t>(1, std::min(settings.parallelGridding, n_facets));
+  return std::max<size_t>(1, std::min(settings.parallel_gridding, n_facets));
 }
 
 /**
@@ -170,8 +170,8 @@ inline size_t NParallelGridders(const Settings& settings, size_t n_facets) {
  */
 inline size_t NParallelGriddingJobs(const Settings& settings, GriddingJob::Operation operation,
                                     size_t n_facets) {
-  if (!IsGriddingBatched(settings, operation)) return settings.parallelGridding;
-  return std::max<size_t>(1, settings.parallelGridding / NParallelGridders(settings, n_facets));
+  if (!IsGriddingBatched(settings, operation)) return settings.parallel_gridding;
+  return std::max<size_t>(1, settings.parallel_gridding / NParallelGridders(settings, n_facets));
 }
 
 }  // namespace wsclean

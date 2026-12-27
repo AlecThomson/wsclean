@@ -37,7 +37,7 @@ BOOST_AUTO_TEST_CASE(read_write) {
   data.info->observation_info = GetObservationInfo();
   data.info->start_time = kStartTime;
   data.is_regular = false;
-  data.polarization = aocommon::PolarizationEnum::DiagonalInstrumental;
+  data.polarization = aocommon::Polarization::DiagonalInstrumental;
 
   const std::vector<aocommon::ChannelInfo> channels3{{100e6, 1e6}, {110e6, 1e6}, {120e6, 1e6}};
   const aocommon::BandData band3(channels3, channels3[0].Frequency());
@@ -99,14 +99,15 @@ BOOST_AUTO_TEST_CASE(read_write) {
   std::fill_n(row3.Weights().begin(), data3.size(), 16.0f);
   data.rows.emplace_back(row3);
 
-  InMemoryProvider provider(data);
+  const std::string kFilename = "";
+  InMemoryProvider provider(data, kFilename);
   BOOST_CHECK(provider.GetAntennaNames() == kAntennas);
   BOOST_CHECK(provider.GetObservationInfo() == GetObservationInfo());
   BOOST_CHECK_EQUAL(provider.NAntennas(), kAntennas.size());
   BOOST_CHECK_EQUAL(provider.NMaxChannels(), 3);
   BOOST_CHECK_EQUAL(provider.NPolarizations(), 2);
   BOOST_CHECK_EQUAL(provider.NRows(), 4);
-  BOOST_CHECK_EQUAL(provider.Polarization(), aocommon::PolarizationEnum::DiagonalInstrumental);
+  BOOST_CHECK_EQUAL(provider.Polarization(), aocommon::Polarization::DiagonalInstrumental);
   BOOST_CHECK_EQUAL(provider.SelectedBands().BandCount(), 2);
   BOOST_CHECK_EQUAL(provider.SelectedBands()[3].ChannelCount(), 3);
   BOOST_CHECK_EQUAL(provider.SelectedBands()[4].ChannelCount(), 2);

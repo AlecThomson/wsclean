@@ -3,6 +3,7 @@
 
 #include "gridmode.h"
 
+#include <algorithm>
 #include <array>
 #include <complex>
 
@@ -38,7 +39,7 @@ namespace internal {
 
 template <size_t PolarizationCount>
 inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
-                         [[maybe_unused]] aocommon::PolarizationEnum polarization) {
+                         [[maybe_unused]] aocommon::Polarization polarization) {
   if constexpr (PolarizationCount == 2) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
       // Match the Stokes-I conversion from four correlations, which averages
@@ -50,7 +51,7 @@ inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
   } else if constexpr (PolarizationCount == 4) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
       buffer[ch] =
-          aocommon::Polarization::ConvertFromLinear(buffer + ch * PolarizationCount, polarization);
+          aocommon::polarization::ConvertFromLinear(buffer + ch * PolarizationCount, polarization);
     }
   } else
     throw std::runtime_error("Invalid polarization conversion");
@@ -59,7 +60,7 @@ inline void CollapseData(size_t n_channels, std::complex<float>* buffer,
 template <size_t PolarizationCount>
 inline void ExpandData(size_t n_channels, const std::complex<float>* input,
                        std::complex<float>* output,
-                       [[maybe_unused]] aocommon::PolarizationEnum polarization) {
+                       [[maybe_unused]] aocommon::Polarization polarization) {
   if constexpr (PolarizationCount == 2) {
     for (size_t ch = 0; ch != n_channels; ++ch) {
       output[ch * 2] = input[ch];
@@ -68,10 +69,27 @@ inline void ExpandData(size_t n_channels, const std::complex<float>* input,
   } else if constexpr (PolarizationCount == 4) {
     for (size_t i = 0; i != n_channels; ++i) {
       const size_t ch = n_channels - 1 - i;
-      aocommon::Polarization::ConvertToLinear(input[ch], polarization, &output[ch * 4]);
+      aocommon::polarization::ConvertToLinear(input[ch], polarization, &output[ch * 4]);
     }
   } else
     throw std::runtime_error("Invalid polarization conversion");
+}
+
+inline void Average4CorrWeights(float* weights, size_t n_channels) {
+  // The average correction (see AverageCorrection::Add()) is accumulated with a single weight
+  // per visibility, the mean of the four correlation weights (AverageVisibilityWeight()). The
+  // full 4x4 correction can therefore only be undone correctly if the four correlations are
+  // also weighted equally. Different XX and YY weights would otherwise leak Stokes I into Q
+  // by (w_XX - w_YY) / (w_XX + w_YY). A correlation without weight flags the visibility.
+  for (size_t channel = 0; channel != n_channels; ++channel) {
+    float* channel_weights = &weights[channel * 4];
+    const bool all_weighted = channel_weights[0] != 0.0f && channel_weights[1] != 0.0f &&
+                              channel_weights[2] != 0.0f && channel_weights[3] != 0.0f;
+    const float mean_weight = all_weighted ? 0.25f * (channel_weights[0] + channel_weights[1] +
+                                                      channel_weights[2] + channel_weights[3])
+                                           : 0.0f;
+    std::fill_n(channel_weights, 4, mean_weight);
+  }
 }
 
 }  // namespace internal
@@ -128,7 +146,7 @@ class MsGridderData {
   bool WillApplyCorrections() const {
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
 #ifdef HAVE_EVERYBEAM
-      const bool apply_beam = settings_.applyFacetBeam || settings_.gridWithBeam;
+      const bool apply_beam = settings_.apply_facet_beam || settings_.grid_with_beam;
       if (apply_beam) return true;
 #endif
       if (visibility_modifier_.HasH5Parm()) {
@@ -150,14 +168,14 @@ class MsGridderData {
    * integration time of each row.
    */
   bool SmearsPsf() const {
-    return GetPsfMode() != PsfMode::kNone && settings_.applyTimeFrequencySmearing;
+    return GetPsfMode() != PsfMode::kNone && settings_.apply_time_frequency_smearing;
   }
   // Whether this gridder applies the facet beam to its visibilities. It is false in single psf
   // mode, where the psf is made without the beam, even when the facet images do apply it.
   bool WillApplyBeam() const {
 #ifdef HAVE_EVERYBEAM
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
-      return settings_.applyFacetBeam || settings_.gridWithBeam;
+      return settings_.apply_facet_beam || settings_.grid_with_beam;
     }
 #endif
     return false;
@@ -176,16 +194,20 @@ class MsGridderData {
   template <GainMode Mode, size_t NParms>
   void LoadAndApplyCorrections(size_t n_antennas, std::complex<float>* visibility_row,
                                const aocommon::MultiBandData& bands, const float* weight_buffer,
-                               const MSProvider::MetaData& metadata) {
+                               const MSProvider::MetaData& metadata,
+                               const float* average_correction_weights, const double* uvw,
+                               double interval) {
     size_t time_offset = visibility_modifier_.GetTimeOffset(original_ms_index_);
     if (IsFacet() && GetPsfMode() != PsfMode::kSingle) {
-      const bool apply_beam = settings_.applyFacetBeam || settings_.gridWithBeam;
+      const bool apply_beam = settings_.apply_facet_beam || settings_.grid_with_beam;
       if (apply_beam) {
-        LoadAndApplyCorrectionsDispatch1<Mode, NParms, true>(n_antennas, visibility_row, bands,
-                                                             weight_buffer, metadata, time_offset);
+        LoadAndApplyCorrectionsDispatch1<Mode, NParms, true>(
+            n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
+            average_correction_weights, uvw, interval);
       } else {
-        LoadAndApplyCorrectionsDispatch1<Mode, NParms, false>(n_antennas, visibility_row, bands,
-                                                              weight_buffer, metadata, time_offset);
+        LoadAndApplyCorrectionsDispatch1<Mode, NParms, false>(
+            n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
+            average_correction_weights, uvw, interval);
       }
     }
     visibility_modifier_.SetTimeOffset(original_ms_index_, time_offset);
@@ -194,41 +216,49 @@ class MsGridderData {
   void LoadAndApplyCorrectionsDispatch1(size_t n_antennas, std::complex<float>* visibility_row,
                                         const aocommon::MultiBandData& bands,
                                         const float* weight_buffer,
-                                        const MSProvider::MetaData& metadata, size_t& time_offset) {
+                                        const MSProvider::MetaData& metadata, size_t& time_offset,
+                                        const float* average_correction_weights, const double* uvw,
+                                        double interval) {
     const bool apply_forward = GetPsfMode() == PsfMode::kDirectionDependent;
     if (apply_forward) {
       LoadAndApplyCorrectionsDispatch2<Mode, NParms, ApplyBeam, true>(
-          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset);
+          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
+          average_correction_weights, uvw, interval);
     } else {
       LoadAndApplyCorrectionsDispatch2<Mode, NParms, ApplyBeam, false>(
-          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset);
+          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
+          average_correction_weights, uvw, interval);
     }
   }
   template <GainMode Mode, size_t NParms, bool ApplyBeam, bool ApplyForward>
   void LoadAndApplyCorrectionsDispatch2(size_t n_antennas, std::complex<float>* visibility_row,
                                         const aocommon::MultiBandData& bands,
                                         const float* weight_buffer,
-                                        const MSProvider::MetaData& metadata, size_t& time_offset) {
+                                        const MSProvider::MetaData& metadata, size_t& time_offset,
+                                        const float* average_correction_weights, const double* uvw,
+                                        double interval) {
     const bool has_h5_parm = visibility_modifier_.HasH5Parm();
     if (has_h5_parm) {
       LoadAndApplyCorrectionsImplementation<Mode, NParms, ApplyBeam, ApplyForward, true>(
-          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset);
+          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
+          average_correction_weights, uvw, interval);
     } else {
       LoadAndApplyCorrectionsImplementation<Mode, NParms, ApplyBeam, ApplyForward, false>(
-          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset);
+          n_antennas, visibility_row, bands, weight_buffer, metadata, time_offset,
+          average_correction_weights, uvw, interval);
     }
   }
   template <GainMode Mode, size_t NParms, bool ApplyBeam, bool ApplyForward, bool HasH5Parm>
-  void LoadAndApplyCorrectionsImplementation(size_t n_antennas, std::complex<float>* visibility_row,
-                                             const aocommon::MultiBandData& bands,
-                                             const float* weight_buffer,
-                                             const MSProvider::MetaData& metadata,
-                                             size_t& time_offset) {
+  void LoadAndApplyCorrectionsImplementation(
+      size_t n_antennas, std::complex<float>* visibility_row, const aocommon::MultiBandData& bands,
+      const float* weight_buffer, const MSProvider::MetaData& metadata, size_t& time_offset,
+      const float* average_correction_weights, const double* uvw, double interval) {
     LoadCorrections<ApplyBeam, HasH5Parm>(bands, metadata.time, metadata.field_id, time_offset);
     ApplyCorrections<Mode, NParms, ModifierBehaviour::kApplyAndSum, ApplyBeam, ApplyForward,
                      HasH5Parm>(n_antennas, visibility_row, bands[metadata.data_desc_id],
                                 metadata.data_desc_id, weight_buffer, metadata.antenna1,
-                                metadata.antenna2, time_offset, scratch_image_weights_.data());
+                                metadata.antenna2, time_offset, average_correction_weights, uvw,
+                                interval);
   }
   template <bool ApplyBeam, bool HasH5Parm>
   void LoadCorrections(const aocommon::MultiBandData& bands, double time, size_t field_id,
@@ -260,12 +290,13 @@ class MsGridderData {
   void ApplyCorrections(size_t n_antennas, std::complex<float>* visibility_row,
                         const aocommon::BandData& band, size_t data_desc_id,
                         const float* weight_buffer, size_t antenna1, size_t antenna2,
-                        size_t& time_offset, const float* image_weights) {
+                        size_t& time_offset, const float* correction_weights, const double* uvw,
+                        double interval) {
     const BeamResponseMap& cached_beam_response = visibility_modifier_.GetCachedBeamResponse();
 
     ApplyCorrectionsWithMap<Mode, NParms, Behaviour, ApplyBeam, ApplyForward, HasH5Parm>(
         n_antennas, visibility_row, band, data_desc_id, weight_buffer, antenna1, antenna2,
-        time_offset, image_weights, cached_beam_response);
+        time_offset, correction_weights, uvw, interval, cached_beam_response);
   }
 
   template <GainMode Mode, size_t NParms, ModifierBehaviour Behaviour, bool ApplyBeam,
@@ -273,8 +304,31 @@ class MsGridderData {
   void ApplyCorrectionsWithMap(size_t n_antennas, std::complex<float>* visibility_row,
                                const aocommon::BandData& band, size_t data_desc_id,
                                const float* weight_buffer, size_t antenna1, size_t antenna2,
-                               size_t& time_offset, const float* image_weights,
+                               size_t& time_offset, const float* correction_weights,
+                               const double* uvw, double interval,
                                const BeamResponseMap& beam_response) {
+    if (settings_.apply_time_frequency_smearing) {
+      ApplyCorrectionsWithMapImplementation<Mode, NParms, Behaviour, ApplyBeam, ApplyForward,
+                                            HasH5Parm, true>(
+          n_antennas, visibility_row, band, data_desc_id, weight_buffer, antenna1, antenna2,
+          time_offset, correction_weights, uvw, interval, beam_response);
+    } else {
+      ApplyCorrectionsWithMapImplementation<Mode, NParms, Behaviour, ApplyBeam, ApplyForward,
+                                            HasH5Parm, false>(
+          n_antennas, visibility_row, band, data_desc_id, weight_buffer, antenna1, antenna2,
+          time_offset, correction_weights, uvw, interval, beam_response);
+    }
+  }
+
+  template <GainMode Mode, size_t NParms, ModifierBehaviour Behaviour, bool ApplyBeam,
+            bool ApplyForward, bool HasH5Parm, bool ApplySmearing>
+  void ApplyCorrectionsWithMapImplementation(size_t n_antennas, std::complex<float>* visibility_row,
+                                             const aocommon::BandData& band, size_t data_desc_id,
+                                             const float* weight_buffer, size_t antenna1,
+                                             size_t antenna2, size_t& time_offset,
+                                             const float* correction_weights, const double* uvw,
+                                             double interval,
+                                             const BeamResponseMap& beam_response) {
     std::array<const std::complex<float>*, 2> parm_responses;
     if constexpr (HasH5Parm) {
       parm_responses = visibility_modifier_.GetParmResponseForRow(
@@ -289,6 +343,11 @@ class MsGridderData {
     }
     const size_t n_channels = band.ChannelCount();
     const size_t n_visibilities = GetNVisibilities(Mode);
+    SmearingTerms smearing_terms;
+    if constexpr (ApplySmearing) {
+      smearing_terms = visibility_modifier_.GetTimeFrequencySmearingTerms(uvw, interval);
+    }
+
     for (size_t channel_index = 0; channel_index < n_channels; ++channel_index) {
       const aocommon::MC2x2F* beam1;
       const aocommon::MC2x2F* beam2;
@@ -303,10 +362,14 @@ class MsGridderData {
         parm2 = &parm_responses[1][channel_index * NParms];
       }
 
-      visibility_modifier_
-          .ApplySingleCorrection<Mode, NParms, Behaviour, ApplyBeam, ApplyForward, HasH5Parm>(
-              visibility_row, weight_buffer, image_weights, channel_index, parm1, parm2, *beam1,
-              *beam2);
+      double smearing_factor = 1.0;
+      if constexpr (ApplySmearing) {
+        smearing_factor = smearing_terms.Factor(band, channel_index);
+      }
+      visibility_modifier_.ApplySingleCorrection<Mode, NParms, Behaviour, ApplyBeam, ApplyForward,
+                                                 HasH5Parm, ApplySmearing>(
+          visibility_row, weight_buffer, correction_weights, channel_index, parm1, parm2, *beam1,
+          *beam2, smearing_factor);
 
       if constexpr (internal::ShouldApplyCorrection(Behaviour)) {
         visibility_row += n_visibilities;
@@ -427,8 +490,8 @@ class MsGridderData {
 
   void ResetVisibilityModifierCache(size_t ms_count);
 
-  double PixelSizeX() const { return settings_.pixelScaleX; }
-  double PixelSizeY() const { return settings_.pixelScaleY; }
+  double PixelSizeX() const { return settings_.pixel_scale_x; }
+  double PixelSizeY() const { return settings_.pixel_scale_y; }
 
   /**
    * This is the sum of the weights as given by the measurement set, before the
@@ -477,8 +540,8 @@ class MsGridderData {
   void SetMainImageDL(const double main_image_dl) { main_image_dl_ = main_image_dl; }
   double MainImageDM() const { return main_image_dm_; }
   void SetMainImageDM(const double main_image_dm) { main_image_dm_ = main_image_dm; }
-  aocommon::PolarizationEnum Polarization() const { return polarization_; }
-  void SetPolarization(aocommon::PolarizationEnum polarization) { polarization_ = polarization; }
+  aocommon::Polarization Polarization() const { return polarization_; }
+  void SetPolarization(aocommon::Polarization polarization) { polarization_ = polarization; }
 
   VisibilityModifier& GetVisibilityModifier() { return visibility_modifier_; };
   const VisibilityModifier& GetVisibilityModifier() const { return visibility_modifier_; };
@@ -532,7 +595,8 @@ class MsGridderData {
   GainMode GetGainMode() const { return gain_mode_; }
 
   /**
-   * The average squared Mueller correction of all applied corrections.
+   * The average squared Mueller correction of all applied corrections,
+   * excluding time-frequency smearing.
    * This is the weighted sum of squared Mueller matrices, divided by the sum of
    * weights. It is zero if no corrections are applied.
    * @sa VisibilityModifier::TotalCorrectionSum().
@@ -553,6 +617,21 @@ class MsGridderData {
   AverageCorrection GetAverageBeamCorrection() const {
     if (ImageWeight() != 0.0) {
       return visibility_modifier_.BeamCorrectionSum() / ImageWeight();
+    } else {
+      return AverageCorrection();
+    }
+  }
+
+  /**
+   * Average gain correction weighted linearly by the time-frequency smearing response.
+   * To correct facets from flat noise to flat gain, a facet needs to be divided by
+   * GetAverageCorrectionWithSmearing() / sqrt(GetAverageCorrection()).
+   * @sa VisibilityModifier::TotalCorrectionWithSmearingSum().
+   */
+  AverageCorrection GetAverageCorrectionWithSmearing() const {
+    if (!settings_.apply_time_frequency_smearing) return GetAverageCorrection();
+    if (ImageWeight() != 0.0) {
+      return visibility_modifier_.TotalCorrectionWithSmearingSum() / ImageWeight();
     } else {
       return AverageCorrection();
     }
@@ -821,13 +900,14 @@ class MsGridderData {
   /**
    * @brief Apply visibility and imaging weights
    * Requires `scratch_image_weights_` to be populated which is usually done by
-   * calling @ref CalculateWeights()
+   * calling @ref CalculateWeights(). The @p weight_buffer will be updated to
+   * hold both the visibility weight and the imaging weight.
    */
   template <GainMode Mode>
   void ApplyWeights(std::complex<float>* visibility_row, const size_t channel_count,
-                    float* weight_buffer, float* image_weights, size_t& gridded_visibility_count,
-                    double& total_weight, double& max_gridded_weight,
-                    double& visibility_weight_sum);
+                    float* weight_buffer, const float* image_weights,
+                    size_t& gridded_visibility_count, double& total_weight,
+                    double& max_gridded_weight, double& visibility_weight_sum);
 
   template <GainMode Mode>
   void ApplyWeights(std::complex<float>* visibility_row, const size_t channel_count,
@@ -891,7 +971,7 @@ class MsGridderData {
       if constexpr (PolarizationCount == 4) {
         // Construct a unit visibility of the right polarization.
         std::complex<float> polarized_unit_visibility[4];
-        aocommon::Polarization::ConvertToLinear<float>(1.0f, polarization_,
+        aocommon::polarization::ConvertToLinear<float>(1.0f, polarization_,
                                                        polarized_unit_visibility);
         for (size_t i = 0; i != data_size; i += PolarizationCount) {
           std::copy_n(polarized_unit_visibility, PolarizationCount, &visibilities[i]);
@@ -916,7 +996,7 @@ class MsGridderData {
       // When using a shared visibility buffer for shared reads we need to delay
       // the smearing to inside the same callback where we handle corrections,
       // because it depends on the direction of each facet.
-      if (settings_.applyTimeFrequencySmearing && !DelaySmearing) {
+      if (settings_.apply_time_frequency_smearing && !DelaySmearing) {
         // Corrections such as solutions and beam are performed later, but
         // smearing is normally not corrected for in the imaging direction
         // (only during prediction). However, when using DD PSFs, the PSFs
@@ -986,7 +1066,7 @@ class MsGridderData {
   double main_image_dm_ = 0.0;
   double l_shift_ = 0.0;
   double m_shift_ = 0.0;
-  aocommon::PolarizationEnum polarization_ = aocommon::Polarization::StokesI;
+  aocommon::Polarization polarization_ = aocommon::Polarization::StokesI;
   const ImageWeights* precalculated_weight_info_ = nullptr;
   PsfMode psf_mode_ = PsfMode::kNone;
 
@@ -1019,9 +1099,9 @@ class MsGridderData {
 template <GainMode Mode>
 inline void MsGridderData::ApplyWeights(std::complex<float>* visibility_row,
                                         const size_t channel_count, float* weight_buffer,
-                                        float* image_weights, size_t& gridded_visibility_count,
-                                        double& total_weight, double& max_gridded_weight,
-                                        double& visibility_weight_sum) {
+                                        const float* image_weights,
+                                        size_t& gridded_visibility_count, double& total_weight,
+                                        double& max_gridded_weight, double& visibility_weight_sum) {
   const size_t n_pols = GetNVisibilities(Mode);
 
   for (size_t channel = 0; channel < channel_count; channel++) {
@@ -1106,40 +1186,45 @@ void MsGridderData::CalculateWeightsImplementation(float* weights, float* image_
 // Apply corrections as well as visibility and imaging weights
 template <size_t NParms>
 void MsGridderData::ApplyWeightsAndCorrections(size_t n_antennas, InversionRow& row_data,
-                                               const aocommon::MultiBandData& bands,
-                                               float* weight_buffer,
+                                               const aocommon::MultiBandData& bands, float* weights,
                                                const MSProvider::MetaData& metadata) {
   switch (gain_mode_) {
     case GainMode::kXX:
-      LoadAndApplyCorrections<GainMode::kXX, NParms>(n_antennas, row_data.data, bands,
-                                                     weight_buffer, metadata);
+      LoadAndApplyCorrections<GainMode::kXX, NParms>(n_antennas, row_data.data, bands, weights,
+                                                     metadata, scratch_image_weights_.data(),
+                                                     row_data.uvw, row_data.interval);
       ApplyWeights<GainMode::kXX>(row_data.data, bands[metadata.data_desc_id].ChannelCount(),
-                                  weight_buffer);
+                                  weights);
       break;
     case GainMode::kYY:
-      LoadAndApplyCorrections<GainMode::kYY, NParms>(n_antennas, row_data.data, bands,
-                                                     weight_buffer, metadata);
+      LoadAndApplyCorrections<GainMode::kYY, NParms>(n_antennas, row_data.data, bands, weights,
+                                                     metadata, scratch_image_weights_.data(),
+                                                     row_data.uvw, row_data.interval);
       ApplyWeights<GainMode::kYY>(row_data.data, bands[metadata.data_desc_id].ChannelCount(),
-                                  weight_buffer);
+                                  weights);
       break;
     case GainMode::kTrace:
-      LoadAndApplyCorrections<GainMode::kTrace, NParms>(n_antennas, row_data.data, bands,
-                                                        weight_buffer, metadata);
+      LoadAndApplyCorrections<GainMode::kTrace, NParms>(n_antennas, row_data.data, bands, weights,
+                                                        metadata, scratch_image_weights_.data(),
+                                                        row_data.uvw, row_data.interval);
       ApplyWeights<GainMode::kTrace>(row_data.data, bands[metadata.data_desc_id].ChannelCount(),
-                                     weight_buffer);
+                                     weights);
       break;
     case GainMode::k2VisDiagonal:
-      LoadAndApplyCorrections<GainMode::k2VisDiagonal, NParms>(n_antennas, row_data.data, bands,
-                                                               weight_buffer, metadata);
-      ApplyWeights<GainMode::k2VisDiagonal>(
-          row_data.data, bands[metadata.data_desc_id].ChannelCount(), weight_buffer);
+      LoadAndApplyCorrections<GainMode::k2VisDiagonal, NParms>(
+          n_antennas, row_data.data, bands, weights, metadata, scratch_image_weights_.data(),
+          row_data.uvw, row_data.interval);
+      ApplyWeights<GainMode::k2VisDiagonal>(row_data.data,
+                                            bands[metadata.data_desc_id].ChannelCount(), weights);
       break;
-    case GainMode::kFull:
-      LoadAndApplyCorrections<GainMode::kFull, NParms>(n_antennas, row_data.data, bands,
-                                                       weight_buffer, metadata);
-      ApplyWeights<GainMode::kFull>(row_data.data, bands[metadata.data_desc_id].ChannelCount(),
-                                    weight_buffer);
-      break;
+    case GainMode::kFull: {
+      const size_t n_channels = bands[metadata.data_desc_id].ChannelCount();
+      internal::Average4CorrWeights(weights, n_channels);
+      LoadAndApplyCorrections<GainMode::kFull, NParms>(n_antennas, row_data.data, bands, weights,
+                                                       metadata, scratch_image_weights_.data(),
+                                                       row_data.uvw, row_data.interval);
+      ApplyWeights<GainMode::kFull>(row_data.data, n_channels, weights);
+    } break;
     default:
       throw std::runtime_error("Invalid combination of visibility polarizations and gain mode");
   }
@@ -1237,7 +1322,7 @@ void MsGridderData::CorrectInstrumentalVisibilities(size_t n_antennas,
   assert(GetPsfMode() == PsfMode::kNone);  // The PSF is never predicted.
 
 #ifdef HAVE_EVERYBEAM
-  if (settings_.applyFacetBeam) {
+  if (settings_.apply_facet_beam) {
     visibility_modifier_.CacheBeamResponse(time, field_id, bands);
     visibility_modifier_.ApplyBeamResponse<Mode>(buffer, bands[data_desc_id], data_desc_id,
                                                  antenna1, antenna2);
@@ -1245,7 +1330,7 @@ void MsGridderData::CorrectInstrumentalVisibilities(size_t n_antennas,
 #endif
 
   if (visibility_modifier_.HasH5Parm()) {
-    assert(!settings_.facetRegionFilename.empty());
+    assert(!settings_.facet_region_filename.empty());
     size_t time_offset = visibility_modifier_.GetTimeOffset(original_ms_index_);
     visibility_modifier_.CacheParmResponse(time, bands, original_ms_index_, time_offset);
     visibility_modifier_.ApplyParmResponseForRowWithTime<Mode>(
@@ -1253,7 +1338,7 @@ void MsGridderData::CorrectInstrumentalVisibilities(size_t n_antennas,
         antenna1, antenna2, time_offset);
     visibility_modifier_.SetTimeOffset(original_ms_index_, time_offset);
   }
-  if (settings_.applyTimeFrequencySmearing) {
+  if (settings_.apply_time_frequency_smearing) {
     visibility_modifier_.ApplyTimeFrequencySmearing(buffer, uvw, interval, bands[data_desc_id],
                                                     n_vis_polarizations_);
   }

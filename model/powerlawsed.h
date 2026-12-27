@@ -58,8 +58,8 @@ class PowerLawSED final : public SpectralEnergyDistribution {
   }
 
   virtual long double IntegratedFlux(long double startFrequency, long double endFrequency,
-                                     aocommon::PolarizationEnum polarization) const override {
-    size_t pIndex = aocommon::Polarization::StokesToIndex(polarization);
+                                     aocommon::Polarization polarization) const override {
+    size_t pIndex = StokesToIndex(polarization);
     long double sum = 0.0;
     for (size_t i = 0; i != 101; ++i) {
       long double frequency = startFrequency + (endFrequency - startFrequency) * double(i) / 100.0;
@@ -69,7 +69,7 @@ class PowerLawSED final : public SpectralEnergyDistribution {
   }
 
   virtual long double AverageFlux(long double startFrequency, long double endFrequency,
-                                  aocommon::PolarizationEnum polarization) const override {
+                                  aocommon::Polarization polarization) const override {
     return IntegratedFlux(startFrequency, endFrequency, polarization);
   }
 

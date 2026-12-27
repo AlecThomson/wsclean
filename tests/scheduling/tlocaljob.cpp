@@ -47,7 +47,7 @@ BOOST_AUTO_TEST_CASE(one_parallel_job_gets_all_threads) {
   // This is how top-level jobs run: one at a time, each with all
   // threads of the node.
   Settings settings;
-  settings.threadCount = 4;
+  settings.thread_count = 4;
   ThreadedScheduler scheduler(0, settings);
   scheduler.Start(0, 4);
   scheduler.Start(0, 1);

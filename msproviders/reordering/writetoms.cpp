@@ -21,7 +21,7 @@ using schaapcommon::reordering::ChannelRange;
 namespace wsclean {
 
 void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
-  const std::set<aocommon::PolarizationEnum> pols = handle.polarizations_;
+  const std::set<aocommon::Polarization> pols = handle.polarizations_;
 
   const std::string prefix = schaapcommon::reordering::GetPartPrefix(
       handle.ms_path_, 0, *pols.begin(), handle.temporary_directory_);
@@ -38,7 +38,7 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
     std::vector<std::unique_ptr<std::ifstream>> model_files(channel_parts * pols.size());
     size_t file_index = 0;
     for (size_t part = 0; part != channel_parts; ++part) {
-      for (aocommon::PolarizationEnum p : pols) {
+      for (aocommon::Polarization p : pols) {
         const std::string part_prefix = schaapcommon::reordering::GetPartPrefix(
             handle.ms_path_, part, p, handle.temporary_directory_);
         model_files[file_index] = std::make_unique<std::ifstream>(part_prefix + "-m.tmp");
@@ -58,10 +58,16 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
         handle.ms_path_, handle.selection_, selected_data_desc_ids, handle.data_column_name_,
         handle.model_column_name_, false, handle.sort_in_time_);
     row_provider->Ms().reopenRW();
-    const aocommon::VectorMap<std::set<aocommon::PolarizationEnum>>
-        ms_polarizations_per_data_desc_id = GetMsPolarizationsPerDataDescId(row_provider->Ms());
-    InitializeModelColumn(row_provider->Ms(), handle.data_column_name_, handle.model_column_name_,
-                          handle.model_storage_manager_);
+    const aocommon::VectorMap<std::set<aocommon::Polarization>> ms_polarizations_per_data_desc_id =
+        GetMsPolarizationsPerDataDescId(row_provider->Ms());
+    // The row writer initializes missing cells. A missing first cell in an existing
+    // column must not trigger a reset of model data in the other fields.
+    const bool had_model_column =
+        row_provider->Ms().tableDesc().isColumn(handle.model_column_name_);
+    if (!had_model_column) {
+      InitializeModelColumn(row_provider->Ms(), handle.data_column_name_, handle.model_column_name_,
+                            handle.model_storage_manager_);
+    }
     casacore::ArrayColumn<casacore::Complex> model_column(row_provider->Ms(),
                                                           handle.model_column_name_);
     casacore::ArrayColumn<casacore::Complex> data_column(row_provider->Ms(),
@@ -71,12 +77,14 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
     const bool has_time_bda = HasTimeBda(row_provider->Ms());
     std::unique_ptr<RowWriter> row_writer;
     if (has_time_bda) {
-      row_writer = std::make_unique<BdaRowWriter>(row_provider->Ms(), data_column, model_column);
+      row_writer = std::make_unique<BdaRowWriter>(row_provider->Ms(), handle, data_column,
+                                                  model_column, had_model_column);
     } else {
-      row_writer = std::make_unique<RegularRowWriter>(data_column, model_column);
+      row_writer = std::make_unique<RegularRowWriter>(row_provider->Ms(), handle, data_column,
+                                                      model_column, had_model_column);
     }
 
-    const size_t polarizations_per_file = aocommon::Polarization::GetVisibilityCount(*pols.begin());
+    const size_t polarizations_per_file = GetVisibilityCount(*pols.begin());
     std::vector<std::complex<float>> model_data_buffer(maxchannels_ * polarizations_per_file);
     casacore::Array<std::complex<float>> model_data_array;
     casacore::Array<double> uvw(casacore::IPosition{3});
@@ -99,9 +107,9 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
           const ChannelRange& range = part_channels[write_info.data_desc_id];
           const size_t part_start_ch = range.start;
           const size_t part_end_ch = range.end;
-          const std::set<aocommon::PolarizationEnum>& ms_polarizations =
+          const std::set<aocommon::Polarization>& ms_polarizations =
               ms_polarizations_per_data_desc_id[write_info.data_desc_id];
-          for (aocommon::PolarizationEnum p : pols) {
+          for (aocommon::Polarization p : pols) {
             model_files[file_index]->read(reinterpret_cast<char*>(model_data_buffer.data()),
                                           (part_end_ch - part_start_ch) * polarizations_per_file *
                                               sizeof(std::complex<float>));
@@ -122,6 +130,7 @@ void WriteReorderedToMS(const schaapcommon::reordering::HandleData& handle) {
       ++selected_row_count_for_debug;
       row_provider->NextRow();
     }
+    row_writer->Finish();
     progress.Finish();
 
     aocommon::Logger::Debug << "Row count for writing reordered data back to the measurement set: "

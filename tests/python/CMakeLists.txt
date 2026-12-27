@@ -20,6 +20,18 @@ add_custom_target(
     ${CMAKE_CURRENT_SOURCE_DIR}/spectral_imaging_checks.py)
 
 add_custom_target(
+  featurechecks
+  COMMAND
+    ${CMAKE_COMMAND} -E env RUN_EXPENSIVE_TESTS=false python3 -B -m pytest
+    --exitfirst -v --durations=0
+    --junitxml=${CMAKE_BINARY_DIR}/check_features.xml
+    ${CMAKE_CURRENT_SOURCE_DIR}/feature_checks.py)
+
+if(EVERYBEAM_FOUND)
+  add_dependencies(featurechecks lofar_3c196_ms)
+endif()
+
+add_custom_target(
   facetchecks
   COMMAND
     ${CMAKE_COMMAND} -E env RUN_EXPENSIVE_TESTS=false python3 -B -m pytest

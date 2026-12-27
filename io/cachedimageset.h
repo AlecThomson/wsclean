@@ -75,7 +75,7 @@ class CachedImageSet {
   }
 
   template <typename NumT>
-  void Load(NumT* image, aocommon::PolarizationEnum polarization, size_t freqIndex,
+  void Load(NumT* image, aocommon::Polarization polarization, size_t freqIndex,
             bool isImaginary) const {
     if (IsSingleImageMode()) {
       const std::pair<size_t, size_t> image_dimensions = GetImageDimensions();
@@ -98,7 +98,7 @@ class CachedImageSet {
   }
 
   template <typename NumT>
-  void LoadFacet(NumT* image, aocommon::PolarizationEnum polarization, size_t freqIndex,
+  void LoadFacet(NumT* image, aocommon::Polarization polarization, size_t freqIndex,
                  size_t facetIndex, const schaapcommon::facets::Facet* facet,
                  bool isImaginary) const {
     if (!facet) {
@@ -123,7 +123,7 @@ class CachedImageSet {
    * @param image pointer to data of type NumT
    */
   template <typename NumT>
-  void Store(const NumT* image, aocommon::PolarizationEnum polarization, size_t freqIndex,
+  void Store(const NumT* image, aocommon::Polarization polarization, size_t freqIndex,
              bool isImaginary) {
     WSCFitsWriter writer = GetWriterCopy();
     Store(image, writer, polarization, freqIndex, isImaginary);
@@ -132,7 +132,7 @@ class CachedImageSet {
   // These overloads accept a caller-owned writer copy for hot paths where each
   // worker thread already keeps its own WSCFitsWriter instance.
   template <typename NumT>
-  void Store(const NumT* image, WSCFitsWriter& writer, aocommon::PolarizationEnum polarization,
+  void Store(const NumT* image, WSCFitsWriter& writer, aocommon::Polarization polarization,
              size_t freqIndex, bool isImaginary) {
     if (IsSingleImageMode()) {
       assert(!isImaginary);
@@ -157,14 +157,14 @@ class CachedImageSet {
   /**
    * @brief Store an Image object.
    */
-  void Store(const aocommon::Image& image, aocommon::PolarizationEnum polarization,
-             size_t freqIndex, bool isImaginary) {
+  void Store(const aocommon::Image& image, aocommon::Polarization polarization, size_t freqIndex,
+             bool isImaginary) {
     WSCFitsWriter writer = GetWriterCopy();
     Store(image, writer, polarization, freqIndex, isImaginary);
   }
 
   void Store(const aocommon::Image& image, WSCFitsWriter& writer,
-             aocommon::PolarizationEnum polarization, size_t freqIndex, bool isImaginary) {
+             aocommon::Polarization polarization, size_t freqIndex, bool isImaginary) {
     if (IsSingleImageMode()) {
       assert(!isImaginary);
       const size_t width = writer.Width();
@@ -188,7 +188,7 @@ class CachedImageSet {
    * main Store is used if no facet is given,
    * otherwise facet parameter is used to shift the coordinate system
    */
-  void StoreFacet(const aocommon::Image& image, aocommon::PolarizationEnum polarization,
+  void StoreFacet(const aocommon::Image& image, aocommon::Polarization polarization,
                   size_t freqIndex, size_t facetIndex, const schaapcommon::facets::Facet* facet,
                   bool isImaginary) {
     WSCFitsWriter writer = GetWriterCopy();
@@ -196,7 +196,7 @@ class CachedImageSet {
   }
 
   void StoreFacet(const aocommon::Image& image, WSCFitsWriter& writer,
-                  aocommon::PolarizationEnum polarization, size_t freqIndex, size_t facetIndex,
+                  aocommon::Polarization polarization, size_t freqIndex, size_t facetIndex,
                   const schaapcommon::facets::Facet* facet, bool isImaginary) {
     if (!facet) {
       // If _facetCount 0, use the main "Store" as is
@@ -215,14 +215,14 @@ class CachedImageSet {
    * @param facetimage contains both image data and facet metadata
    */
   void StoreFacet(const schaapcommon::facets::FacetImage& facetimage,
-                  aocommon::PolarizationEnum polarization, size_t freqIndex, size_t facetIndex,
+                  aocommon::Polarization polarization, size_t freqIndex, size_t facetIndex,
                   bool isImaginary) {
     WSCFitsWriter writer = GetWriterCopy();
     StoreFacet(facetimage, writer, polarization, freqIndex, facetIndex, isImaginary);
   }
 
   void StoreFacet(const schaapcommon::facets::FacetImage& facetimage, WSCFitsWriter& writer,
-                  aocommon::PolarizationEnum polarization, size_t freqIndex, size_t facetIndex,
+                  aocommon::Polarization polarization, size_t freqIndex, size_t facetIndex,
                   bool isImaginary) {
     const std::string filename = FacetFilename(polarization, freqIndex, facetIndex, isImaginary);
     aocommon::Logger::Debug << "Storing " + filename + "\n";
@@ -267,13 +267,12 @@ class CachedImageSet {
     _storedNames.insert(filename);
   }
 
-  std::string name(aocommon::PolarizationEnum polarization, size_t freqIndex,
-                   bool isImaginary) const {
+  std::string name(aocommon::Polarization polarization, size_t freqIndex, bool isImaginary) const {
     std::lock_guard<std::mutex> lock(mutex_);
     return nameTrunkLocked(polarization, freqIndex, isImaginary) + "-tmp.fits";
   }
 
-  std::string FacetFilename(aocommon::PolarizationEnum polarization, size_t freqIndex,
+  std::string FacetFilename(aocommon::Polarization polarization, size_t freqIndex,
                             size_t facetIndex, bool isImaginary) const {
     std::lock_guard<std::mutex> lock(mutex_);
     std::ostringstream str;
@@ -286,10 +285,9 @@ class CachedImageSet {
     return str.str();
   }
 
-  std::string nameTrunkLocked(aocommon::PolarizationEnum polarization, size_t freq_index,
+  std::string nameTrunkLocked(aocommon::Polarization polarization, size_t freq_index,
                               bool is_imaginary) const {
-    const std::string pol_string =
-        (_polCount == 1) ? "" : '-' + aocommon::Polarization::TypeToShortString(polarization);
+    const std::string pol_string = (_polCount == 1) ? "" : '-' + ToShortString(polarization);
     if (_freqCount == 1) {
       if (is_imaginary)
         return _prefix + pol_string + "i";

@@ -17,10 +17,10 @@ MsGridder::~MsGridder() = default;
 MsGridder::MsGridder(const Settings& settings, MsProviderCollection& ms_provider_collection)
     : MsGridderData(settings),
       ms_data_vector_(ms_provider_collection.ms_data_vector_),
-      w_grid_size_(settings.nWLayers),
-      data_column_name_(settings.dataColumnName),
-      small_inversion_(settings.minGridResolution),
-      weighting_(settings.weightMode) {}
+      w_grid_size_(settings.n_w_layers),
+      data_column_name_(settings.data_column_name),
+      small_inversion_(settings.min_grid_resolution),
+      weighting_(settings.weight_mode) {}
 
 void MsGridder::CalculateOverallMetaData() {
   theoretical_beam_size_ = 1.0 / MaxBaseline();

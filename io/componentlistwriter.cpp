@@ -62,8 +62,7 @@ std::vector<ComponentListWriter::PolarizationSlot> ComponentListWriter::GetPolar
   // is representative. A complex polarization (XY) is stored as two
   // consecutive entries with the same polarization: real, then imaginary.
   for (const radler::WorkTableEntry* entry : deconvolution_table_->OriginalGroups().front()) {
-    const bool is_imaginary =
-        !slots.empty() && slots.back().polarization == entry->polarization;
+    const bool is_imaginary = !slots.empty() && slots.back().polarization == entry->polarization;
     slots.push_back({entry->polarization, is_imaginary});
   }
   return slots;
@@ -78,24 +77,22 @@ void ComponentListWriter::WritePerPolarization(
   if (slots.size() == 1) {
     // Single polarization: no splitting needed, keep the original filename.
     correct(full_list);
-    full_list.WriteSources(deconvolution, settings_.prefixName + suffix, settings_.pixelScaleX,
-                           settings_.pixelScaleY, phase_centre_ra, phase_centre_dec, l_shift,
+    full_list.WriteSources(deconvolution, settings_.prefix_name + suffix, settings_.pixel_scale_x,
+                           settings_.pixel_scale_y, phase_centre_ra, phase_centre_dec, l_shift,
                            m_shift);
     return;
   }
   for (size_t index = 0; index != slots.size(); ++index) {
     const PolarizationSlot& slot = slots[index];
-    const std::string name = aocommon::Polarization::TypeToShortString(slot.polarization) +
-                             (slot.is_imaginary ? "i" : "");
+    const std::string name = ToShortString(slot.polarization) + (slot.is_imaginary ? "i" : "");
     // A Stokes I beam correction factor is only a valid (approximate)
     // correction for Stokes I and the pseudo-Stokes I polarizations. This is
     // the same restriction that applies to single-polarization source lists.
-    const bool is_scalar_correctable =
-        slot.polarization == aocommon::Polarization::StokesI ||
-        slot.polarization == aocommon::Polarization::XX ||
-        slot.polarization == aocommon::Polarization::YY ||
-        slot.polarization == aocommon::Polarization::RR ||
-        slot.polarization == aocommon::Polarization::LL;
+    const bool is_scalar_correctable = slot.polarization == aocommon::Polarization::StokesI ||
+                                       slot.polarization == aocommon::Polarization::XX ||
+                                       slot.polarization == aocommon::Polarization::YY ||
+                                       slot.polarization == aocommon::Polarization::RR ||
+                                       slot.polarization == aocommon::Polarization::LL;
     if (only_scalar_correctable && !is_scalar_correctable) {
       Logger::Warn << "Not writing " << suffix << " source list for polarization " << name
                    << ": the beam can only be corrected for Stokes I, XX, YY, RR or LL.\n";
@@ -103,9 +100,9 @@ void ComponentListWriter::WritePerPolarization(
     }
     radler::ComponentList list = full_list.ExtractPolarization(index, slots.size());
     correct(list);
-    const std::string filename = settings_.prefixName + "-" + name + suffix;
+    const std::string filename = settings_.prefix_name + "-" + name + suffix;
     Logger::Debug << "Writing source list " << filename << '\n';
-    list.WriteSources(deconvolution, filename, settings_.pixelScaleX, settings_.pixelScaleY,
+    list.WriteSources(deconvolution, filename, settings_.pixel_scale_x, settings_.pixel_scale_y,
                       phase_centre_ra, phase_centre_dec, l_shift, m_shift);
   }
 }
@@ -124,14 +121,14 @@ void ComponentListWriter::SavePbCorrectedSourceList(const radler::Radler& deconv
                                                     long double l_shift,
                                                     long double m_shift) const {
   const auto correct = [&](radler::ComponentList& list) {
-    if (settings_.deconvolutionChannelCount == 0 ||
-        settings_.deconvolutionChannelCount == deconvolution_table_->OriginalGroups().size()) {
+    if (settings_.deconvolution_channel_count == 0 ||
+        settings_.deconvolution_channel_count == deconvolution_table_->OriginalGroups().size()) {
       // No beam averaging is required
       for (const radler::WorkTable::Group& channel_group : deconvolution_table_->OriginalGroups()) {
         CorrectChannelForPrimaryBeam(list, *channel_group.front());
       }
     } else {
-      for (size_t ch = 0; ch != settings_.deconvolutionChannelCount; ++ch) {
+      for (size_t ch = 0; ch != settings_.deconvolution_channel_count; ++ch) {
         Logger::Debug << "Correcting source list of channel " << ch << " for averaged beam\n";
         PrimaryBeamImageSet beam_images = LoadAveragePrimaryBeam(ch);
         beam_images.CorrectComponentList(list, ch);
@@ -234,8 +231,8 @@ PrimaryBeamImageSet ComponentListWriter::LoadAveragePrimaryBeam(size_t image_ind
 
   PrimaryBeamImageSet beam_images;
 
-  aocommon::Image scratch(settings_.trimmedImageWidth, settings_.trimmedImageHeight);
-  size_t deconvolution_channels = settings_.deconvolutionChannelCount;
+  aocommon::Image scratch(settings_.trimmed_image_width, settings_.trimmed_image_height);
+  size_t deconvolution_channels = settings_.deconvolution_channel_count;
 
   /// TODO : use real weights of images
   size_t count = 0;

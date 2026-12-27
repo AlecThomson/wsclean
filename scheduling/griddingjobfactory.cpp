@@ -22,8 +22,8 @@ void GriddingJobFactory::AddFacet(std::vector<GriddingJob>& jobs, const ImagingT
   double m_shift = m_shift_;
 
   if (entry.facet) {
-    l_shift -= entry.centreShiftX * settings_.pixelScaleX;
-    m_shift += entry.centreShiftY * settings_.pixelScaleY;
+    l_shift -= entry.centreShiftX * settings_.pixel_scale_x;
+    m_shift += entry.centreShiftY * settings_.pixel_scale_y;
   } else {
     assert(entry.facetIndex == 0);
   }
@@ -32,9 +32,9 @@ void GriddingJobFactory::AddFacet(std::vector<GriddingJob>& jobs, const ImagingT
                                   entry.facet, std::move(model_images));
 }
 
-aocommon::PolarizationEnum GriddingJobFactory::DeterminePolarization(
+aocommon::Polarization GriddingJobFactory::DeterminePolarization(
     const ImagingTableEntry& entry) const {
-  if (settings_.gridderType == GridderType::IDG && settings_.polarizations.size() != 1)
+  if (settings_.gridder_type == GridderType::IDG && settings_.polarizations.size() != 1)
     return aocommon::Polarization::FullStokes;
   else
     return entry.polarization;
@@ -72,7 +72,7 @@ std::vector<GriddingJob> GriddingJobFactory::CreatePsfJobs(const ImagingTable::G
                                                            ImageWeightCache& image_weight_cache,
                                                            bool combine_facets, bool is_first_job,
                                                            size_t major_iteration) {
-  const bool store_imaging_weights = settings_.writeImagingWeightSpectrumColumn;
+  const bool store_imaging_weights = settings_.write_imaging_weight_spectrum_column;
 
   std::vector<GriddingJob> jobs;
   jobs.reserve(combine_facets ? 1 : facet_group.size());
@@ -116,8 +116,10 @@ std::vector<GriddingJob> GriddingJobFactory::CreateInvertJobs(
       job.operation = GriddingJob::Invert;
       job.image_psf = false;
       job.polarization = DeterminePolarization(entry);
-      job.subtractModel = !is_first_inversion || settings_.subtractModel || settings_.continuedRun;
-      job.storeImagingWeights = is_first_inversion && settings_.writeImagingWeightSpectrumColumn;
+      job.subtractModel =
+          !is_first_inversion || settings_.subtract_model || settings_.continued_run;
+      job.storeImagingWeights =
+          is_first_inversion && settings_.write_imaging_weight_spectrum_column;
       job.update_beam_info = update_beam_info;
       job.is_first_inversion = is_first_inversion;
       jobs.push_back(std::move(job));

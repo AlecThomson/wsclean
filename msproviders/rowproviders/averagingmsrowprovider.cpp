@@ -78,7 +78,7 @@ AveragingMSRowProvider::AveragingMSRowProvider(
     }
   }
   Logger::Info << "Averaging factor for longest baseline: " << minAvgFactor
-               << " x . For the shortest: " << maxAvgFactor << " x \n";
+               << "x. For the shortest: " << maxAvgFactor << "x\n";
 
   _spwIndexToDataDescId.Resize(selectedDataDescIds.Size());
   size_t spw_index = 0;

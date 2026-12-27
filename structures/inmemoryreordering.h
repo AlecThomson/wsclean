@@ -33,7 +33,7 @@ class InMemoryHandle {
    * Get a part that does or does not exist. This function is typically
    * used during reordering. Use @ref GetExistingPart() after reordering.
    */
-  InMemoryPart& GetPart(aocommon::PolarizationEnum polarization, size_t out_channel) {
+  InMemoryPart& GetPart(aocommon::Polarization polarization, size_t out_channel) {
     return parts_[std::pair(polarization, out_channel)];
   }
 
@@ -42,20 +42,20 @@ class InMemoryHandle {
    * used by the MsProvider to obtain its already reordered data, and is
    * constant.
    */
-  const InMemoryPart& GetExistingPart(aocommon::PolarizationEnum polarization,
+  const InMemoryPart& GetExistingPart(aocommon::Polarization polarization,
                                       size_t out_channel) const {
     const auto iterator = parts_.find(std::pair(polarization, out_channel));
     assert(iterator != parts_.end());
     return iterator->second;
   }
 
-  InMemoryPart& GetExistingPart(aocommon::PolarizationEnum polarization, size_t out_channel) {
+  InMemoryPart& GetExistingPart(aocommon::Polarization polarization, size_t out_channel) {
     return const_cast<InMemoryPart&>(
         static_cast<const InMemoryHandle*>(this)->GetExistingPart(polarization, out_channel));
   }
 
  private:
-  std::map<std::pair<aocommon::PolarizationEnum, size_t>, InMemoryPart> parts_;
+  std::map<std::pair<aocommon::Polarization, size_t>, InMemoryPart> parts_;
 };
 
 /**

@@ -58,7 +58,7 @@ void RestoreWithEllipticalBeam(aocommon::Image& image,
                                const ImageCoordinateSettings& image_settings, const Model& model,
                                long double beam_major_axis, long double beam_minor_axis,
                                long double beam_position_angle, long double start_frequency,
-                               long double end_frequency, aocommon::PolarizationEnum polarization);
+                               long double end_frequency, aocommon::Polarization polarization);
 
 }  // namespace wsclean::renderer
 

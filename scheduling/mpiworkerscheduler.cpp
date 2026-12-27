@@ -25,7 +25,7 @@ constexpr bool kForwardResults = true;
 MpiWorkerScheduler::MpiWorkerScheduler(const Settings& settings)
     : JobScheduler{settings},
       rank_{-1},
-      local_scheduler_{settings.parallelGridding, settings, kForwardResults} {
+      local_scheduler_{settings.parallel_gridding, settings, kForwardResults} {
   MPI_Comm_rank(MPI_COMM_WORLD, &rank_);
   local_scheduler_.SetWriterLockManager(*this);
 }
@@ -59,7 +59,7 @@ void MpiWorkerScheduler::RunJob(std::unique_ptr<Job> job, JobCallback ignored_ca
     std::lock_guard<std::mutex> lock(mutex_);
     MPI_Send(msgStream.data(), msgStream.size(), MPI_BYTE, kMainNode, kTag, MPI_COMM_WORLD);
     MPI_Send_Big(resStream.data(), resStream.size(), kMainNode, kTag, MPI_COMM_WORLD,
-                 GetSettings().maxMpiMessageSize);
+                 GetSettings().max_mpi_message_size);
   });
 }
 

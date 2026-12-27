@@ -7,6 +7,8 @@
 #include <vector>
 
 #include <aocommon/io/serialstreamfwd.h>
+#include <aocommon/constants.h>
+
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 
 #include "msselection.h"
@@ -37,7 +39,7 @@ struct ImageWeightsLayout {
   // An estimate of the memory that the weights use.
   size_t MemorySize() const {
     const double super_weight = weight_mode.SuperWeight();
-    return static_cast<size_t>(sizeof(double) * (image_width / super_weight) *
+    return static_cast<size_t>(sizeof(float) * (image_width / super_weight) *
                                (image_height / super_weight) / 2);
   }
 
@@ -50,7 +52,7 @@ class ImageWeights {
   /**
    * Constructor to be used when needing to unserialize an object.
    */
-  ImageWeights();
+  ImageWeights() = default;
 
   explicit ImageWeights(const ImageWeightsLayout& layout)
       : ImageWeights(layout.weight_mode, layout.image_width, layout.image_height,
@@ -63,15 +65,14 @@ class ImageWeights {
   ImageWeights(const ImageWeights&) = delete;
   ImageWeights& operator=(const ImageWeights&) = delete;
 
-  double GetWeight(double u, double v) const { return sampleGridValue(u, v); }
+  float GetWeight(double u, double v) const { return sampleGridValue(u, v); }
 
   void Grid(MSProvider& ms);
-  void Grid(double u, double v, double weight) {
-    int x, y;
-    uvToXY(u, v, x, y);
+  void Grid(double u, double v, float weight) {
+    const auto [x, y] = UvToXy(u, v);
 
     if (isWithinLimits(x, y)) {
-      _grid[size_t(x) + size_t(y) * _imageWidth] += weight;
+      _grid[size_t(x) + size_t(y) * _gridWidth] += weight;
       _totalSum += weight;
     }
   }
@@ -90,18 +91,45 @@ class ImageWeights {
   void SetEdgeTaper(double sizeInLambda);
   void SetEdgeTukeyTaper(double transitionSizeInLambda, double edgeSizeInLambda);
 
-  void SetAllValues(double newValue) { _grid.assign(_grid.size(), newValue); }
-  void GetGrid(double* image) const;
+  void SetAllValues(float newValue) { _grid.assign(_grid.size(), newValue); }
+  void GetGrid(float* image) const;
   void Save(const std::string& filename) const;
 
   void RankFilter(double rankLimit, size_t windowSize);
 
-  size_t Width() const { return _imageWidth; }
-  size_t Height() const { return _imageHeight; }
+  size_t Width() const { return _gridWidth; }
+  size_t Height() const { return _gridHeight; }
   WeightMode GetWeightMode() const { return _weightMode; }
 
   void Serialize(aocommon::SerialOStream& stream) const;
   void Unserialize(aocommon::SerialIStream& stream);
+
+  /**
+   * The conversion from u,v to pixel indices x,y takes into account that the v axis is folded back,
+   * so that only half the values need to be stored. It is consistent with @ref XyToUv().
+   *
+   * It is public only to allow testing.
+   */
+  std::pair<int, int> UvToXy(double u, double v) const {
+    if (v < 0) {
+      u = -u;
+      v = -v;
+    }
+    return {static_cast<int>(std::floor(u * _gridWidth * _pixelScaleX + _gridWidth * 0.5 + 0.5)),
+            static_cast<int>(std::floor(v * _gridHeight * _pixelScaleY))};
+  }
+
+  std::pair<double, double> XyToUv(int x, int y) const {
+    if (y < 0) {
+      x = -x;
+      y = -y;
+    }
+
+    return {static_cast<double>(x - static_cast<int>(_gridWidth / 2)) /
+                static_cast<double>(_gridWidth * _pixelScaleX),
+            // Because v is folded, this axis is different: return the geometric centre of the y-bin
+            (static_cast<double>(y) + 0.5) / static_cast<double>(_gridHeight * _pixelScaleY)};
+  }
 
  private:
   // Grids the weights of all rows of the reader. NumPolarizations is the number of polarizations
@@ -109,60 +137,42 @@ class ImageWeights {
   template <size_t NumPolarizations>
   void GridRows(MSReader& reader, const aocommon::MultiBandData& bands, size_t num_polarizations);
 
-  void uvToXY(double u, double v, int& x, int& y) const {
-    if (v < 0.0) {
-      u = -u;
-      v = -v;
-    }
-    x = int(floor(u * _imageWidth * _pixelScaleX + _imageWidth / 2));
-    y = int(floor(v * _imageHeight * _pixelScaleY));
-  }
-
-  void xyToUV(int x, int y, double& u, double& v) const {
-    if (y < 0) {
-      x = -x;
-      y = -y;
-    }
-
-    u = double(x - int(_imageWidth / 2)) / double(_imageWidth * _pixelScaleX);
-    v = double(y) / double(_imageHeight * _pixelScaleY);
-  }
-
   bool isWithinLimits(int x, int y) const {
     assert(y >= 0);  // uvToXY never returns negative y values.
-    return x >= 0 && x < int(_imageWidth) && y < int(_imageHeight / 2);
+    return x >= 0 && x < int(_gridWidth) && y < int(_gridHeight / 2);
   }
 
-  double sampleGridValue(double u, double v) const {
-    int x, y;
-    uvToXY(u, v, x, y);
+  float sampleGridValue(double u, double v) const {
+    const auto [x, y] = UvToXy(u, v);
     if (isWithinLimits(x, y))
-      return _grid[size_t(x) + size_t(y) * _imageWidth];
+      return _grid[static_cast<size_t>(x) + static_cast<size_t>(y) * _gridWidth];
     else {
       return 0.0;
     }
   }
 
-  double windowMean(size_t x, size_t y, size_t windowSize);
+  float windowMean(size_t x, size_t y, size_t windowSize);
 
   /**
    * Returns Tukey tapering function. This function is
    * 0 when x=0 and 1 when x=n.
    */
-  double tukeyFrom0ToN(double x, double n) { return 0.5 * (1.0 + cos((M_PI / n) * (x - n))); }
+  double tukeyFrom0ToN(double x, double n) { return 0.5 * (1.0 + std::cos((M_PI / n) * (x - n))); }
 
   template <typename T>
   static T frequencyToWavelength(const T frequency) {
-    return speedOfLight() / frequency;
+    return aocommon::kSpeedOfLight / frequency;
   }
-  static long double speedOfLight() { return 299792458.0L; }
-  WeightMode _weightMode;
-  std::size_t _imageWidth, _imageHeight;
-  double _pixelScaleX, _pixelScaleY;
+  WeightMode _weightMode = WeightMode(WeightClass::Uniform);
+  std::size_t _gridWidth = 0;
+  std::size_t _gridHeight = 0;
+  double _pixelScaleX = 0.0;
+  double _pixelScaleY = 0.0;
 
-  std::vector<double> _grid;
-  double _totalSum;
-  bool _isGriddingFinished, _weightsAsTaper;
+  std::vector<float> _grid;
+  double _totalSum = 0.0;
+  bool _isGriddingFinished = false;
+  bool _weightsAsTaper = false;
 };
 
 }  // namespace wsclean

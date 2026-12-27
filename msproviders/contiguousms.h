@@ -33,7 +33,7 @@ class ContiguousMS final : public MSProvider {
                schaapcommon::reordering::StorageManagerType modelStorageManager,
                const schaapcommon::reordering::MSSelection& selection,
                const aocommon::VectorMap<schaapcommon::reordering::ChannelRange>& channel_selection,
-               aocommon::PolarizationEnum polOut, bool useMPI, bool sort_in_time);
+               aocommon::Polarization polOut, bool useMPI, bool sort_in_time);
 
   ContiguousMS(const ContiguousMS&) = delete;
 
@@ -51,7 +51,7 @@ class ContiguousMS final : public MSProvider {
 
   double StartTime() override;
 
-  aocommon::PolarizationEnum Polarization() override { return _outputPolarization; }
+  aocommon::Polarization Polarization() override { return _outputPolarization; }
 
   size_t NMaxChannels() override;
 
@@ -87,11 +87,11 @@ class ContiguousMS final : public MSProvider {
   bool _isDataRead, _isModelRead, _isWeightRead;
   bool _isModelColumnPrepared = false;
   size_t _startRow, _endRow;
-  aocommon::VectorMap<std::set<aocommon::PolarizationEnum>> input_polarizations_;
+  aocommon::VectorMap<std::set<aocommon::Polarization>> input_polarizations_;
   schaapcommon::reordering::MSSelection selection_;
   aocommon::VectorMap<schaapcommon::reordering::ChannelRange> channel_ranges_;
   bool has_frequency_bda_ = false;
-  aocommon::PolarizationEnum _outputPolarization;
+  aocommon::Polarization _outputPolarization;
   std::string _msPath;
   SynchronizedMS _ms;
   aocommon::MultiBandData original_bands_;

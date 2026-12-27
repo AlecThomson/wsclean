@@ -361,7 +361,7 @@ BOOST_AUTO_TEST_CASE(image_weights) {
   BOOST_CHECK_EQUAL(weightsA.Height(), weightsB.Height());
   BOOST_CHECK(weightsA.GetWeightMode() == weightsB.GetWeightMode());
 
-  std::vector<double> gridA(weightsA.Width() * weightsA.Height()),
+  std::vector<float> gridA(weightsA.Width() * weightsA.Height()),
       gridB(weightsB.Width() * weightsB.Height());
   weightsA.GetGrid(gridA.data());
   weightsB.GetGrid(gridB.data());
@@ -384,8 +384,8 @@ BOOST_AUTO_TEST_CASE(gridded_image_weights) {
     SerialIStream istr(std::move(ostr));
     b.Unserialize(istr);
 
-    std::vector<double> grid_a(a.Width() * a.Height());
-    std::vector<double> grid_b(b.Width() * b.Height());
+    std::vector<float> grid_a(a.Width() * a.Height());
+    std::vector<float> grid_b(b.Width() * b.Height());
     a.GetGrid(grid_a.data());
     b.GetGrid(grid_b.data());
     BOOST_CHECK(grid_a == grid_b);

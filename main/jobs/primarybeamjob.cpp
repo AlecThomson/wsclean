@@ -18,12 +18,12 @@ namespace wsclean {
 
 namespace {
 bool MakesBeam(const Settings& settings) {
-  return settings.applyPrimaryBeam || settings.applyFacetBeam;
+  return settings.apply_primary_beam || settings.apply_facet_beam;
 }
 }  // namespace
 
 bool PrimaryBeamJob::IsNeeded(const Settings& settings) {
-  return MakesBeam(settings) || !settings.facetSolutionFiles.empty();
+  return MakesBeam(settings) || !settings.facet_solution_files.empty();
 }
 
 std::vector<PrimaryBeamJob> PrimaryBeamJob::Make(const Settings& settings,
@@ -64,7 +64,7 @@ std::unique_ptr<JobResult> PrimaryBeamJob::Run(JobContext& context) {
                               l_shift_, m_shift_);
   const ImageFilename image_name(entry_.outputChannelIndex, entry_.outputIntervalIndex);
   if (MakesBeam(settings)) {
-    primary_beam.MakeOrReuse(image_name, entry_, std::move(weights_), settings.fieldIds[0]);
+    primary_beam.MakeOrReuse(image_name, entry_, std::move(weights_), settings.field_ids[0]);
   } else {
     // This condition happens when no beam is constructed but facet
     // solutions have been applied. Make a unitary beam to be able to

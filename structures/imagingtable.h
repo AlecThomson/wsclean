@@ -140,7 +140,7 @@ class ImagingTable {
    * Copies all fields that are set by the gridding results from one
    * polarization to all other polarizations.
    */
-  void AssignGridDataFromPolarization(aocommon::PolarizationEnum polarization);
+  void AssignGridDataFromPolarization(aocommon::Polarization polarization);
 
   std::unique_ptr<radler::WorkTable> CreateDeconvolutionTable(
       int n_deconvolution_channels, CachedImageSet& psf_images, CachedImageSet& model_images,

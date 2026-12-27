@@ -37,6 +37,7 @@ OutputChannelInfo MakeInfo(size_t n_facets, size_t n_dd_psfs, double base) {
   info.centralPsfIndex = base + 13;
   for (size_t i = 0; i != n_facets; ++i) {
     info.averageFacetCorrection[i] = MakeCorrection(base + 20.0 + i);
+    info.averageFacetCorrectionWithSmearing[i] = MakeCorrection(base + 30.0 + i);
     info.averageBeamFacetCorrection[i] = MakeCorrection(base + 40.0 + i);
   }
   for (size_t i = 0; i != n_dd_psfs; ++i) {
@@ -81,10 +82,13 @@ BOOST_AUTO_TEST_CASE(serialization) {
   CheckCommonInfoEqual(a, b);
   CheckBeamInfoEqual(a, b);
   BOOST_REQUIRE_EQUAL(b.averageFacetCorrection.size(), 3u);
+  BOOST_REQUIRE_EQUAL(b.averageFacetCorrectionWithSmearing.size(), 3u);
   BOOST_REQUIRE_EQUAL(b.averageBeamFacetCorrection.size(), 3u);
   BOOST_REQUIRE_EQUAL(b.averageDdPsfCorrection.size(), 2u);
   for (size_t i = 0; i != 3; ++i) {
     BOOST_CHECK_EQUAL(StokesI(b.averageFacetCorrection[i]), StokesI(a.averageFacetCorrection[i]));
+    BOOST_CHECK_EQUAL(StokesI(b.averageFacetCorrectionWithSmearing[i]),
+                      StokesI(a.averageFacetCorrectionWithSmearing[i]));
     BOOST_CHECK_EQUAL(StokesI(b.averageBeamFacetCorrection[i]),
                       StokesI(a.averageBeamFacetCorrection[i]));
   }
@@ -107,11 +111,15 @@ BOOST_AUTO_TEST_CASE(merge_facets) {
   for (size_t i : {0, 2}) {
     BOOST_CHECK_EQUAL(StokesI(destination.averageFacetCorrection[i]),
                       StokesI(source.averageFacetCorrection[i]));
+    BOOST_CHECK_EQUAL(StokesI(destination.averageFacetCorrectionWithSmearing[i]),
+                      StokesI(source.averageFacetCorrectionWithSmearing[i]));
     BOOST_CHECK_EQUAL(StokesI(destination.averageBeamFacetCorrection[i]),
                       StokesI(source.averageBeamFacetCorrection[i]));
   }
   BOOST_CHECK_EQUAL(StokesI(destination.averageFacetCorrection[1]),
                     StokesI(original.averageFacetCorrection[1]));
+  BOOST_CHECK_EQUAL(StokesI(destination.averageFacetCorrectionWithSmearing[1]),
+                    StokesI(original.averageFacetCorrectionWithSmearing[1]));
   BOOST_CHECK_EQUAL(StokesI(destination.averageBeamFacetCorrection[1]),
                     StokesI(original.averageBeamFacetCorrection[1]));
   // DD psf corrections are left alone.
@@ -139,6 +147,8 @@ BOOST_AUTO_TEST_CASE(merge_dd_psfs) {
   // Facet corrections are left alone, even for an index in facet_indices.
   BOOST_CHECK_EQUAL(StokesI(destination.averageFacetCorrection[0]),
                     StokesI(original.averageFacetCorrection[0]));
+  BOOST_CHECK_EQUAL(StokesI(destination.averageFacetCorrectionWithSmearing[0]),
+                    StokesI(original.averageFacetCorrectionWithSmearing[0]));
   BOOST_CHECK_EQUAL(StokesI(destination.averageBeamFacetCorrection[0]),
                     StokesI(original.averageBeamFacetCorrection[0]));
 }

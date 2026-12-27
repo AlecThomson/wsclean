@@ -22,8 +22,8 @@ ImageWeights MakeWeights() {
                       false, 1.0);
 }
 
-std::vector<double> GetGrid(const ImageWeights& weights) {
-  std::vector<double> grid(weights.Width() * weights.Height());
+std::vector<float> GetGrid(const ImageWeights& weights) {
+  std::vector<float> grid(weights.Width() * weights.Height());
   weights.GetGrid(grid.data());
   return grid;
 }
@@ -31,11 +31,76 @@ std::vector<double> GetGrid(const ImageWeights& weights) {
 
 BOOST_AUTO_TEST_SUITE(image_weights)
 
+BOOST_AUTO_TEST_CASE(uv_to_xy_conversion) {
+  constexpr double kUCellStep = 1.0 / (kPixelScale * kWidth);
+  constexpr double kVCellStep = 1.0 / (kPixelScale * kHeight);
+  constexpr int kXOrigin = kWidth / 2;
+  ImageWeights weights = MakeWeights();
+
+  std::pair<int, int> xy = weights.UvToXy(0.0, 0.0);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin);
+  BOOST_CHECK_EQUAL(xy.second, 0);
+
+  xy = weights.UvToXy(kUCellStep, kVCellStep);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin + 1);
+  BOOST_CHECK_EQUAL(xy.second, 1);
+
+  xy = weights.UvToXy(-kUCellStep, -kVCellStep);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin + 1);
+  BOOST_CHECK_EQUAL(xy.second, 1);
+
+  xy = weights.UvToXy(kUCellStep, -kVCellStep);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin - 1);
+  BOOST_CHECK_EQUAL(xy.second, 1);
+}
+
+BOOST_AUTO_TEST_CASE(conversion_consistency) {
+  constexpr double kUCellStep = 1.0 / (kPixelScale * kWidth);
+  constexpr double kVCellStep = 1.0 / (kPixelScale * kHeight);
+  constexpr int kXOrigin = kWidth / 2;
+  ImageWeights weights = MakeWeights();
+
+  std::pair<double, double> uv = weights.XyToUv(kXOrigin, 0);
+  std::pair<int, int> xy = weights.UvToXy(uv.first, uv.second);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin);
+  BOOST_CHECK_EQUAL(xy.second, 0);
+
+  // Make sure coordinates are correctly rounded: [-0.5:0.5) around a uv cell
+  // should be placed in the same bin.
+  uv = weights.XyToUv(kXOrigin, 0);
+  xy = weights.UvToXy(uv.first + kUCellStep * 0.4, uv.second + kVCellStep * 0.4);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin);
+  BOOST_CHECK_EQUAL(xy.second, 0);
+
+  uv = weights.XyToUv(kXOrigin, 0);
+  xy = weights.UvToXy(uv.first - kUCellStep * 0.4, uv.second - kVCellStep * 0.4);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin);
+  BOOST_CHECK_EQUAL(xy.second, 0);
+
+  // Check folding: X at origin should stay at the origin
+  uv = weights.XyToUv(kXOrigin, 0);
+  xy = weights.UvToXy(uv.first, -uv.second);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin);
+  BOOST_CHECK_EQUAL(xy.second, 0);
+
+  // Check folding: Flipping v with x at the origin should not change x
+  uv = weights.XyToUv(kXOrigin, 1);
+  xy = weights.UvToXy(uv.first, -uv.second);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin);
+  BOOST_CHECK_EQUAL(xy.second, 1);
+
+  // Check folding: Flipping v with non-zero x should flip x
+  uv = weights.XyToUv(kXOrigin + 1, 1);
+  xy = weights.UvToXy(uv.first, -uv.second);
+  BOOST_CHECK_EQUAL(xy.first, kXOrigin - 1);
+  BOOST_CHECK_EQUAL(xy.second, 1);
+}
+
 BOOST_AUTO_TEST_CASE(grid_ms_provider) {
   InMemoryPart data;
   data.info = std::make_shared<InMemoryInfo>();
   data.is_regular = true;
-  data.polarization = aocommon::PolarizationEnum::DiagonalInstrumental;
+  data.polarization = aocommon::Polarization::DiagonalInstrumental;
   const std::vector<aocommon::ChannelInfo> channels{
       {100.0e6, 1.0e6}, {120.0e6, 1.0e6}, {140.0e6, 1.0e6}};
   data.selected_bands.SetBand(0, aocommon::BandData(channels, channels[0].Frequency()));
@@ -50,7 +115,8 @@ BOOST_AUTO_TEST_CASE(grid_ms_provider) {
     part_row.data_model_weights.Resize(channels.size() * 2);
     for (size_t i = 0; i != channels.size() * 2; ++i) part_row.Weights()[i] = row * 10.0 + i;
   }
-  InMemoryProvider provider(data);
+  const std::string kFilename = "";
+  InMemoryProvider provider(data, kFilename);
 
   ImageWeights weights = MakeWeights();
   weights.Grid(provider);
@@ -99,7 +165,7 @@ BOOST_AUTO_TEST_CASE(add_several_blocks) {
   const std::unique_ptr<ImageWeights> other_a = make_weights(2.0);
   const std::unique_ptr<ImageWeights> other_b = make_weights(4.0);
   weights->Add({other_a.get(), other_b.get()});
-  BOOST_CHECK(GetGrid(*weights) == std::vector<double>(kLargeWidth * kLargeHeight, 7.0));
+  BOOST_CHECK(GetGrid(*weights) == std::vector<float>(kLargeWidth * kLargeHeight, 7.0));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

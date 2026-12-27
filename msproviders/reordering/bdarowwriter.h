@@ -8,12 +8,6 @@
 
 #include "rowwriter.h"
 
-namespace casacore {
-template <typename T>
-class ArrayColumn;
-class MeasurementSet;
-}  // namespace casacore
-
 namespace wsclean {
 
 /**
@@ -24,12 +18,12 @@ namespace wsclean {
  */
 class BdaRowWriter final : public RowWriter {
  public:
-  BdaRowWriter(casacore::MeasurementSet& ms,
+  BdaRowWriter(casacore::MeasurementSet& ms, const schaapcommon::reordering::HandleData& handle,
                casacore::ArrayColumn<std::complex<float>>& data_column,
-               casacore::ArrayColumn<std::complex<float>>& model_column);
-  ~BdaRowWriter() override;
+               casacore::ArrayColumn<std::complex<float>>& model_column, bool had_model_column);
 
   void Write(size_t row_nr, const casacore::Array<std::complex<float>>& data) override;
+  void Finish() override;
 
  private:
   struct Row {
@@ -57,20 +51,12 @@ class BdaRowWriter final : public RowWriter {
   };
 
   void FillGapAndWrite(const Row& row);
-  /**
-   * Fill any unselected rows in the measurement set
-   */
-  void FillGap(size_t up_to_row_nr);
 
   std::priority_queue<Row> rows_;
 
   double max_bda_interval_ = 0.0;
-  casacore::ArrayColumn<std::complex<float>>& data_column_;
-  casacore::ArrayColumn<std::complex<float>>& model_column_;
   casacore::ScalarColumn<double> time_column_;
-  size_t current_row_ = 0;
   double current_time_ = 0.0;
-  casacore::Array<std::complex<float>> scratch_;
 };
 
 }  // namespace wsclean

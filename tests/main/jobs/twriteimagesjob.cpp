@@ -25,6 +25,7 @@ namespace wsclean {
 namespace {
 constexpr size_t kWidth = 8;
 constexpr size_t kHeight = 6;
+constexpr size_t kMajorIteration = 1;
 
 aocommon::Image ReadImage(const std::string& filename) {
   aocommon::FitsReader reader(filename);
@@ -38,13 +39,13 @@ BOOST_AUTO_TEST_SUITE(write_images_job)
 
 BOOST_AUTO_TEST_CASE(yx_is_written_as_imaginary_xy) {
   Settings settings;
-  settings.prefixName = "twriteimagesjob";
-  settings.trimmedImageWidth = kWidth;
-  settings.trimmedImageHeight = kHeight;
-  settings.pixelScaleX = 1e-3;
-  settings.pixelScaleY = 1e-3;
+  settings.prefix_name = "twriteimagesjob";
+  settings.trimmed_image_width = kWidth;
+  settings.trimmed_image_height = kHeight;
+  settings.pixel_scale_x = 1e-3;
+  settings.pixel_scale_y = 1e-3;
   settings.polarizations = {Polarization::XY, Polarization::YX};
-  settings.threadCount = 1;
+  settings.thread_count = 1;
 
   ImagingTableEntry xy_entry;
   xy_entry.polarization = Polarization::XY;
@@ -70,7 +71,7 @@ BOOST_AUTO_TEST_CASE(yx_is_written_as_imaginary_xy) {
 
   ThreadedScheduler scheduler(1, settings);
   scheduler.Run(WriteImagesJob(WriteImagesJob::Kind::kModel, {&xy_entry, &yx_entry}, model_images,
-                               writer_factory),
+                               kMajorIteration, writer_factory),
                 [](EmptyJobResult&) {});
   scheduler.Finish();
 

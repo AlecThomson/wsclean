@@ -48,7 +48,7 @@ FacetIdgMsGridder::FacetIdgMsGridder(const Settings& settings, const Resources& 
   buffer_set_ = std::unique_ptr<idg::api::BufferSet>(idg::api::BufferSet::create(proxy_type_));
   options_["max_threads"] = int(resources.NCpus());
 
-  if (settings.gridMode == GriddingKernelMode::BlackmanHarris) {
+  if (settings.grid_mode == GriddingKernelMode::BlackmanHarris) {
     options_["taper"] = std::string("blackman-harris");
   }
 

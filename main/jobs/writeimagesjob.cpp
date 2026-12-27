@@ -14,8 +14,8 @@ namespace wsclean {
 
 std::string WriteImagesJob::Description() const {
   switch (kind_) {
-    case Kind::kFirstResidual:
-      return "write first residual";
+    case Kind::kIterationResidual:
+      return "write iteration residual";
     case Kind::kModel:
       return "write model";
   }
@@ -25,10 +25,12 @@ std::string WriteImagesJob::Description() const {
 std::unique_ptr<JobResult> WriteImagesJob::Run(JobContext& context) {
   const Settings& settings = context.settings;
   const bool is_model = kind_ == Kind::kModel;
-  const std::string suffix = is_model ? "model.fits" : "first-residual.fits";
-  Logger::Info << (is_model ? "Writing model image...\n" : "Writing first iteration image(s)...\n");
+  const std::string suffix =
+      is_model ? "model.fits" : "iter" + std::to_string(iteration_) + "-residual.fits";
+  Logger::Info << (is_model ? "Writing model image...\n"
+                            : "Writing iteration residual image(s)...\n");
 
-  aocommon::Image image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+  aocommon::Image image(settings.trimmed_image_width, settings.trimmed_image_height);
   for (const ImagingTableEntry* entry : entries_) {
     const size_t channel_index = entry->outputChannelIndex;
     // YX is never stored: it is the imaginary part of XY.

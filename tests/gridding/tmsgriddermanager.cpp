@@ -20,7 +20,7 @@ BOOST_AUTO_TEST_CASE(expand_and_combine_smears_each_row) {
   // When predicting with shared facet writes, each row of predicted facet
   // visibilities should be smeared for its own uvw and integration time.
   Settings settings;
-  settings.applyTimeFrequencySmearing = true;
+  settings.apply_time_frequency_smearing = true;
   MsGridderData gridder(settings);
   ObservationInfo observation_info;
   observation_info.phaseCentreDec = 0.5;

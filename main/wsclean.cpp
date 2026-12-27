@@ -67,7 +67,6 @@ using aocommon::CoordinateSystem;
 using aocommon::Image;
 using aocommon::Logger;
 using aocommon::Polarization;
-using aocommon::PolarizationEnum;
 using aocommon::units::Angle;
 
 namespace wsclean {
@@ -102,7 +101,7 @@ void StartJobSchedulerForFacetGroups(ImagingTable::Groups facet_groups, Settings
 constexpr size_t kNParallelTopLevelJobs = 1;
 
 ImagingTable::Groups FilterGroupsForPolarization(ImagingTable::Groups groups,
-                                                 PolarizationEnum polarization) {
+                                                 Polarization polarization) {
   std::ranges::filter_view filtered_view(groups, [polarization](const ImagingTable::Group& group) {
     return !group.empty() && group.front()->polarization == polarization;
   });
@@ -161,7 +160,7 @@ void WSClean::Reorder(bool is_predict_mode) {
   // threads.
   constexpr size_t kNWriterGroups = 0;
   job_scheduler_->Start(kNWriterGroups,
-                        std::max<size_t>(1, std::min(_settings.threadCount, jobs.size())));
+                        std::max<size_t>(1, std::min(_settings.thread_count, jobs.size())));
   for (ReorderPieceJob& job : jobs) {
     job_scheduler_->Run(std::move(job), [](ReorderPieceJob::Result&) {});
   }
@@ -372,7 +371,7 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResu
 
 void WSClean::Predict(const ImagingTable::Group& facet_group) {
   const bool is_full_stokes =
-      _settings.gridderType == GridderType::IDG && _settings.polarizations.size() != 1;
+      _settings.gridder_type == GridderType::IDG && _settings.polarizations.size() != 1;
   std::vector<std::vector<Image>> model_images;
   std::vector<std::unique_ptr<AverageBeam>> average_beams;
   model_images.reserve(facet_group.size());
@@ -388,11 +387,11 @@ void WSClean::Predict(const ImagingTable::Group& facet_group) {
       width = entry->facet->GetTrimmedBoundingBox().Width();
       height = entry->facet->GetTrimmedBoundingBox().Height();
     } else {
-      width = _settings.trimmedImageWidth;
-      height = _settings.trimmedImageHeight;
+      width = _settings.trimmed_image_width;
+      height = _settings.trimmed_image_height;
     }
 
-    std::vector<PolarizationEnum> polarizations;
+    std::vector<Polarization> polarizations;
     if (is_full_stokes)
       polarizations.assign(_settings.polarizations.begin(), _settings.polarizations.end());
     else
@@ -400,13 +399,13 @@ void WSClean::Predict(const ImagingTable::Group& facet_group) {
 
     std::vector<Image> entry_model_images;
     entry_model_images.reserve(polarizations.size());
-    for (PolarizationEnum& polarization : polarizations) {
+    for (Polarization& polarization : polarizations) {
       entry_model_images.emplace_back(width, height);
       bool is_yx = polarization == Polarization::YX;
-      const PolarizationEnum loadPol = is_yx ? Polarization::XY : polarization;
+      const Polarization loadPol = is_yx ? Polarization::XY : polarization;
       _modelImages.LoadFacet(entry_model_images.back().Data(), loadPol, entry->outputChannelIndex,
                              entry->facetIndex, entry->facet.get(), false);
-      if (Polarization::IsComplex(polarization)) {  // XY or YX
+      if (IsLinearAndComplex(polarization)) {  // XY or YX
         entry_model_images.emplace_back(width, height);
         // YX is never stored: it is always combined with XY and stored as XY
         _modelImages.LoadFacet(entry_model_images.back().Data(), Polarization::XY,
@@ -453,7 +452,7 @@ void WSClean::Predict(const ImagingTable::Group& facet_group) {
 ObservationInfo WSClean::getObservationInfo() const {
   if (in_memory_data_.empty()) {
     casacore::MeasurementSet ms(_settings.filenames[0]);
-    return ReadObservationInfo(ms, _settings.fieldIds[0]);
+    return ReadObservationInfo(ms, _settings.field_ids[0]);
   } else {
     ObservationInfo observation;
     observation.fieldName = in_memory_data_[0]->field_name;
@@ -468,8 +467,8 @@ ObservationInfo WSClean::getObservationInfo() const {
 std::pair<double, double> WSClean::getLMShift() const {
   double l_shift = 0.0;
   double m_shift = 0.0;
-  if (_settings.hasShift) {
-    aocommon::ImageCoordinates::RaDecToLM(_settings.shiftRA, _settings.shiftDec,
+  if (_settings.has_shift) {
+    aocommon::ImageCoordinates::RaDecToLM(_settings.shift_ra, _settings.shift_dec,
                                           _observationInfo.phaseCentreRA,
                                           _observationInfo.phaseCentreDec, l_shift, m_shift);
   }
@@ -481,27 +480,29 @@ void WSClean::RunClean() {
   std::tie(_l_shift, _m_shift) = getLMShift();
 
   const bool make_square =
-      _settings.gridderType == GridderType::IDG || _settings.gridderType == GridderType::FacetIDG;
+      _settings.gridder_type == GridderType::IDG || _settings.gridder_type == GridderType::FacetIDG;
   std::vector<std::shared_ptr<schaapcommon::facets::Facet>> facets = FacetReader::ReadFacets(
-      _settings.facetRegionFilename, _settings.trimmedImageWidth, _settings.trimmedImageHeight,
-      _settings.pixelScaleX, _settings.pixelScaleY, _observationInfo.phaseCentreRA,
-      _observationInfo.phaseCentreDec, _l_shift, _m_shift, _settings.imagePadding, make_square,
-      _settings.GetFeatherSize());
+      _settings.facet_region_filename, _settings.trimmed_image_width,
+      _settings.trimmed_image_height, _settings.pixel_scale_x, _settings.pixel_scale_y,
+      _observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec, _l_shift, _m_shift,
+      _settings.image_padding, make_square, _settings.GetFeatherSize());
   _facetCount = facets.size();
 
   std::vector<std::shared_ptr<schaapcommon::facets::Facet>> dd_psfs;
-  if (_settings.ddPsfGridWidth > 1 || _settings.ddPsfGridHeight > 1) {
+  if (_settings.dd_psf_grid_width > 1 || _settings.dd_psf_grid_height > 1) {
     const schaapcommon::facets::Facet::InitializationData facet_data =
-        CreateFacetInitializationData(
-            _settings.trimmedImageWidth, _settings.trimmedImageHeight, _settings.pixelScaleX,
-            _settings.pixelScaleY, _observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec,
-            _l_shift, _m_shift, _settings.imagePadding, make_square, 0);
-    dd_psfs = CreateFacetGrid(facet_data, _settings.ddPsfGridWidth, _settings.ddPsfGridHeight);
+        CreateFacetInitializationData(_settings.trimmed_image_width, _settings.trimmed_image_height,
+                                      _settings.pixel_scale_x, _settings.pixel_scale_y,
+                                      _observationInfo.phaseCentreRA,
+                                      _observationInfo.phaseCentreDec, _l_shift, _m_shift,
+                                      _settings.image_padding, make_square, 0);
+    dd_psfs =
+        CreateFacetGrid(facet_data, _settings.dd_psf_grid_width, _settings.dd_psf_grid_height);
   }
   _ddPsfCount = dd_psfs.size();
 
-  schaapcommon::facets::PixelPosition centerPixel(_settings.trimmedImageWidth / 2,
-                                                  _settings.trimmedImageHeight / 2);
+  schaapcommon::facets::PixelPosition centerPixel(_settings.trimmed_image_width / 2,
+                                                  _settings.trimmed_image_height / 2);
   const bool hasCenter = std::any_of(
       facets.begin(), facets.end(),
       [&centerPixel](const std::shared_ptr<schaapcommon::facets::Facet>& facet) {
@@ -513,7 +514,7 @@ void WSClean::RunClean() {
   // FIXME: raise warning if facets do not cover the entire image, see AST-429
 
   // Center pixel should be present in one of the facets for the deconvolution
-  if (!facets.empty() && _settings.deconvolutionIterationCount > 0 && !hasCenter) {
+  if (!facets.empty() && _settings.deconvolution_iteration_count > 0 && !hasCenter) {
     throw std::runtime_error(
         "The center pixel of the full image is not found in one of the facets. "
         "Make sure your facet file defines a facet that covers the center "
@@ -522,7 +523,7 @@ void WSClean::RunClean() {
 
   MSSelection fullSelection = _settings.GetMSSelection();
 
-  for (size_t intervalIndex = 0; intervalIndex != _settings.intervalsOut; ++intervalIndex) {
+  for (size_t intervalIndex = 0; intervalIndex != _settings.intervals_out; ++intervalIndex) {
     makeImagingTable(intervalIndex);
     if (!facets.empty()) updateFacetsInImagingTable(facets, false);
     if (!dd_psfs.empty()) updateFacetsInImagingTable(dd_psfs, true);
@@ -531,7 +532,7 @@ void WSClean::RunClean() {
 
     _msHelper = std::make_unique<MsHelper>(_settings, _globalSelection, _msBands);
     if (!in_memory_data_.empty()) {
-      assert(_settings.inMemoryData);
+      assert(_settings.in_memory_data);
       _msHelper->SetInMemoryData(std::move(in_memory_data_));
     }
 
@@ -540,12 +541,12 @@ void WSClean::RunClean() {
     Reorder(kIsPredictMode);
 
     _infoPerChannel.assign(
-        _settings.channelsOut,
+        _settings.channels_out,
         OutputChannelInfo(std::max<size_t>(1, _facetCount), std::max<size_t>(1, _ddPsfCount)));
 
     _imageWeightCache = createWeightCache();
 
-    if (_settings.mfWeighting) {
+    if (_settings.mf_weighting) {
       InitializeMfWeights();
     }
     _griddingJobFactory = std::make_unique<GriddingJobFactory>(
@@ -557,7 +558,7 @@ void WSClean::RunClean() {
       runIndependentGroup(group, primaryBeam);
     }
 
-    if (_settings.channelsOut > 1) {
+    if (_settings.channels_out > 1) {
       _infoForMFS =
           RunJobAndWait(MfsImagesJob(intervalIndex, _infoPerChannel, _infoForMFS, _ddPsfCount))
               ->info_for_mfs;
@@ -577,48 +578,71 @@ void WSClean::RunClean() {
 
 std::unique_ptr<ImageWeightCache> WSClean::createWeightCache() {
   std::unique_ptr<ImageWeightCache> cache(new ImageWeightCache(
-      _settings.weightMode, _settings.paddedImageWidth, _settings.paddedImageHeight,
-      _settings.pixelScaleX, _settings.pixelScaleY, _settings.minUVInLambda,
-      _settings.maxUVInLambda, _settings.rankFilterLevel, _settings.rankFilterSize,
-      _settings.useWeightsAsTaper));
-  cache->SetTaperInfo(_settings.gaussianTaperBeamSize, _settings.tukeyTaperInLambda,
-                      _settings.tukeyInnerTaperInLambda, _settings.edgeTaperInLambda,
-                      _settings.edgeTukeyTaperInLambda);
+      _settings.weight_mode, _settings.padded_image_width, _settings.padded_image_height,
+      _settings.pixel_scale_x, _settings.pixel_scale_y, _settings.min_uv_in_lambda,
+      _settings.max_uv_in_lambda, _settings.rank_filter_level, _settings.rank_filter_size,
+      _settings.use_weights_as_taper));
+  cache->SetTaperInfo(_settings.gaussian_taper_beam_size, _settings.tukey_taper_in_lambda,
+                      _settings.tukey_inner_taper_in_lambda, _settings.edge_taper_in_lambda,
+                      _settings.edge_tukey_taper_in_lambda);
   return cache;
 }
 
 void WSClean::RunPredict() {
-  // When facets are used, the initialization of the imaging table and the
-  // facets depend on eachother. We therefore use this approach:
-  // 1. Count the number of facets and store in _facetCount.
-  // 2. Create the imaging table using _facetCount and set the facet index in
-  //    the imaging table entries. Each interval loop iteration creates a new
-  //    imaging table.
-  // 3. Read the image size and pixel scale from the input fits file
-  //    corresponding to the first imaging table entry. This way, the user does
-  //    not have to specify these values on the command line.
-  // 4. In the first interval loop iteration, update the settings using the
+  // When facets are used, the imaging table needs the number of facets, and the
+  // facets need the image size and pixel scale of the input fits file. We
+  // therefore use this approach:
+  // 1. Read the image size and pixel scale from the input fits file of the
+  //    first polarization and output channel, which is the first imaging table
+  //    entry. This way, the user does not have to specify these values on the
+  //    command line.
+  // 2. In the first interval loop iteration, update the settings using the
   //    values from the input fits file. In subsequent iterations, check if the
   //    image size and pixel scale match the existing settings.
-  // 5. In the first interval loop iteration, create the facets using the new
-  //    settings. In subsequent iterations, the settings do not change so
-  //    recreating the facets is not needed.
-  // 6. Set the facets and related properties in the imaging table entries,
-  //    using the existing facet index in the entries.
+  // 3. In the first interval loop iteration, create the facets using the new
+  //    settings and store their number in _facetCount. Facets that fall
+  //    outside the image are left out. In subsequent iterations, the settings
+  //    do not change so recreating the facets is not needed.
+  // 4. Create the imaging table using _facetCount and set the facet index in
+  //    the imaging table entries. Each interval loop iteration creates a new
+  //    imaging table.
+  // 5. Set the facets and related properties in the imaging table entries,
+  //    using the facet index in the entries.
 
   assert(!_deconvolution.has_value());
   _observationInfo = getObservationInfo();
   std::vector<std::shared_ptr<schaapcommon::facets::Facet>> facets;
-  _facetCount = FacetReader::CountFacets(_settings.facetRegionFilename);
+  _facetCount = FacetReader::CountFacets(_settings.facet_region_filename);
   std::tie(_l_shift, _m_shift) = getLMShift();
 
   MSSelection fullSelection = _settings.GetMSSelection();
 
-  for (size_t intervalIndex = 0; intervalIndex != _settings.intervalsOut; ++intervalIndex) {
+  for (size_t intervalIndex = 0; intervalIndex != _settings.intervals_out; ++intervalIndex) {
+    if (_facetCount != 0) {
+      const std::string prefix = ImageFilename::GetPrefix(
+          _settings, *_settings.polarizations.begin(), 0, intervalIndex, false);
+      aocommon::FitsReader reader(prefix + PredictModelFileSuffix());
+      overrideImageSettings(reader);
+      if (intervalIndex == 0) {
+        const bool make_square = _settings.gridder_type == GridderType::IDG ||
+                                 _settings.gridder_type == GridderType::FacetIDG;
+        facets = FacetReader::ReadFacets(
+            _settings.facet_region_filename, _settings.trimmed_image_width,
+            _settings.trimmed_image_height, _settings.pixel_scale_x, _settings.pixel_scale_y,
+            _observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec, _l_shift, _m_shift,
+            _settings.image_padding, make_square, _settings.GetFeatherSize());
+        // ReadFacets() leaves out the facets that fall outside the image.
+        _facetCount = facets.size();
+
+        // FIXME: raise warning if facets do not cover the entire image, see
+        // AST-429
+      }
+    }
+
     makeImagingTable(intervalIndex);
     _globalSelection = selectInterval(fullSelection, intervalIndex);
 
-    _infoPerChannel.assign(_settings.channelsOut,
+    _infoPerChannel.assign(_settings.channels_out,
                            OutputChannelInfo(std::max<size_t>(1, _facetCount), 0));
 
     _msHelper = std::make_unique<MsHelper>(_settings, _globalSelection, _msBands);
@@ -631,29 +655,11 @@ void WSClean::RunPredict() {
         &_infoPerChannel);
 
     if (_facetCount != 0) {
-      std::string prefix = ImageFilename::GetPrefix(_settings, _imagingTable[0].polarization,
-                                                    _imagingTable[0].outputChannelIndex,
-                                                    _imagingTable[0].outputIntervalIndex, false);
-      aocommon::FitsReader reader(prefix + PredictModelFileSuffix());
-      overrideImageSettings(reader);
-      if (intervalIndex == 0) {
-        const bool make_square = _settings.gridderType == GridderType::IDG ||
-                                 _settings.gridderType == GridderType::FacetIDG;
-        facets = FacetReader::ReadFacets(
-            _settings.facetRegionFilename, _settings.trimmedImageWidth,
-            _settings.trimmedImageHeight, _settings.pixelScaleX, _settings.pixelScaleY,
-            _observationInfo.phaseCentreRA, _observationInfo.phaseCentreDec, _l_shift, _m_shift,
-            _settings.imagePadding, make_square, _settings.GetFeatherSize());
-
-        // FIXME: raise warning if facets do not cover the entire image, see
-        // AST-429
-      }
-
-      if (!_settings.selectedFacets.empty()) applyFacetSelection(facets);
+      if (!_settings.selected_facets.empty()) applyFacetSelection(facets);
       updateFacetsInImagingTable(facets, false);
     }
 
-    if (_settings.mfWeighting && !_imageWeightCache) {
+    if (_settings.mf_weighting && !_imageWeightCache) {
       // The weights need the image size and pixel scale, which in prediction mode come from the
       // model image.
       InitializePredictImageSettings();
@@ -675,9 +681,9 @@ void WSClean::DrawModel() {
   double l_shift = 0.0;
   double m_shift = 0.0;
 
-  if (_settings.useManualPhaseCentre) {
-    phase_centre_ra = _settings.drawnPhaseCentreRA;
-    phase_centre_dec = _settings.drawnPhaseCentreDec;
+  if (_settings.use_manual_phase_centre) {
+    phase_centre_ra = _settings.drawn_phase_centre_ra;
+    phase_centre_dec = _settings.drawn_phase_centre_dec;
   } else if (_settings.filenames.size() != 0) {
     _observationInfo = getObservationInfo();
     phase_centre_ra = _observationInfo.phaseCentreRA;
@@ -689,30 +695,31 @@ void WSClean::DrawModel() {
   }
 
   CoordinateSystem cs;
-  cs.width = _settings.trimmedImageWidth;
-  cs.height = _settings.trimmedImageHeight;
+  cs.width = _settings.trimmed_image_width;
+  cs.height = _settings.trimmed_image_height;
   cs.ra = phase_centre_ra;
   cs.dec = phase_centre_dec;
-  cs.dl = _settings.pixelScaleX;
-  cs.dm = _settings.pixelScaleY;
+  cs.dl = _settings.pixel_scale_x;
+  cs.dm = _settings.pixel_scale_y;
   cs.l_shift = l_shift;
   cs.m_shift = m_shift;
 
   fftwf_make_planner_thread_safe();
 
   std::vector<Image> images = math::RenderSubPixelModel(
-      _settings.inputSkyModelFilename, cs, _settings.drawnSkyModelFrequency,
-      _settings.drawnSkyModelBandwidth, _settings.sincWindowSize, _settings.drawnSpectralTermCount,
-      _settings.memFraction, _settings.absMemLimit);
+      _settings.input_sky_model_filename, cs, _settings.drawn_sky_model_frequency,
+      _settings.drawn_sky_model_bandwidth, _settings.sinc_window_size,
+      _settings.drawn_spectral_term_count, _settings.mem_fraction, _settings.abs_mem_limit);
 
   for (size_t image_index = 0; image_index < images.size(); ++image_index) {
-    std::string fits_filename = _settings.prefixName;
+    std::string fits_filename = _settings.prefix_name;
     fits_filename += "-term-" + std::to_string(image_index) + ".fits";
 
     aocommon::FitsWriter fits_writer;
     fits_writer.SetImageDimensions(cs.width, cs.height, cs.ra, cs.dec, cs.dl, cs.dm);
     fits_writer.SetPhaseCentreShift(cs.l_shift, cs.m_shift);
-    fits_writer.SetFrequency(_settings.drawnSkyModelFrequency, _settings.drawnSkyModelBandwidth);
+    fits_writer.SetFrequency(_settings.drawn_sky_model_frequency,
+                             _settings.drawn_sky_model_bandwidth);
 
     Logger::Info << "Writing sky model image " << fits_filename << "...\n";
     fits_writer.Write(fits_filename, images[image_index].Data());
@@ -732,8 +739,8 @@ double WSClean::minTheoreticalBeamSize(const ImagingTable& table) const {
 void WSClean::runIndependentGroup(ImagingTable& groupTable,
                                   std::unique_ptr<PrimaryBeam>& primaryBeam) {
   WSCFitsWriter modelWriter(createWSCFitsWriter(groupTable.Front(), false, true));
-  _modelImages.Initialize(modelWriter, _settings.polarizations.size(), _settings.channelsOut,
-                          _facetCount, _settings.prefixName + "-model");
+  _modelImages.Initialize(modelWriter, _settings.polarizations.size(), _settings.channels_out,
+                          _facetCount, _settings.prefix_name + "-model");
   WSCFitsWriter writer(createWSCFitsWriter(groupTable.Front(), false, false));
 
   // The PSF and residual caches belong to the job scheduler, which shares them with the gridding
@@ -749,22 +756,22 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
   if (groupTable.Front().polarization == *_settings.polarizations.begin()) {
     const size_t image_count = _ddPsfCount ? _ddPsfCount : _facetCount;
     _scalarBeamImages.Initialize(writer, 1, groupTable.SquaredGroups().size(), image_count,
-                                 _settings.prefixName + "-scalar-beam");
+                                 _settings.prefix_name + "-scalar-beam");
     _matrixBeamImages.Initialize(writer, 2, groupTable.SquaredGroups().size(), image_count,
-                                 _settings.prefixName + "-matrix-beam");
+                                 _settings.prefix_name + "-matrix-beam");
   }
 
   const bool doMakePSF =
-      _settings.deconvolutionIterationCount > 0 || _settings.makePSF || _settings.makePSFOnly;
+      _settings.deconvolution_iteration_count > 0 || _settings.make_psf || _settings.make_psf_only;
   const bool doMakeDdPsf =
-      doMakePSF && (_settings.ddPsfGridHeight > 1 || _settings.ddPsfGridWidth > 1);
+      doMakePSF && (_settings.dd_psf_grid_height > 1 || _settings.dd_psf_grid_width > 1);
 
   if (doMakePSF) {
     ImagingTable::Groups facet_groups = groupTable.FacetGroups([&](const ImagingTableEntry& entry) {
       const bool is_first_polarization = entry.polarization == *_settings.polarizations.begin();
       return (entry.isDdPsf == doMakeDdPsf) && is_first_polarization;
     });
-    if (_settings.reusePsf) {
+    if (_settings.reuse_psf) {
       std::vector<ImagingTableEntry*> entries;
       for (const ImagingTable::Group& facet_group : facet_groups) {
         entries.push_back(facet_group.front().get());
@@ -783,35 +790,35 @@ void WSClean::runIndependentGroup(ImagingTable& groupTable,
     }
   }
 
-  if (!_settings.makePSFOnly) {
+  if (!_settings.make_psf_only) {
     runFirstInversions(groupTable, primaryBeam);
   }
 
-  if (!_settings.makePSFOnly) {
+  if (!_settings.make_psf_only) {
     runMajorIterations(groupTable, primaryBeam);
   }
 }
 
 void WSClean::initializeModelImages(size_t facet_group_size, const ImagingTableEntry& entry,
-                                    PolarizationEnum polarization, size_t maxFacetGroupIndex) {
+                                    Polarization polarization, size_t maxFacetGroupIndex) {
   _modelImages.SetWSCFitsWriter(createWSCFitsWriter(entry, polarization, false, true));
 
-  if (_settings.continuedRun) {
+  if (_settings.continued_run) {
     readExistingModelImages(facet_group_size, entry, polarization, maxFacetGroupIndex);
   } else {
     // Set model to zero: already done if this is YX of XY/YX imaging combi
     if (!(polarization == Polarization::YX &&
           _settings.polarizations.count(Polarization::XY) != 0)) {
-      Image modelImage(_settings.trimmedImageWidth, _settings.trimmedImageHeight, 0.0f);
+      Image modelImage(_settings.trimmed_image_width, _settings.trimmed_image_height, 0.0f);
       _modelImages.Store(modelImage, polarization, entry.outputChannelIndex, false);
-      if (Polarization::IsComplex(polarization))
+      if (IsLinearAndComplex(polarization))
         _modelImages.Store(modelImage, polarization, entry.outputChannelIndex, true);
     }
   }
 }
 
 void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry& entry,
-                                      PolarizationEnum polarization, size_t maxFacetGroupIndex) {
+                                      Polarization polarization, size_t maxFacetGroupIndex) {
   // load image(s) from disk and store them in the model-image cache.
   for (size_t i = 0; i != entry.imageCount; ++i) {
     std::string prefix = ImageFilename::GetPrefix(_settings, polarization, entry.outputChannelIndex,
@@ -828,8 +835,8 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     // that the image dimensions are set and passed to the job scheduler
     // only once. This probably can be simplified?
     if (resetGridder) {
-      // Do not reset model column for a continuedRun
-      if (!_settings.continuedRun) {
+      // Do not reset model column for a continued_run
+      if (!_settings.continued_run) {
         wsclean::ResetModelColumns(*_msHelper, entry);
       }
       job_scheduler_->Finish();
@@ -851,9 +858,9 @@ void WSClean::readExistingModelImages(size_t num_facets, const ImagingTableEntry
     WSCFitsWriter writer(reader);
     _modelImages.SetWSCFitsWriter(writer);
 
-    Image buffer(_settings.trimmedImageWidth, _settings.trimmedImageHeight);
+    Image buffer(_settings.trimmed_image_width, _settings.trimmed_image_height);
     reader.Read(buffer.Data());
-    for (size_t j = 0; j != _settings.trimmedImageWidth * _settings.trimmedImageHeight; ++j) {
+    for (size_t j = 0; j != _settings.trimmed_image_width * _settings.trimmed_image_height; ++j) {
       if (!std::isfinite(buffer[j]))
         throw std::runtime_error(
             "The input image contains non-finite values -- can't predict "
@@ -872,45 +879,48 @@ void WSClean::InitializePredictImageSettings() {
 
 bool WSClean::overrideImageSettings(const aocommon::FitsReader& reader) {
   bool resetGridder = false;
-  if (_settings.trimmedImageWidth == 0 && _settings.trimmedImageHeight == 0) {
-    _settings.trimmedImageWidth = reader.ImageWidth();
-    _settings.trimmedImageHeight = reader.ImageHeight();
+  if (_settings.trimmed_image_width == 0 && _settings.trimmed_image_height == 0) {
+    _settings.trimmed_image_width = reader.ImageWidth();
+    _settings.trimmed_image_height = reader.ImageHeight();
     _settings.RecalculateDerivedDimensions();
     resetGridder = true;
-  } else if (reader.ImageWidth() != _settings.trimmedImageWidth ||
-             reader.ImageHeight() != _settings.trimmedImageHeight) {
+  } else if (reader.ImageWidth() != _settings.trimmed_image_width ||
+             reader.ImageHeight() != _settings.trimmed_image_height) {
     std::ostringstream msg;
     msg << "Inconsistent image size: dimensions of input image did not "
            "match, input: "
         << reader.ImageWidth() << " x " << reader.ImageHeight()
-        << ", specified: " << _settings.trimmedImageWidth << " x " << _settings.trimmedImageHeight;
+        << ", specified: " << _settings.trimmed_image_width << " x "
+        << _settings.trimmed_image_height;
     throw std::runtime_error(msg.str());
   }
 
   if (reader.PixelSizeX() == 0.0 || reader.PixelSizeY() == 0.0)
     Logger::Warn << "Warning: input fits file misses the pixel size keywords.\n";
-  else if (_settings.pixelScaleX == 0 && _settings.pixelScaleY == 0) {
-    _settings.pixelScaleX = reader.PixelSizeX();
-    _settings.pixelScaleY = reader.PixelSizeY();
-    Logger::Debug << "Using pixel size of " << Angle::ToNiceString(_settings.pixelScaleX) << " x "
-                  << Angle::ToNiceString(_settings.pixelScaleY) << ".\n";
+  else if (_settings.pixel_scale_x == 0 && _settings.pixel_scale_y == 0) {
+    _settings.pixel_scale_x = reader.PixelSizeX();
+    _settings.pixel_scale_y = reader.PixelSizeY();
+    Logger::Debug << "Using pixel size of " << Angle::ToNiceString(_settings.pixel_scale_x) << " x "
+                  << Angle::ToNiceString(_settings.pixel_scale_y) << ".\n";
     resetGridder = true;
   }
   // Check if image corresponds with image dimensions of the settings
   // Here I require the pixel scale to be accurate enough so that the image
   // is at most 1/10th pixel larger/smaller.
-  else if (std::fabs(reader.PixelSizeX() - _settings.pixelScaleX) * _settings.trimmedImageWidth >
-               0.1 * _settings.pixelScaleX ||
-           std::fabs(reader.PixelSizeY() - _settings.pixelScaleY) * _settings.trimmedImageHeight >
-               0.1 * _settings.pixelScaleY) {
+  else if (std::fabs(reader.PixelSizeX() - _settings.pixel_scale_x) *
+                   _settings.trimmed_image_width >
+               0.1 * _settings.pixel_scale_x ||
+           std::fabs(reader.PixelSizeY() - _settings.pixel_scale_y) *
+                   _settings.trimmed_image_height >
+               0.1 * _settings.pixel_scale_y) {
     std::ostringstream msg;
     msg << "Inconsistent pixel size: pixel size of input image did not "
            "match. Input: "
         << reader.PixelSizeX() << " x " << reader.PixelSizeY()
-        << ", specified: " << _settings.pixelScaleX << " x " << _settings.pixelScaleY;
+        << ", specified: " << _settings.pixel_scale_x << " x " << _settings.pixel_scale_y;
     throw std::runtime_error(msg.str());
   }
-  if (_settings.pixelScaleX == 0.0 || _settings.pixelScaleY == 0.0) {
+  if (_settings.pixel_scale_x == 0.0 || _settings.pixel_scale_y == 0.0) {
     throw std::runtime_error(
         "Could not determine proper pixel size. The input image did not "
         "provide proper pixel size values, and no or an invalid -scale was "
@@ -921,13 +931,13 @@ bool WSClean::overrideImageSettings(const aocommon::FitsReader& reader) {
 
 void WSClean::predictGroup(const ImagingTable& group_table) {
   const bool gridPolarizationsAtOnce =
-      _settings.gridderType == GridderType::IDG && _settings.polarizations.size() != 1;
+      _settings.gridder_type == GridderType::IDG && _settings.polarizations.size() != 1;
 
   if (_facetCount != 0) {
     ResetModelColumns(group_table.FacetGroups());
   }
 
-  const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
+  const aocommon::Polarization first_polarization = *_settings.polarizations.begin();
 
   // Gather all facet groups on which we will operate in the next loop (filter for polarization).
   // This is required so that the job scheduler can compute resource allocation when we start it.
@@ -963,8 +973,8 @@ void WSClean::predictGroup(const ImagingTable& group_table) {
       // from the same (full) image. The facet_group data for the full model image can
       // be inferred from the first entry in the facet_group table
       _modelImages.Initialize(createWSCFitsWriter(*facet_group.front(), false, true),
-                              _settings.polarizations.size(), _settings.channelsOut, _facetCount,
-                              _settings.prefixName + "-model");
+                              _settings.polarizations.size(), _settings.channels_out, _facetCount,
+                              _settings.prefix_name + "-model");
 
       readExistingModelImages(facet_group.size(), *facet_group.front(),
                               facet_group.front()->polarization, group_table.MaxFacetGroupIndex());
@@ -997,7 +1007,7 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
     facetGroupsQueue.emplace_back(groupTable.FacetGroups());
   } else {
     // Only use parallelism for entries with the same polarization.
-    for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
+    for (aocommon::Polarization polarization : _settings.polarizations) {
       facetGroupsQueue.emplace_back(groupTable.FacetGroups([&](const ImagingTableEntry& entry) {
         return !entry.isDdPsf && (entry.polarization == polarization);
       }));
@@ -1025,8 +1035,8 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
       }
     }
 
-    if (_settings.reuseDirty) {
-      const PolarizationEnum first_polarization = *_settings.polarizations.begin();
+    if (_settings.reuse_dirty) {
+      const Polarization first_polarization = *_settings.polarizations.begin();
       // maxFacetGroupIndex is always 1
       const size_t max_facet_group_index = 1;
       std::vector<ImagingTableEntry*> entries;
@@ -1051,12 +1061,12 @@ void WSClean::runFirstInversions(ImagingTable& groupTable,
   if (_settings.request_polarizations_at_once) {
     groupTable.AssignGridDataFromPolarization(*_settings.polarizations.begin());
   }
-  if (!_settings.reuseDirty) stitchFacets(groupTable, *residual_images_, StitchImageType::kDirty);
+  if (!_settings.reuse_dirty) stitchFacets(groupTable, *residual_images_, StitchImageType::kDirty);
 }
 
 void WSClean::runFirstInversionGroup(ImagingTable::Group& facet_group) {
   const bool doMakePSF =
-      _settings.deconvolutionIterationCount > 0 || _settings.makePSF || _settings.makePSFOnly;
+      _settings.deconvolution_iteration_count > 0 || _settings.make_psf || _settings.make_psf_only;
 
   ImageMain(facet_group, true, !doMakePSF);
   // When facets are used, the model images are initialized inside stitchFacets()
@@ -1065,12 +1075,12 @@ void WSClean::runFirstInversionGroup(ImagingTable::Group& facet_group) {
     // holds the first one, so the model images of all polarizations have to
     // be initialized.
     const bool is_full_stokes =
-        _settings.gridderType == GridderType::IDG && _settings.polarizations.size() != 1;
+        _settings.gridder_type == GridderType::IDG && _settings.polarizations.size() != 1;
     // maxFacetGroupIndex is always 1
     const size_t maxFacetGroupIndex = 1;
     for (const std::shared_ptr<ImagingTableEntry>& entry : facet_group) {
       if (is_full_stokes) {
-        for (PolarizationEnum polarization : _settings.polarizations) {
+        for (Polarization polarization : _settings.polarizations) {
           initializeModelImages(facet_group.size(), *entry, polarization, maxFacetGroupIndex);
         }
       } else {
@@ -1083,7 +1093,7 @@ void WSClean::runFirstInversionGroup(ImagingTable::Group& facet_group) {
 void WSClean::runMajorIterations(ImagingTable& groupTable,
                                  std::unique_ptr<PrimaryBeam>& primaryBeam) {
   std::unique_ptr<radler::WorkTable> deconvolution_table = groupTable.CreateDeconvolutionTable(
-      _settings.deconvolutionChannelCount, *psf_images_, _modelImages, *residual_images_);
+      _settings.deconvolution_channel_count, *psf_images_, _modelImages, *residual_images_);
 
   ImagingTable tableWithoutDdPsf(groupTable,
                                  [](const ImagingTableEntry& entry) { return !entry.isDdPsf; });
@@ -1094,7 +1104,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
   _deconvolution.emplace(_settings.GetRadlerSettings(), std::move(deconvolution_table),
                          minTheoreticalBeamSize(tableWithoutDdPsf));
 
-  if (_settings.deconvolutionIterationCount > 0) {
+  if (_settings.deconvolution_iteration_count > 0) {
     // Start major cleaning loop
     _majorIterationNr = 1;
     bool reachedMajorThreshold = false;
@@ -1111,12 +1121,14 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
       malloc_trim(0);
 #endif
 
-      if (_majorIterationNr == 1 && _settings.deconvolutionMGain != 1.0 &&
-          _settings.isFirstResidualSaved) {
+      if (_settings.are_iteration_residuals_saved && reachedMajorThreshold) {
+        // The facets of a facet group share one image, so use the first facet in the group to
+        // write.
         std::vector<const ImagingTableEntry*> entries;
-        for (const ImagingTableEntry& entry : tableWithoutDdPsf) entries.push_back(&entry);
-        RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kFirstResidual, std::move(entries),
-                                     *residual_images_, FitsWriterFactory()));
+        for (const ImagingTable::Group& group : facet_groups)
+          entries.push_back(group.front().get());
+        RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kIterationResidual, std::move(entries),
+                                     *residual_images_, _majorIterationNr, FitsWriterFactory()));
       }
 
       const bool is_finished = !reachedMajorThreshold;
@@ -1125,21 +1137,21 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
         for (const ImagingTable::Group& group : facet_groups)
           entries.push_back(group.front().get());
         RunJobAndWait(WriteImagesJob(WriteImagesJob::Kind::kModel, std::move(entries), _modelImages,
-                                     FitsWriterFactory()));
+                                     _majorIterationNr, FitsWriterFactory()));
       }
 
-      const bool skip_iteration = is_finished && _settings.skipFinalIteration;
+      const bool skip_iteration = is_finished && _settings.skip_final_iteration;
       // The model facets may still be necessary for writing facet-pb corrected
       // images; so even if skip_iteration == true, do the partitioning if facet
       // corrections are used.
       if (_facetCount != 0 && (!skip_iteration || _settings.UseFacetCorrections())) {
         RunJobAndWait(FacetPartitionJob(facet_groups, _modelImages, _infoPerChannel));
       }
-      if (_settings.deconvolutionMGain != 1.0 && !skip_iteration) {
+      if (_settings.deconvolution_m_gain != 1.0 && !skip_iteration) {
         if (_facetCount != 0) ResetModelColumns(facet_groups);
 
         if (_settings.request_polarizations_at_once) {
-          const aocommon::PolarizationEnum first_polarization = *_settings.polarizations.begin();
+          const aocommon::Polarization first_polarization = *_settings.polarizations.begin();
           ImagingTable::Groups first_polarization_facet_groups =
               FilterGroupsForPolarization(facet_groups, first_polarization);
           StartJobSchedulerForFacetGroups(
@@ -1173,7 +1185,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
           }
           job_scheduler_->Finish();
         } else {  // only parallelize channels
-          for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
+          for (aocommon::Polarization polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
             StartJobSchedulerForFacetGroups(
@@ -1185,7 +1197,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
             job_scheduler_->Finish();
           }
 
-          for (aocommon::PolarizationEnum polarization : _settings.polarizations) {
+          for (aocommon::Polarization polarization : _settings.polarizations) {
             ImagingTable::Groups polarization_facet_groups =
                 FilterGroupsForPolarization(facet_groups, polarization);
             StartJobSchedulerForFacetGroups(polarization_facet_groups, _settings,
@@ -1207,7 +1219,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
     Logger::Info << _majorIterationNr << " major iterations were performed.\n";
   }
 
-  if (_settings.applyFacetBeam && _settings.deconvolutionIterationCount != 0) {
+  if (_settings.apply_facet_beam && _settings.deconvolution_iteration_count != 0) {
     // The model facet images have already been corrected for their average gain
     // correction, so the full image can just be re-stitch from the facet images
     // to make the "fpb" facet corrected model images.
@@ -1217,7 +1229,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
   RunJobAndWait(RestoreImagesJob(facet_groups, *residual_images_, _modelImages, _infoPerChannel,
                                  primaryBeam.get(), FitsWriterFactory()));
 
-  if (_settings.saveSourceList) {
+  if (_settings.save_source_list) {
     RunJobAndWait(SourceListJob(tableWithoutDdPsf, _imagingTable, *psf_images_, _modelImages,
                                 *residual_images_, *_deconvolution, _infoPerChannel,
                                 _observationInfo, _l_shift, _m_shift));
@@ -1227,7 +1239,7 @@ void WSClean::runMajorIterations(ImagingTable& groupTable,
 }
 
 MSSelection WSClean::selectInterval(MSSelection& fullSelection, size_t intervalIndex) {
-  if (_settings.intervalsOut == 1)
+  if (_settings.intervals_out == 1)
     return fullSelection;
   else {
     size_t start_index;
@@ -1266,17 +1278,17 @@ MSSelection WSClean::selectInterval(MSSelection& fullSelection, size_t intervalI
       // be determined again.
       fullSelection.SetInterval(start_index, end_index);
     }
-    if (_settings.intervalsOut > end_index - start_index) {
+    if (_settings.intervals_out > end_index - start_index) {
       std::ostringstream str;
-      str << "Invalid interval selection: " << _settings.intervalsOut
+      str << "Invalid interval selection: " << _settings.intervals_out
           << " intervals requested, but measurement set has only " << end_index - start_index
           << " intervals.";
       throw std::runtime_error(str.str());
     }
     MSSelection newSelection(fullSelection);
     newSelection.SetInterval(
-        start_index + (end_index - start_index) * intervalIndex / _settings.intervalsOut,
-        start_index + (end_index - start_index) * (intervalIndex + 1) / _settings.intervalsOut);
+        start_index + (end_index - start_index) * intervalIndex / _settings.intervals_out,
+        start_index + (end_index - start_index) * (intervalIndex + 1) / _settings.intervals_out);
     return newSelection;
   }
 }
@@ -1304,10 +1316,10 @@ void WSClean::makeImagingTable(size_t outputIntervalIndex) {
     }
 
     // Apply user selection: remove unselected spws
-    if (!_settings.spectralWindows.empty()) {
+    if (!_settings.spectral_windows.empty()) {
       for (std::set<size_t>::iterator d = dataDescIds.begin(); d != dataDescIds.end();) {
-        if (_settings.spectralWindows.find(_msBands[i].GetBandIndex(*d)) ==
-            _settings.spectralWindows.end())
+        if (_settings.spectral_windows.find(_msBands[i].GetBandIndex(*d)) ==
+            _settings.spectral_windows.end())
           d = dataDescIds.erase(d);
         else
           ++d;
@@ -1337,9 +1349,9 @@ void WSClean::makeImagingTable(size_t outputIntervalIndex) {
       }
     }
   }
-  if (channelSet.size() < _settings.channelsOut) {
+  if (channelSet.size() < _settings.channels_out) {
     std::ostringstream str;
-    str << "Parameter '-channels-out' was set to an invalid value: " << _settings.channelsOut
+    str << "Parameter '-channels-out' was set to an invalid value: " << _settings.channels_out
         << " output channels requested, but combined in all specified "
            "measurement sets, there are only "
         << channelSet.size() << " unique channels.";
@@ -1356,14 +1368,14 @@ void WSClean::makeImagingTable(size_t outputIntervalIndex) {
   templateEntry.joinedGroupIndex = 0;
   templateEntry.squaredDeconvolutionIndex = 0;
 
-  // for(size_t interval=0; interval!=_settings.intervalsOut; ++interval)
+  // for(size_t interval=0; interval!=_settings.intervals_out; ++interval)
   //{
-  for (size_t outChannelIndex = 0; outChannelIndex != _settings.channelsOut; ++outChannelIndex) {
+  for (size_t outChannelIndex = 0; outChannelIndex != _settings.channels_out; ++outChannelIndex) {
     makeImagingTableEntry(inputChannelFrequencies, outputIntervalIndex, outChannelIndex,
                           templateEntry);
     templateEntry.outputChannelIndex = outChannelIndex;
 
-    if (_settings.joinedFrequencyDeconvolution) {
+    if (_settings.joined_frequency_deconvolution) {
       templateEntry.joinedGroupIndex = 0;
     }
     addPolarizationsToImagingTable(templateEntry);
@@ -1377,11 +1389,11 @@ void WSClean::makeImagingTableEntry(const std::vector<aocommon::ChannelInfo>& ch
                                     size_t outIntervalIndex, size_t outChannelIndex,
                                     ImagingTableEntry& entry) {
   size_t startCh, endCh;
-  if (_settings.endChannel != 0) {
-    if (_settings.endChannel > channels.size())
+  if (_settings.end_channel != 0) {
+    if (_settings.end_channel > channels.size())
       throw std::runtime_error("Bad channel selection -- more channels selected than available");
-    startCh = _settings.startChannel;
-    endCh = _settings.endChannel;
+    startCh = _settings.start_channel;
+    endCh = _settings.end_channel;
   } else {
     startCh = 0;
     endCh = channels.size();
@@ -1389,21 +1401,21 @@ void WSClean::makeImagingTableEntry(const std::vector<aocommon::ChannelInfo>& ch
   std::vector<aocommon::ChannelInfo> groupChannels(channels.begin() + startCh,
                                                    channels.begin() + endCh);
 
-  if (_settings.divideChannelFrequencies.empty()) {
+  if (_settings.divide_channel_frequencies.empty()) {
     makeImagingTableEntryChannelSettings(groupChannels, outIntervalIndex, outChannelIndex,
-                                         _settings.channelsOut, entry);
+                                         _settings.channels_out, entry);
   } else {
     // We need to separately divide the channels into groups as specified and
     // call the freq division for the group corresponding with the
     // outChannelIndex.
-    const size_t nSplits = _settings.divideChannelFrequencies.size();
+    const size_t nSplits = _settings.divide_channel_frequencies.size();
     for (size_t i = 0; i != nSplits + 1; ++i) {
-      const size_t outChannelStart = _settings.channelsOut * i / (nSplits + 1);
-      const size_t outChannelEnd = _settings.channelsOut * (i + 1) / (nSplits + 1);
+      const size_t outChannelStart = _settings.channels_out * i / (nSplits + 1);
+      const size_t outChannelEnd = _settings.channels_out * (i + 1) / (nSplits + 1);
       if (outChannelIndex >= outChannelStart && outChannelIndex < outChannelEnd) {
-        double splitFreqLow = (i == 0) ? 0.0 : _settings.divideChannelFrequencies[i - 1];
+        double splitFreqLow = (i == 0) ? 0.0 : _settings.divide_channel_frequencies[i - 1];
         double splitFreqHigh = (i == nSplits) ? std::numeric_limits<double>::max()
-                                              : _settings.divideChannelFrequencies[i];
+                                              : _settings.divide_channel_frequencies[i];
         std::vector<aocommon::ChannelInfo> splittedChannels;
         for (const aocommon::ChannelInfo& channel : groupChannels) {
           if (channel.Frequency() >= splitFreqLow && channel.Frequency() < splitFreqHigh)
@@ -1417,19 +1429,19 @@ void WSClean::makeImagingTableEntry(const std::vector<aocommon::ChannelInfo>& ch
     }
   }
 
-  if (_settings.spectralCorrection.empty())
+  if (_settings.spectral_correction.empty())
     entry.siCorrection = 1.0;
   else {
     double bandwidthCentre = 0.5 * (channels.front().Frequency() + channels.back().Frequency());
     double chCentralFrequency = 0.5 * (entry.lowestFrequency + entry.highestFrequency);
     double chFlux = schaapcommon::fitters::NonLinearPowerLawFitter::Evaluate(
-        chCentralFrequency, _settings.spectralCorrection, _settings.spectralCorrectionFrequency);
+        chCentralFrequency, _settings.spectral_correction, _settings.spectral_correction_frequency);
     double midFlux = schaapcommon::fitters::NonLinearPowerLawFitter::Evaluate(
-        bandwidthCentre, _settings.spectralCorrection, _settings.spectralCorrectionFrequency);
+        bandwidthCentre, _settings.spectral_correction, _settings.spectral_correction_frequency);
     entry.siCorrection = midFlux / chFlux;
     if (outChannelIndex == 0)
       Logger::Debug << "SI correction for first channel: " << entry.siCorrection << '\n';
-    if (outChannelIndex + 1 == _settings.channelsOut)
+    if (outChannelIndex + 1 == _settings.channels_out)
       Logger::Debug << "SI correction for last channel: " << entry.siCorrection << '\n';
   }
 
@@ -1441,7 +1453,7 @@ void WSClean::makeImagingTableEntryChannelSettings(
     const std::vector<aocommon::ChannelInfo>& channels, size_t outIntervalIndex,
     size_t outChannelIndex, size_t nOutChannels, ImagingTableEntry& entry) {
   size_t chLowIndex, chHighIndex;
-  if (_settings.divideChannelsByGaps) {
+  if (_settings.divide_channels_by_gaps) {
     std::multimap<double, size_t> gaps;
     for (size_t i = 1; i != channels.size(); ++i) {
       double left = channels[i - 1].Frequency();
@@ -1472,7 +1484,7 @@ void WSClean::makeImagingTableEntryChannelSettings(
       throw std::runtime_error("Too many output channels requested: output channel " +
                                std::to_string(outChannelIndex) +
                                " would be empty. Number of output channels requested: " +
-                               std::to_string(_settings.channelsOut) +
+                               std::to_string(_settings.channels_out) +
                                ". Number of channels in the measurement set(s) available (after "
                                "applying channel range selections and splits): " +
                                std::to_string(channels.size()));
@@ -1488,7 +1500,7 @@ void WSClean::makeImagingTableEntryChannelSettings(
 }
 
 void WSClean::addPolarizationsToImagingTable(ImagingTableEntry& templateEntry) {
-  for (PolarizationEnum p : _settings.polarizations) {
+  for (Polarization p : _settings.polarizations) {
     const bool isFirstPol = (p == *_settings.polarizations.begin());
     templateEntry.polarization = p;
     if (p == Polarization::XY)
@@ -1505,13 +1517,13 @@ void WSClean::addPolarizationsToImagingTable(ImagingTableEntry& templateEntry) {
     }
     addFacetsToImagingTable(templateEntry, _facetCount);
 
-    if (!_settings.joinedPolarizationDeconvolution) {
+    if (!_settings.joined_polarization_deconvolution) {
       ++templateEntry.joinedGroupIndex;
       ++templateEntry.squaredDeconvolutionIndex;
     }
   }
 
-  if (_settings.joinedPolarizationDeconvolution) {
+  if (_settings.joined_polarization_deconvolution) {
     ++templateEntry.joinedGroupIndex;
     ++templateEntry.squaredDeconvolutionIndex;
   }
@@ -1531,7 +1543,7 @@ void WSClean::addFacetsToImagingTable(ImagingTableEntry& templateEntry, const si
 
 void WSClean::applyFacetSelection(
     const std::vector<std::shared_ptr<schaapcommon::facets::Facet>>& facets) {
-  assert(!_settings.selectedFacets.empty());
+  assert(!_settings.selected_facets.empty());
 
   std::map<std::string, size_t> facet_name_and_index;
   for (size_t i = 0; i != facets.size(); ++i) {
@@ -1540,7 +1552,7 @@ void WSClean::applyFacetSelection(
   }
 
   std::set<size_t> selected_facet_indices;
-  for (const std::string& selected_facet : _settings.selectedFacets) {
+  for (const std::string& selected_facet : _settings.selected_facets) {
     const std::string facet_label = boost::to_lower_copy(selected_facet);
     const std::map<std::string, size_t>::const_iterator iter =
         facet_name_and_index.find(facet_label);
@@ -1566,9 +1578,9 @@ void WSClean::updateFacetsInImagingTable(
     entry.facet = facets[entry.facetIndex];
     // Calculate phase center delta for entry
     entry.centreShiftX =
-        entry.facet->GetUntrimmedBoundingBox().Centre().x - _settings.trimmedImageWidth / 2;
+        entry.facet->GetUntrimmedBoundingBox().Centre().x - _settings.trimmed_image_width / 2;
     entry.centreShiftY =
-        entry.facet->GetUntrimmedBoundingBox().Centre().y - _settings.trimmedImageHeight / 2;
+        entry.facet->GetUntrimmedBoundingBox().Centre().y - _settings.trimmed_image_height / 2;
   }
 }
 
@@ -1589,7 +1601,7 @@ WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry, bool 
 }
 
 WSCFitsWriter WSClean::createWSCFitsWriter(const ImagingTableEntry& entry,
-                                           PolarizationEnum polarization, bool isImaginary,
+                                           Polarization polarization, bool isImaginary,
                                            bool isModel) const {
   return FitsWriterFactory().Create(entry, polarization, isImaginary, isModel);
 }

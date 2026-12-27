@@ -6,12 +6,12 @@ include(ExternalProject)
 include(FetchContent)
 include(CMakeVersionInfo.txt)
 
-set(AOCOMMON_COMMIT 5792e591d2781a6f5394a566ac4e2ab372cba6ac)
-set(SCHAAPCOMMON_COMMIT 303697fab826c34dff700994cf2841a8cc0a412e)
+set(AOCOMMON_COMMIT a444c875f87f66ff22f09782c6afa5879912de64)
+set(SCHAAPCOMMON_COMMIT 157045664acfbe088c5bb188b119a7f849b20a88)
 # Temporarily points at a Radler fork that adds ComponentList::ExtractPolarization().
 # Revert to upstream once that change is merged into Radler.
 set(RADLER_REPOSITORY https://github.com/AlecThomson/radler.git)
-set(RADLER_COMMIT ad916c6256206241f28466bd6826386b4eb72786)
+set(RADLER_COMMIT da11791f1cfb93c88e7693a08ec0420a1aa45c42)
 
 add_compile_options(
   -O3
@@ -84,7 +84,7 @@ include_directories(${RADLER_SOURCE_DIR})
 
 # Casacore has a separate CMake file in this directory
 set(CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/CMake)
-find_package(Casacore 3.6 REQUIRED COMPONENTS casa ms tables measures)
+find_package(Casacore 3.9 REQUIRED COMPONENTS casa ms tables measures)
 
 find_package(pybind11 CONFIG REQUIRED)
 
@@ -189,11 +189,11 @@ endif(MPI_FOUND)
 
 find_package(EveryBeam NO_MODULE QUIET)
 if(${EVERYBEAM_FOUND})
-  if(${EVERYBEAM_VERSION} VERSION_LESS "0.9.0"
+  if(${EVERYBEAM_VERSION} VERSION_LESS "0.9.2"
      OR ${EVERYBEAM_VERSION} VERSION_GREATER_EQUAL "0.10.0")
     message(
       FATAL_ERROR
-        "EveryBeam version ${EVERYBEAM_VERSION} was found, but it is not compatible with this version of WSClean. This WSClean version requires EveryBeam version 0.9."
+        "EveryBeam version ${EVERYBEAM_VERSION} was found, but it is not compatible with this version of WSClean. This WSClean version requires EveryBeam version 0.9.2 or a later 0.9 version."
     )
   else()
     include_directories(${EVERYBEAM_INCLUDE_DIRS})
@@ -354,6 +354,7 @@ add_library(
   msproviders/reordering/bdarowwriter.cpp
   msproviders/reordering/regularrowwriter.cpp
   msproviders/reordering/reorderms.cpp
+  msproviders/reordering/rowwriter.cpp
   msproviders/reordering/writetoms.cpp
   msproviders/rowproviders/averagingmsrowprovider.cpp
   msproviders/rowproviders/bdamsrowprovider.cpp

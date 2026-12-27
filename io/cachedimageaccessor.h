@@ -21,7 +21,7 @@ class CachedImageAccessor : public aocommon::ImageAccessor {
    * @param is_imaginary False: Image has real values. True: Image has imaginary
    * values.
    */
-  CachedImageAccessor(CachedImageSet& image_set, aocommon::PolarizationEnum polarization,
+  CachedImageAccessor(CachedImageSet& image_set, aocommon::Polarization polarization,
                       size_t frequency_index, bool is_imaginary)
       : image_set_(image_set),
         polarization_(polarization),
@@ -43,7 +43,7 @@ class CachedImageAccessor : public aocommon::ImageAccessor {
    * @param facet_id The facet index, when the 'facet' argument is valid.
    * Otherwise, this argument is ignored.
    */
-  CachedImageAccessor(CachedImageSet& image_set, aocommon::PolarizationEnum polarization,
+  CachedImageAccessor(CachedImageSet& image_set, aocommon::Polarization polarization,
                       size_t frequency_index, size_t facet_id,
                       std::shared_ptr<const schaapcommon::facets::Facet> facet, bool is_imaginary)
       : image_set_(image_set),
@@ -87,14 +87,14 @@ class CachedImageAccessor : public aocommon::ImageAccessor {
    * @{
    */
   const CachedImageSet& GetImageSet() const { return image_set_; }
-  aocommon::PolarizationEnum GetPolarization() const { return polarization_; }
+  aocommon::Polarization GetPolarization() const { return polarization_; }
   size_t GetFrequencyIndex() const { return frequency_index_; }
   bool GetIsImaginary() const { return is_imaginary_; }
   /** @} */
 
  private:
   CachedImageSet& image_set_;
-  aocommon::PolarizationEnum polarization_;
+  aocommon::Polarization polarization_;
   size_t frequency_index_;
   bool is_imaginary_;
   std::size_t facet_id_;

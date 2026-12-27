@@ -25,13 +25,29 @@ void PartitionSingleGroup(const Settings& settings, const ImagingTable::Group& f
     facet_image.SetFacet(*facet_entry->facet, true);
     facet_image.CopyToFacet({full_image.Data()});
     if (info_per_channel && settings.UseFacetCorrections()) {
-      // Before deconvolution, the images are converted to 'flat noise' image
-      // by multiplying them with the sqrt(average squared correction). This
-      // is undone here to convert the model image back to flat gain.
-      const double factor = (*info_per_channel)[channel_index]
-                                .averageFacetCorrection[facet_entry->facetIndex]
-                                .GetStokesIValue();
-      facet_image *= 1.0 / std::sqrt(factor);
+      // Before deconvolution, the images are converted to a 'flat noise' image using the square
+      // root of the average squared gain correction. Undo that scaling here to convert the model
+      // back to flat gain.
+      const OutputChannelInfo& channel_info = (*info_per_channel)[channel_index];
+      double scaling_factor;
+      if (settings.apply_time_frequency_smearing) {
+        // The smearing corrections are (only) applied in the forward direction,
+        // see VisibilityModifier::TotalCorrectionWithSmearingSum();
+        const double correction_without_smearing =
+            channel_info.averageFacetCorrection[facet_entry->facetIndex].GetStokesIValue();
+        const double correction_with_smearing =
+            channel_info.averageFacetCorrectionWithSmearing[facet_entry->facetIndex]
+                .GetStokesIValue();
+        // The dirty image response is linear in smearing whereas the other effects are squared.
+        // Facet stitching converts it to flat noise using sqrt(correction_without_smearing). To go
+        // to true flat gain, this factor is undone, and then the full correction_with_smearing
+        // factor is used, giving:
+        scaling_factor = correction_with_smearing / std::sqrt(correction_without_smearing);
+      } else {
+        scaling_factor = std::sqrt(
+            channel_info.averageFacetCorrection[facet_entry->facetIndex].GetStokesIValue());
+      }
+      facet_image *= 1.0 / scaling_factor;
     }
     image_cache.StoreFacet(facet_image, facet_entry->polarization, channel_index,
                            facet_entry->facetIndex, is_imaginary);
@@ -44,11 +60,11 @@ void PartitionModelIntoFacets(const Settings& settings, const ImagingTable::Grou
                               const std::vector<OutputChannelInfo>* info_per_channel) {
   aocommon::Logger::Info << "Clipping model image into facets...\n";
   // Allocate full image
-  aocommon::Image full_image(settings.trimmedImageWidth, settings.trimmedImageHeight);
+  aocommon::Image full_image(settings.trimmed_image_width, settings.trimmed_image_height);
   // Initialize FacetImage with properties of stitched image, always
   // stitch facets for 1 spectral term.
-  schaapcommon::facets::FacetImage facet_image(settings.trimmedImageWidth,
-                                               settings.trimmedImageHeight, 1);
+  schaapcommon::facets::FacetImage facet_image(settings.trimmed_image_width,
+                                               settings.trimmed_image_height, 1);
   for (const ImagingTable::Group& facet_group : facet_groups) {
     const size_t image_count = facet_group.front()->imageCount;
     model_images.Load(full_image.Data(), facet_group.front()->polarization,

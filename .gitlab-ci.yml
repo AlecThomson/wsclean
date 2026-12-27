@@ -17,26 +17,59 @@ workflow:
   before_script:
     - apt-get update -qq
     - export DEBIAN_FRONTEND=noninteractive && apt-get install -y -qq
+      bison
       bzip2
-      casacore-dev
       cmake
+      flex
       g++
+      gfortran
       git
       libblas-dev liblapack-dev
-      libboost-filesystem-dev libboost-program-options-dev libboost-test-dev
+      libboost-filesystem-dev libboost-program-options-dev libboost-python-dev libboost-test-dev
+      libblas-dev
       libcfitsio-dev
       libfftw3-dev
+      libdeflate-dev
       libgsl-dev
       libhdf5-dev
+      liblapack-dev
       libopenmpi-dev
       libpython3-dev
+      libreadline-dev
       pkg-config
       pybind11-dev
       python3-dev python3-numpy
       python3-sphinx
       python3-pip
+      wcslib-dev
       tar
       wget
+    - mkdir -p /usr/share/casacore/data &&
+      cd /usr/share/casacore/data &&
+      wget -nv --timeout 5 --tries=3 https://iers.astron.nl/WSRT_Measures.ztar &&
+      tar xfz WSRT_Measures.ztar &&
+      rm WSRT_Measures.ztar
+    # Install casacore master branch (which may vary between CI runs).
+    - mkdir /external &&
+      cd /external &&
+      git clone --depth 1 https://github.com/casacore/casacore.git &&
+      cd /external/casacore &&
+      mkdir build &&
+      cd build &&
+      cmake .. -DDATA_DIR=/usr/share/casacore/data -DBUILD_TESTING=OFF && 
+      make -j`nproc` &&
+      make install -j`nproc` &&
+      cd /external &&
+      rm -rf /external/casacore
+    - export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/lib/
+    # Install python-casacore master branch (which may vary between CI runs).
+    - git clone --depth 1 https://github.com/casacore/python-casacore.git &&
+      cd /external/python-casacore &&
+      pip3 install . --break-system-packages &&
+      cd /external &&
+      rm -rf /external/python-casacore &&
+      python3 -c "import casacore.tables ; print('Using casacore from path ' + casacore.tables.__file__);" &&
+      cd $CI_PROJECT_DIR
 
 format:
   stage: format
@@ -69,14 +102,15 @@ build-debug-without-everybeam:
     - if [[ $CI_PIPELINE_SOURCE == "push" ]] ; then make unitchecks; else make check; fi
     - cd $CI_PROJECT_DIR
 
-build-with-everybeam-gcc12:
+build-with-everybeam:
   stage: build
   extends: .dependencies
   script:
     - apt-get install -y -qq gcovr python3-astropy python3-pytest
     - mkdir -p /opt/everybeam/build
-    - cd /opt/everybeam && git clone https://git.astron.nl/RD/EveryBeam.git
-    - cd /opt/everybeam/EveryBeam && git checkout 96b0fc3e4dc57813b43d7d9e42ed32cda21882ac
+    # Install everybeam master branch (which may vary between CI runs)
+    - cd /opt/everybeam && git clone --depth 1 https://git.astron.nl/RD/EveryBeam.git
+    - cd /opt/everybeam/EveryBeam
     - cd /opt/everybeam/build && cmake -DCMAKE_INSTALL_PREFIX=.. ../EveryBeam/
     - make -j`nproc` install
     - cd $CI_PROJECT_DIR && mkdir build && cd build
@@ -85,8 +119,15 @@ build-with-everybeam-gcc12:
     # For a push pipeline, run unittests only, otherwise run both unit and integration tests
     - if [[ $CI_PIPELINE_SOURCE == "push" ]] ; then make unitchecks; else make check; fi
     - gcovr --merge-mode-functions=separate -r .. -e '.*/external/.*' -e '.*/build/.*' -e '.*/tests/.*' --txt --xml coverage.xml --json coverage.json .
+    # Pass only the runtime files needed by featurechecks, not the full build tree.
+    - mkdir -p $CI_PROJECT_DIR/.ci-featurechecks/bin
+    - cp $CI_PROJECT_DIR/build/wsclean $CI_PROJECT_DIR/build/libwsclean.so $CI_PROJECT_DIR/build/libschaapthreading.so $CI_PROJECT_DIR/.ci-featurechecks/bin/
+    - strip --strip-unneeded $CI_PROJECT_DIR/.ci-featurechecks/bin/*
+    - cp -a /opt/everybeam/lib $CI_PROJECT_DIR/.ci-featurechecks/
+    - if [ -d /opt/everybeam/include ]; then cp -a /opt/everybeam/include $CI_PROJECT_DIR/.ci-featurechecks/; fi
   artifacts:
     paths:
+      - .ci-featurechecks/
       - build/coverage.json
     reports:
       coverage_report:
@@ -94,9 +135,28 @@ build-with-everybeam-gcc12:
         path: build/coverage.xml
   coverage: '/^TOTAL.*\s+(\d+\%)$/'
 
+build-featurechecks:
+  stage: build
+  extends: .dependencies
+  when: manual
+  allow_failure: true
+  needs:
+    - job: build-with-everybeam
+      artifacts: true
+  script:
+    - apt-get install -y -qq python3-astropy python3-pytest casacore-tools
+    - mkdir -p /opt/everybeam
+    - cp -a $CI_PROJECT_DIR/.ci-featurechecks/lib /opt/everybeam/
+    - if [ -d $CI_PROJECT_DIR/.ci-featurechecks/include ]; then cp -a $CI_PROJECT_DIR/.ci-featurechecks/include /opt/everybeam/; fi
+    - mkdir -p $CI_PROJECT_DIR/build && cd $CI_PROJECT_DIR/build
+    - cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DCMAKE_PREFIX_PATH='/opt/everybeam' -DCMAKE_CXX_FLAGS="-coverage -fprofile-update=atomic" -DCMAKE_EXE_LINKER_FLAGS="-coverage" ../
+    - cp $CI_PROJECT_DIR/.ci-featurechecks/bin/* .
+    - export LD_LIBRARY_PATH="$CI_PROJECT_DIR/build:/opt/everybeam/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    - make featurechecks
+
 pages:
   stage: package
-  needs: ["build-with-everybeam-gcc12"]
+  needs: ["build-with-everybeam"]
   variables:
     OUTPUT: public/$CI_COMMIT_REF_SLUG
   before_script:

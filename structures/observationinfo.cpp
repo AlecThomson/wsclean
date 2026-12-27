@@ -70,15 +70,15 @@ ObservationInfo ReadObservationInfo(casacore::MeasurementSet& ms, size_t fieldId
   casacore::MSObservation oTable = ms.observation();
   size_t obsCount = oTable.nrow();
   if (obsCount == 0) throw std::runtime_error("No observations in set");
-  casacore::ScalarColumn<casacore::String> telescopeNameColumn(
+  casacore::ScalarColumn<std::string> telescopeNameColumn(
       oTable, oTable.columnName(casacore::MSObservation::TELESCOPE_NAME));
-  casacore::ScalarColumn<casacore::String> observerColumn(
+  casacore::ScalarColumn<std::string> observerColumn(
       oTable, oTable.columnName(casacore::MSObservation::OBSERVER));
   obsInfo.telescopeName = telescopeNameColumn(0);
   obsInfo.observer = observerColumn(0);
 
-  casacore::ScalarColumn<casacore::String> fieldNameColumn(
-      fTable, fTable.columnName(casacore::MSField::NAME));
+  casacore::ScalarColumn<std::string> fieldNameColumn(fTable,
+                                                      fTable.columnName(casacore::MSField::NAME));
   obsInfo.fieldName = fieldNameColumn(fieldRow);
 
   return obsInfo;

@@ -50,8 +50,8 @@ void GetRowRange(casacore::MeasurementSet& ms,
  * id. This will always list the individual polarizations, and not return one
  * of the special polarization values (like FullJones or Instrumental).
  */
-std::set<aocommon::PolarizationEnum> GetMSPolarizations(size_t data_desc_id,
-                                                        const casacore::MeasurementSet& ms);
+std::set<aocommon::Polarization> GetMSPolarizations(size_t data_desc_id,
+                                                    const casacore::MeasurementSet& ms);
 
 void InitializeModelColumn(casacore::MeasurementSet& ms, const std::string& data_column_name,
                            const std::string& model_column_name,
@@ -66,7 +66,7 @@ double GetMsInterval(const casacore::MeasurementSet& ms);
 
 std::vector<std::string> GetAntennaNames(const casacore::MSAntenna& antenna);
 
-std::map<size_t, std::set<aocommon::PolarizationEnum>> GetMsPolarizationsPerDataDescId(
+std::map<size_t, std::set<aocommon::Polarization>> GetMsPolarizationsPerDataDescId(
     casacore::MeasurementSet& ms);
 
 aocommon::MultiBandData MakeSelectedPartBands(

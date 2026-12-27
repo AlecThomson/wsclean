@@ -80,7 +80,7 @@ struct InMemoryMs {
   /**
    * List of polarizations in the data, e.g. {XX, XY, YX, YY}.
    */
-  std::vector<aocommon::PolarizationEnum> polarizations;
+  std::vector<aocommon::Polarization> polarizations;
   /**
    * Should be set to true when InMemoryRow::data_desc_id is used to distinguish
    * different averaging factors for frequency-direction baseline-dependent

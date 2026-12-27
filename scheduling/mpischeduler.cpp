@@ -34,16 +34,16 @@ constexpr bool kForwardResults = true;
 
 MPIScheduler::MPIScheduler(const Settings& settings)
     : JobScheduler(settings),
-      local_scheduler_(settings.parallelGridding, settings, kForwardResults) {
+      local_scheduler_(settings.parallel_gridding, settings, kForwardResults) {
   int world_size;
   MPI_Comm_size(MPI_COMM_WORLD, &world_size);
 
   // Set enough room for one pre-emptive send over and above what a node is
   // capable of processing in parallel.
-  room_per_node_ = settings.parallelGridding + 1;
+  room_per_node_ = settings.parallel_gridding + 1;
   available_room_.assign(world_size, room_per_node_);
   node_is_sending_.assign(world_size, false);
-  if (!settings.masterDoesWork) {
+  if (!settings.master_does_work) {
     available_room_[0] = 0;
   }
   local_scheduler_.SetWriterLockManager(*this);
@@ -53,7 +53,7 @@ MPIScheduler::MPIScheduler(const Settings& settings)
 
   // Add 1 as we want 1 thread per MPI node and won't be making use of the
   // current/main thread.
-  send_thread_pool_.SetNThreads(GetSettings().nMpiNodes + 1);
+  send_thread_pool_.SetNThreads(GetSettings().n_mpi_nodes + 1);
   send_thread_pool_.StartParallelExecution([&](size_t) {
     std::function<void()> operation;
     while (send_task_queue_.Pop(operation)) {
@@ -154,7 +154,7 @@ void MPIScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
     assert(!AWorkerIsRunning_UNSYNCHRONIZED());
     room_per_node_ = n_parallel_jobs + 1;
     available_room_.assign(available_room_.size(), room_per_node_);
-    if (!GetSettings().masterDoesWork) available_room_[0] = 0;
+    if (!GetSettings().master_does_work) available_room_[0] = 0;
   }
 
   const JobMessage message(JobMessage::Type::kStart, n_writer_groups, n_parallel_jobs);
@@ -168,7 +168,7 @@ void MPIScheduler::Start(size_t n_writer_groups, size_t n_parallel_jobs) {
              MPI_COMM_WORLD);
   }
 
-  if (GetSettings().masterDoesWork) {
+  if (GetSettings().master_does_work) {
     local_scheduler_.Start(n_writer_groups, n_parallel_jobs);
   }
 }
@@ -203,7 +203,7 @@ void MPIScheduler::SendToNode(size_t node, std::unique_ptr<Job> job) {
                         ").\n";
     MPI_Send(message_stream.data(), message_stream.size(), MPI_BYTE, node, 0, MPI_COMM_WORLD);
     MPI_Send_Big(payload_stream.data(), payload_stream.size(), node, 0, MPI_COMM_WORLD,
-                 GetSettings().maxMpiMessageSize);
+                 GetSettings().max_mpi_message_size);
   }
 }
 
@@ -301,7 +301,7 @@ void MPIScheduler::ProcessJobResult(size_t node, size_t body_size) {
   aocommon::UVector<unsigned char> buffer(body_size);
   MPI_Status status;
   MPI_Recv_Big(buffer.data(), body_size, node, 0, MPI_COMM_WORLD, &status,
-               GetSettings().maxMpiMessageSize);
+               GetSettings().max_mpi_message_size);
   aocommon::SerialIStream stream(std::move(buffer));
   stream.UInt64();  // storage for MPI_Recv_Big
   std::unique_ptr<JobResult> result = UnserializeJobResult(stream);

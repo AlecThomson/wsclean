@@ -193,7 +193,7 @@ class ModelParser : private Tokenizer {
           std::complex<double> linFluxes[4];
           for (size_t p = 0; p != 4; ++p) linFluxes[p] = getTokenAsDouble();
           double stokesFluxes[4];
-          aocommon::Polarization::LinearToStokes(linFluxes, stokesFluxes);
+          aocommon::polarization::LinearToStokes(linFluxes, stokesFluxes);
           for (size_t p = 0; p != 4; ++p) measurement.SetFluxDensityFromIndex(p, stokesFluxes[p]);
         } else {
           for (size_t p = 0; p != 4; ++p)
