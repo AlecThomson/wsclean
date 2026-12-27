@@ -1,0 +1,68 @@
+# Keep master, main and wgridrs up to date with upstream master on GitLab.
+#
+# master is an exact copy of upstream and is only ever fast-forwarded.
+#
+# main and wgridrs have commits of their own, so upstream is merged into them.
+# Never rebase or force-push wgridrs: AlecThomson/wgrid-rs has it as a submodule
+# and refers to its commits. Both merge from GitLab directly. In particular,
+# never merge main into wgridrs, which is to go upstream without this file.
+#
+# If a branch cannot be updated, its job fails and the branch is left untouched.
+# This file is on main because scheduled workflows only run from the default
+# branch.
+name: Sync master, main and wgridrs from GitLab
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # Daily, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+
+env:
+  UPSTREAM: https://gitlab.com/aroffringa/wsclean.git
+
+jobs:
+  fast-forward:
+    name: Fast-forward master
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      # The push is rejected if master has commits that upstream does not.
+      - name: Update master
+        run: |
+          git fetch --no-tags "$UPSTREAM" master
+          git push origin FETCH_HEAD:refs/heads/master
+
+  merge:
+    name: Merge into ${{ matrix.branch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, wgridrs]
+    env:
+      BRANCH: ${{ matrix.branch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0 # Merging needs the full history
+
+      - name: Merge upstream master
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM" master
+          git merge --no-edit -m "Merge upstream master into $BRANCH" FETCH_HEAD
+          git push origin "HEAD:refs/heads/$BRANCH"
