@@ -5,10 +5,8 @@
 #include "../structures/resources.h"
 
 #include <aocommon/image.h>
-#include <aocommon/fits/fitswriter.h>
 
 #include <stdexcept>
-#include <string>
 
 namespace wsclean {
 
@@ -37,21 +35,6 @@ class UnavailableGridder final : public MsGridder {
   void FinishPredict() final { doThrow(); }
 
   std::vector<aocommon::Image> ResultImages() final {
-    doThrow();
-    return {};
-  }
-
-  static void SavePBCorrectedImages(aocommon::FitsWriter& /*writer*/,
-                                    class ImageFilename& /*filename*/,
-                                    const std::string& /*filenameKind*/, const Settings&) {}
-
-  static void SaveBeamImage(const struct ImagingTableEntry& /*entry*/,
-                            class ImageFilename& /*filename*/, const Settings&, double, double,
-                            double, double, const AverageBeam&) {}
-
-  void SetAverageBeam(std::unique_ptr<AverageBeam>) { doThrow(); }
-
-  std::unique_ptr<AverageBeam> ReleaseAverageBeam() {
     doThrow();
     return {};
   }

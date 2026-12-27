@@ -31,7 +31,6 @@
 #include <radler/radler.h>
 
 #include "../idg/averagebeam.h"
-#include "../idg/idgmsgridder.h"
 
 #include "../math/renderer.h"
 #include "../math/tophatconvolution.h"
@@ -362,9 +361,8 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResu
             "Trying to write the IDG beam while the beam has not been computed "
             "yet.");
       }
-      IdgMsGridder::SaveBeamImage(entry, imageName, _settings, _observationInfo.phaseCentreRA,
-                                  _observationInfo.phaseCentreDec, _l_shift, _m_shift,
-                                  *facet_result.averageBeam);
+      SaveBeamImage(entry, imageName, _settings, _observationInfo.phaseCentreRA,
+                    _observationInfo.phaseCentreDec, _l_shift, _m_shift, *facet_result.averageBeam);
     }
   }
 }

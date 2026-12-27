@@ -9,7 +9,7 @@
 
 #include <schaapcommon/math/restoreimage.h>
 
-#include "../../idg/idgmsgridder.h"
+#include "../../idg/averagebeam.h"
 #include "../../io/cachedimageset.h"
 #include "../../io/imagefilename.h"
 #include "../../io/psfprocessing.h"
@@ -92,12 +92,12 @@ void RestoreImagesJob::RestoreGroup(const Settings& settings, const ImagingTable
     // available before applying the primarybeam
     if (polarization == *settings.polarizations.rbegin()) {
       if (settings.GriddingUsesATerms()) {
-        IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "image", settings);
+        SavePBCorrectedImages(writer.Writer(), image_name, "image", settings);
         if (settings.save_psf_pb)
-          IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "psf", settings);
+          SavePBCorrectedImages(writer.Writer(), image_name, "psf", settings);
         if (settings.deconvolution_iteration_count != 0) {
-          IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "residual", settings);
-          IdgMsGridder::SavePBCorrectedImages(writer.Writer(), image_name, "model", settings);
+          SavePBCorrectedImages(writer.Writer(), image_name, "residual", settings);
+          SavePBCorrectedImages(writer.Writer(), image_name, "model", settings);
         }
       } else if (settings.apply_primary_beam || settings.apply_facet_beam || has_facet_solutions) {
         if (has_facet_solutions)

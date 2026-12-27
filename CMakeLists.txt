@@ -320,6 +320,7 @@ add_library(
   main/settings.cpp
   main/stitchingmemory.cpp
   main/wsclean.cpp
+  gridding/atermmaker.cpp
   gridding/averagecorrection.cpp
   gridding/directmsgridder.cpp
   gridding/griddingutils.cpp

@@ -18,10 +18,13 @@
 
 #include <complex>
 #include <cstddef>
+#include <memory>
 #include <span>
 #include <vector>
 
 namespace wsclean {
+
+class AverageBeam;
 
 /**
  * MsGridder implements an interface that gridders can implement in order to do
@@ -228,6 +231,14 @@ class MsGridder : public MsGridderData {
   virtual void FinishPredict() = 0;
 
   virtual std::vector<aocommon::Image> ResultImages() = 0;
+
+  /**
+   * Gridders that apply a-terms need the average beam. If it is not set, they
+   * calculate it during inversion, after which it can be released for later
+   * calls. Other gridders do not have an average beam.
+   */
+  virtual void SetAverageBeam(std::unique_ptr<AverageBeam> average_beam);
+  virtual std::unique_ptr<AverageBeam> ReleaseAverageBeam();
 
   void SetPhaseCentreRA(const double phase_centre_ra) { phase_centre_ra_ = phase_centre_ra; }
   void SetPhaseCentreDec(const double phase_centre_dec) { phase_centre_dec_ = phase_centre_dec; }

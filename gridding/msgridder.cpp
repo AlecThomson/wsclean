@@ -2,10 +2,13 @@
 
 #include "msprovidercollection.h"
 
+#include "../idg/averagebeam.h"
 #include "../math/calculatefftsize.h"
 
 #include <aocommon/logger.h>
 #include <aocommon/units/angle.h>
+
+#include <stdexcept>
 
 using aocommon::Logger;
 
@@ -13,6 +16,12 @@ namespace wsclean {
 
 // Defined out of class to allow the class the be used in a std::unique_ptr.
 MsGridder::~MsGridder() = default;
+
+void MsGridder::SetAverageBeam(std::unique_ptr<AverageBeam>) {
+  throw std::logic_error("This gridder does not use an average beam");
+}
+
+std::unique_ptr<AverageBeam> MsGridder::ReleaseAverageBeam() { return nullptr; }
 
 MsGridder::MsGridder(const Settings& settings, MsProviderCollection& ms_provider_collection)
     : MsGridderData(settings),

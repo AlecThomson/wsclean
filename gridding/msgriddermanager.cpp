@@ -452,9 +452,7 @@ void MSGridderManager::InitializeGridders(GriddingJob& job,
 
     const bool has_input_average_beam(facet_task->averageBeam);
     if (has_input_average_beam) {
-      assert(dynamic_cast<IdgMsGridder*>(gridder.get()));
-      IdgMsGridder& idgGridder = static_cast<IdgMsGridder&>(*gridder);
-      idgGridder.SetAverageBeam(std::move(facet_task->averageBeam));
+      gridder->SetAverageBeam(std::move(facet_task->averageBeam));
     }
 
     InitializeGridderForFacet(is_first_polarization, *gridder, *facet_task);
@@ -1408,12 +1406,11 @@ void MSGridderManager::ProcessResults(GriddingJob& job, std::mutex& result_mutex
     facet_result->imageWeight = gridder->ImageWeight();
     facet_result->normalizationFactor = gridder->NormalizationFactor();
 
-    // If the average beam already exists on input, IDG will not recompute it,
+    // If the average beam already exists on input, it is not recomputed,
     // so in that case there is no need to return the unchanged average beam.
     const bool has_input_average_beam(facet_task->averageBeam);
-    IdgMsGridder* idg_gridder = dynamic_cast<IdgMsGridder*>(gridder.get());
-    if (idg_gridder && !has_input_average_beam) {
-      facet_result->averageBeam = idg_gridder->ReleaseAverageBeam();
+    if (!has_input_average_beam) {
+      facet_result->averageBeam = gridder->ReleaseAverageBeam();
     }
   }
 

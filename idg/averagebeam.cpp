@@ -1,12 +1,20 @@
 #include "averagebeam.h"
 
 #include "../io/cachedimageset.h"
+#include "../io/imagefilename.h"
+#include "../main/settings.h"
+#include "../structures/imagingtable.h"
 
+#include <aocommon/fits/fitsreader.h>
+#include <aocommon/image.h>
 #include <aocommon/io/serialistream.h>
 #include <aocommon/io/serialostream.h>
 #include <aocommon/logger.h>
 
 #include <cassert>
+#include <limits>
+
+using aocommon::Image;
 
 namespace wsclean {
 
@@ -109,6 +117,49 @@ void AverageBeam::Store(CachedImageSet& scalar_cache, CachedImageSet& matrix_cac
                                     matrix_height_);
     matrix_cache.Store(reinterpret_cast<float*>(matrix_inverse_beam_->data()),
                        aocommon::Polarization::StokesI, frequency_index, false);
+  }
+}
+
+void SaveBeamImage(const ImagingTableEntry& entry, ImageFilename& filename,
+                   const Settings& settings, double ra, double dec, double pdl, double pdm,
+                   const AverageBeam& average_beam) {
+  aocommon::FitsWriter writer;
+  writer.SetImageDimensions(settings.trimmed_image_width, settings.trimmed_image_height, ra, dec,
+                            settings.pixel_scale_x, settings.pixel_scale_y);
+  writer.SetPhaseCentreShift(pdl, pdm);
+  ImageFilename polName(filename);
+  polName.SetPolarization(aocommon::Polarization::StokesI);
+  writer.SetPolarization(aocommon::Polarization::StokesI);
+  writer.SetFrequency(entry.CentralFrequency(), entry.bandEndFrequency - entry.bandStartFrequency);
+  writer.Write(polName.GetBeamPrefix(settings) + ".fits", average_beam.ScalarBeam()->data());
+}
+
+void SavePBCorrectedImages(aocommon::FitsWriter& writer, const ImageFilename& filename,
+                           const std::string& filenameKind, const Settings& settings) {
+  ImageFilename beamName(filename);
+  beamName.SetPolarization(aocommon::Polarization::StokesI);
+  aocommon::FitsReader reader(beamName.GetBeamPrefix(settings) + ".fits");
+
+  Image beam(reader.ImageWidth(), reader.ImageHeight());
+  reader.Read(beam.Data());
+
+  Image image;
+  for (aocommon::Polarization pol : settings.polarizations) {
+    ImageFilename name(filename);
+    name.SetPolarization(pol);
+    aocommon::FitsReader reader(name.GetPrefix(settings) + "-" + filenameKind + ".fits");
+    if (image.Empty()) image = Image(reader.ImageWidth(), reader.ImageHeight());
+    reader.Read(image.Data());
+
+    for (size_t i = 0; i != reader.ImageWidth() * reader.ImageHeight(); ++i) {
+      if (beam[i] > 1e-6)
+        image[i] /= beam[i];
+      else
+        image[i] = std::numeric_limits<double>::quiet_NaN();
+    }
+
+    writer.SetPolarization(pol);
+    writer.Write(name.GetPrefix(settings) + "-" + filenameKind + "-pb.fits", image.Data());
   }
 }
 

@@ -3,6 +3,7 @@
 
 #ifdef HAVE_IDG
 
+#include <memory>
 #include <string>
 
 #include "../gridding/msgridder.h"
@@ -12,7 +13,6 @@
 
 #include <aocommon/image.h>
 #include <aocommon/uvector.h>
-#include <aocommon/fits/fitswriter.h>
 
 #ifdef HAVE_EVERYBEAM
 #include <EveryBeam/aterms/atermbase.h>
@@ -22,8 +22,6 @@
 
 namespace wsclean {
 
-struct ImagingTableEntry;
-class ImageFilename;
 class Settings;
 
 class IdgMsGridder final : public MsGridder {
@@ -48,16 +46,8 @@ class IdgMsGridder final : public MsGridder {
 
   std::vector<aocommon::Image> ResultImages() final;
 
-  static void SavePBCorrectedImages(aocommon::FitsWriter& writer, const ImageFilename& filename,
-                                    const std::string& filenameKind, const Settings& settings);
-
-  static void SaveBeamImage(const ImagingTableEntry& entry, ImageFilename& filename,
-                            const Settings& settings, double ra, double dec, double pdl, double pdm,
-                            const AverageBeam& average_beam);
-
-  void SetAverageBeam(std::unique_ptr<AverageBeam> average_beam);
-
-  std::unique_ptr<AverageBeam> ReleaseAverageBeam();
+  void SetAverageBeam(std::unique_ptr<AverageBeam> average_beam) final;
+  std::unique_ptr<AverageBeam> ReleaseAverageBeam() final;
 
  private:
   std::unique_ptr<AverageBeam> _averageBeam;
@@ -69,8 +59,6 @@ class IdgMsGridder final : public MsGridder {
   void readConfiguration();
 
 #ifdef HAVE_EVERYBEAM
-  std::unique_ptr<class everybeam::aterms::ATermBase> getATermMaker(
-      const MsProviderCollection::MsData& msData);
   bool prepareForMeasurementSet(const MsProviderCollection::MsData& ms_data,
                                 std::unique_ptr<everybeam::aterms::ATermBase>& aTermMaker,
                                 aocommon::UVector<std::complex<float>>& aTermBuffer,

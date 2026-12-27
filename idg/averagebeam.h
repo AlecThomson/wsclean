@@ -1,15 +1,20 @@
 #ifndef AVERAGE_BEAM_H
 #define AVERAGE_BEAM_H
 
+#include <aocommon/fits/fitswriter.h>
 #include <aocommon/io/serialstreamfwd.h>
 
 #include <complex>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace wsclean {
 
 class CachedImageSet;
+class ImageFilename;
+struct ImagingTableEntry;
+class Settings;
 
 class AverageBeam {
  public:
@@ -73,6 +78,15 @@ class AverageBeam {
   size_t matrix_width_;
   size_t matrix_height_;
 };
+
+/** Writes the scalar beam to the beam image that belongs to @p filename. */
+void SaveBeamImage(const ImagingTableEntry& entry, ImageFilename& filename,
+                   const Settings& settings, double ra, double dec, double pdl, double pdm,
+                   const AverageBeam& average_beam);
+
+/** Divides images by the beam image written by @ref SaveBeamImage(). */
+void SavePBCorrectedImages(aocommon::FitsWriter& writer, const ImageFilename& filename,
+                           const std::string& filenameKind, const Settings& settings);
 
 }  // namespace wsclean
 

@@ -9,18 +9,13 @@
 
 #include <aocommon/constants.h>
 #include <aocommon/coordinatesystem.h>
-#include <aocommon/fits/fitsreader.h>
 #include <aocommon/logger.h>
 
 #include "../msproviders/msprovider.h"
 #include "../msproviders/operations.h"
 #include "../msproviders/timestepbuffer.h"
 
-#include "../io/findmwacoefffile.h"
-#include "../io/imagefilename.h"
-#include "../io/parsetreader.h"
-
-#include "../structures/imagingtable.h"
+#include "../gridding/atermmaker.h"
 
 #include "../main/settings.h"
 
@@ -29,14 +24,7 @@
 #include "idgconfiguration.h"
 
 #ifdef HAVE_EVERYBEAM
-#include <EveryBeam/aterms/atermconfig.h>
-#include <EveryBeam/options.h>
-#include <EveryBeam/load.h>
-
-using everybeam::ATermSettings;
 using everybeam::aterms::ATermBase;
-using everybeam::aterms::ATermBeam;
-using everybeam::aterms::ATermConfig;
 #endif  // HAVE_EVERYBEAM
 
 using aocommon::CoordinateSystem;
@@ -497,51 +485,6 @@ void IdgMsGridder::SetAverageBeam(std::unique_ptr<AverageBeam> average_beam) {
 
 std::unique_ptr<AverageBeam> IdgMsGridder::ReleaseAverageBeam() { return std::move(_averageBeam); }
 
-void IdgMsGridder::SaveBeamImage(const ImagingTableEntry& entry, ImageFilename& filename,
-                                 const Settings& settings, double ra, double dec, double pdl,
-                                 double pdm, const AverageBeam& average_beam) {
-  aocommon::FitsWriter writer;
-  writer.SetImageDimensions(settings.trimmed_image_width, settings.trimmed_image_height, ra, dec,
-                            settings.pixel_scale_x, settings.pixel_scale_y);
-  writer.SetPhaseCentreShift(pdl, pdm);
-  ImageFilename polName(filename);
-  polName.SetPolarization(aocommon::Polarization::StokesI);
-  writer.SetPolarization(aocommon::Polarization::StokesI);
-  writer.SetFrequency(entry.CentralFrequency(), entry.bandEndFrequency - entry.bandStartFrequency);
-  writer.Write(polName.GetBeamPrefix(settings) + ".fits", average_beam.ScalarBeam()->data());
-}
-
-void IdgMsGridder::SavePBCorrectedImages(aocommon::FitsWriter& writer,
-                                         const ImageFilename& filename,
-                                         const std::string& filenameKind,
-                                         const Settings& settings) {
-  ImageFilename beamName(filename);
-  beamName.SetPolarization(aocommon::Polarization::StokesI);
-  aocommon::FitsReader reader(beamName.GetBeamPrefix(settings) + ".fits");
-
-  Image beam(reader.ImageWidth(), reader.ImageHeight());
-  reader.Read(beam.Data());
-
-  Image image;
-  for (aocommon::Polarization pol : settings.polarizations) {
-    ImageFilename name(filename);
-    name.SetPolarization(pol);
-    aocommon::FitsReader reader(name.GetPrefix(settings) + "-" + filenameKind + ".fits");
-    if (image.Empty()) image = Image(reader.ImageWidth(), reader.ImageHeight());
-    reader.Read(image.Data());
-
-    for (size_t i = 0; i != reader.ImageWidth() * reader.ImageHeight(); ++i) {
-      if (beam[i] > 1e-6)
-        image[i] /= beam[i];
-      else
-        image[i] = std::numeric_limits<double>::quiet_NaN();
-    }
-
-    writer.SetPolarization(pol);
-    writer.Write(name.GetPrefix(settings) + "-" + filenameKind + "-pb.fits", image.Data());
-  }
-}
-
 #ifdef HAVE_EVERYBEAM
 bool IdgMsGridder::prepareForMeasurementSet(const MsProviderCollection::MsData& ms_data,
                                             std::unique_ptr<ATermBase>& aTermMaker,
@@ -580,7 +523,17 @@ bool IdgMsGridder::prepareForMeasurementSet(const MsProviderCollection::MsData& 
       std::min<uint64_t>(16ul * 1024ul * 1024ul * 1024ul, _resources.Memory() / 3);
   uint64_t memPerTimestep = idg::api::BufferSet::get_memory_per_timestep(nStations, nChannels);
 #ifdef HAVE_EVERYBEAM
-  aTermMaker = getATermMaker(ms_data);
+  // IDG uses a flipped coordinate system which is moved by half a pixel:
+  CoordinateSystem system;
+  system.width = _bufferset->get_subgridsize();
+  system.height = system.width;
+  system.ra = PhaseCentreRA();
+  system.dec = PhaseCentreDec();
+  system.dl = -_bufferset->get_subgrid_pixelsize();
+  system.dm = -_bufferset->get_subgrid_pixelsize();
+  system.l_shift = LShift() - 0.5 * system.dl;
+  system.m_shift = MShift() + 0.5 * system.dm;
+  aTermMaker = MakeATermMaker(GetSettings(), *ms_data.ms_provider, system);
   if (aTermMaker) {
     const size_t subgridsize = _bufferset->get_subgridsize();
     aTermBuffer.resize(subgridsize * subgridsize * 4 * nStations);
@@ -644,75 +597,5 @@ bool IdgMsGridder::prepareForMeasurementSet(const MsProviderCollection::MsData& 
 
   return true;
 }
-
-#ifdef HAVE_EVERYBEAM
-std::unique_ptr<class ATermBase> IdgMsGridder::getATermMaker(
-    const MsProviderCollection::MsData& ms_data) {
-  const size_t nr_stations = ms_data.ms_provider->NAntennas();
-  if (!GetSettings().aterm_config_filename.empty() || GetSettings().grid_with_beam) {
-    // IDG uses a flipped coordinate system which is moved by half a pixel:
-    CoordinateSystem system;
-    system.width = _bufferset->get_subgridsize();
-    system.height = system.width;
-    system.ra = PhaseCentreRA();
-    system.dec = PhaseCentreDec();
-    system.dl = -_bufferset->get_subgrid_pixelsize();
-    system.dm = -_bufferset->get_subgrid_pixelsize();
-    system.l_shift = LShift() - 0.5 * system.dl;
-    system.m_shift = MShift() + 0.5 * system.dm;
-
-    everybeam::ATermSettings aterm_settings;
-    aterm_settings.save_aterms_prefix = GetSettings().prefix_name;
-    aterm_settings.data_column_name = GetSettings().data_column_name;
-    aterm_settings.filenames = GetSettings().filenames;
-    aterm_settings.aterm_update_interval = GetSettings().beam_aterm_update_time;
-    aterm_settings.padded_image_width = GetSettings().padded_image_width;
-    aterm_settings.trimmed_image_width = GetSettings().trimmed_image_width;
-    aterm_settings.max_support = GetSettings().aterm_kernel_size;
-
-    std::optional<SynchronizedMS> optional_ms = ms_data.ms_provider->MsIfAvailable();
-    if (!optional_ms) {
-      throw std::runtime_error(
-          "Gridding with beam or a-term configuration file is currently not "
-          "supported without an on-disk measurement set");
-    }
-    if (!GetSettings().aterm_config_filename.empty()) {
-      ParsetReader parset_aterms(GetSettings().aterm_config_filename);
-      // If MWA MS and "beam" in aterms, get the path to the coefficient file
-      if (everybeam::GetTelescopeType(**optional_ms) == everybeam::TelescopeType::kMWATelescope) {
-        std::vector<std::string> aterms = parset_aterms.GetStringList("aterms");
-        if (std::find(aterms.begin(), aterms.end(), "beam") != aterms.end()) {
-          aterm_settings.coeff_path = wsclean::mwa::FindCoeffFile(GetSettings().mwa_path);
-        }
-      }
-
-      std::unique_ptr<ATermConfig> config(new ATermConfig(nr_stations, system, aterm_settings));
-      config->SetSaveATerms(GetSettings().save_a_terms, GetSettings().prefix_name);
-      config->Read(**optional_ms, parset_aterms, optional_ms->Filename());
-      return config;
-    } else {
-      // If MWA MS, get the path to the coefficient file
-      if (everybeam::GetTelescopeType(**optional_ms) == everybeam::TelescopeType::kMWATelescope) {
-        aterm_settings.coeff_path = wsclean::mwa::FindCoeffFile(GetSettings().mwa_path);
-      }
-      bool frequencyInterpolation = true;
-      bool useChannelFrequency = true;
-      std::string elementResponseModel =
-          !GetSettings().beam_model.empty() ? GetSettings().beam_model : "DEFAULT";
-
-      std::unique_ptr<ATermBeam> beam =
-          ATermConfig::GetATermBeam(**optional_ms, system, aterm_settings, frequencyInterpolation,
-                                    GetSettings().beam_normalisation_mode, useChannelFrequency,
-                                    elementResponseModel, GetSettings().beam_mode);
-      beam->SetSaveATerms(GetSettings().save_a_terms, GetSettings().prefix_name);
-      beam->SetUpdateInterval(GetSettings().beam_aterm_update_time);
-      return beam;
-    }
-  } else {
-    return std::unique_ptr<ATermBase>();
-  }
-}
-
-#endif  // HAVE_EVERYBEAM
 
 }  // namespace wsclean
