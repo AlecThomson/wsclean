@@ -1,0 +1,37 @@
+# Keep master up to date with the upstream repository on GitLab.
+#
+# Upstream is merged rather than mirrored: scheduled workflows only run from the
+# default branch, so this file is a commit that upstream does not have. If the
+# merge conflicts, the job fails and master is left untouched.
+name: Sync master from GitLab
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # Daily, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0 # Merging needs the full history
+
+      - name: Merge upstream master
+        env:
+          UPSTREAM: https://gitlab.com/aroffringa/wsclean.git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM" master
+          git merge --no-edit FETCH_HEAD
+          git push origin HEAD:master
