@@ -382,10 +382,10 @@ Options can be:
 -aterm-config <filename>
    Specify a parameter set describing how a-terms should be applied. Please refer to the documentation for
    details of the configuration file format. Applying a-terms is only possible with the idg gridder,
-   or with the wgridrs gridder on a GPU.
+   or with the wgridrs gridder.
 -grid-with-beam
    Apply a-terms to correct for the primary beam. This is only possible with the idg gridder, or with
-   the wgridrs gridder on a GPU.
+   the wgridrs gridder.
 -beam-aterm-update <seconds>
    Set the ATerm update time in seconds. The default is every 300 seconds.
    It also sets the interval over which to calculate the primary beam when using
