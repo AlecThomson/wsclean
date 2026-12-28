@@ -197,8 +197,6 @@ void Settings::Validate() const {
 #ifndef HAVE_EVERYBEAM
       throw std::runtime_error("Gridding with a-terms requires WSClean to be built with EveryBeam");
 #endif
-      if (wgridrs_gpu == -1)
-        throw std::runtime_error("wgridrs needs a GPU to apply a-terms: specify -wgridrs-gpu");
       const bool is_full_stokes =
           polarizations.size() == 4 && HasFullStokesPolarization(polarizations);
       if (polarizations != std::set{aocommon::Polarization::StokesI} && !is_full_stokes)
