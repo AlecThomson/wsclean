@@ -34,7 +34,7 @@ void GriddingJobFactory::AddFacet(std::vector<GriddingJob>& jobs, const ImagingT
 
 aocommon::Polarization GriddingJobFactory::DeterminePolarization(
     const ImagingTableEntry& entry) const {
-  if (settings_.gridder_type == GridderType::IDG && settings_.polarizations.size() != 1)
+  if (settings_.request_polarizations_at_once)
     return aocommon::Polarization::FullStokes;
   else
     return entry.polarization;

@@ -199,8 +199,17 @@ void Settings::Validate() const {
 #endif
       if (wgridrs_gpu == -1)
         throw std::runtime_error("wgridrs needs a GPU to apply a-terms: specify -wgridrs-gpu");
-      if (polarizations != std::set{aocommon::Polarization::StokesI})
-        throw std::runtime_error("wgridrs can only apply a-terms to Stokes I images yet");
+      const bool is_full_stokes =
+          polarizations.size() == 4 && HasFullStokesPolarization(polarizations);
+      if (polarizations != std::set{aocommon::Polarization::StokesI} && !is_full_stokes)
+        throw std::runtime_error(
+            "wgridrs can only apply a-terms to Stokes I or to all 4 Stokes polarizations: use "
+            "-pol i or -pol iquv");
+      if (is_full_stokes && !joined_polarization_deconvolution &&
+          deconvolution_iteration_count != 0)
+        throw std::runtime_error(
+            "Deconvolving images of multiple polarizations with a-terms is only possible in "
+            "joined polarization mode: use -join-polarizations or -link-polarizations");
       if (!facet_region_filename.empty() || dd_psf_grid_width > 1 || dd_psf_grid_height > 1)
         throw std::runtime_error(
             "wgridrs can not combine a-terms with facets or direction-dependent PSFs yet");
@@ -607,8 +616,13 @@ void Settings::Propagate(bool verbose) {
     }
   }
 
-  // When using IDG, polarizations should always be joined
-  if (gridder_type == GridderType::IDG) {
+  // In these cases we have to directly ask for all four polarizations.
+  request_polarizations_at_once =
+      polarizations.size() > 1 &&
+      (gridder_type == GridderType::IDG || (use_wgridrs && GriddingUsesATerms()));
+
+  // When using IDG or asking for all polarizations, they should always be joined
+  if (gridder_type == GridderType::IDG || request_polarizations_at_once) {
     joined_polarization_deconvolution = true;
   }
 
@@ -619,8 +633,6 @@ void Settings::Propagate(bool verbose) {
     if (!filenames.empty()) data_column_name = determineDataColumn(verbose);
   }
 
-  // In the case of IDG we have to directly ask for all four polarizations.
-  request_polarizations_at_once = gridder_type == GridderType::IDG && polarizations.size() > 1;
   // In case XY/YX polarizations are requested, we should not parallelize over
   // those since they need to be combined after imaging, and this currently
   // requires XY before YX.
@@ -759,7 +771,8 @@ Polarization Settings::GetProviderPolarization(Polarization entry_polarization) 
   const bool stokes_i =
       polarizations.size() == 1 && (*polarizations.begin()) == aocommon::Polarization::StokesI;
   if (use_wgridrs && GriddingUsesATerms()) {
-    return aocommon::Polarization::DiagonalInstrumental;
+    return stokes_i ? aocommon::Polarization::DiagonalInstrumental
+                    : aocommon::Polarization::Instrumental;
   } else if (gridder_type == GridderType::IDG) {
     if (stokes_i) {
       if ((dd_psf_grid_width > 1 || dd_psf_grid_height > 1) && grid_with_beam) {

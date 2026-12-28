@@ -93,7 +93,7 @@ void InversionOutputProcessor::ProcessImages(InversionOutput& output,
 
     using PolImagesPair = std::pair<const aocommon::Polarization, std::vector<aocommon::Image>>;
     std::vector<PolImagesPair> image_list;
-    if (settings_.gridder_type == GridderType::IDG && settings_.polarizations.size() != 1) {
+    if (settings_.request_polarizations_at_once) {
       assert(facet_output.images.size() == settings_.polarizations.size());
       image_list.reserve(facet_output.images.size());
       auto pol_iter = settings_.polarizations.begin();

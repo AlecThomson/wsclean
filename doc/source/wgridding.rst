@@ -70,5 +70,5 @@ On a GPU, wgridrs can also apply a-terms while gridding, such as the primary bea
 The options and output images are those that :doc:`image_domain_gridding` describes, and
 ``-aterm-config`` works as explained in :doc:`idg_a_term_correction`. For the primary beam, the width
 of the kernel follows from the diameters of the dishes in the measurement set, unless
-``-aterm-kernel-size`` is given. This is only possible for Stokes I images for now, and not together
-with facets or baseline-dependent averaging.
+``-aterm-kernel-size`` is given. The images are of Stokes I, or of all Stokes parameters with
+``-pol iquv``. Facets and baseline-dependent averaging are not possible together with this yet.

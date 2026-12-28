@@ -368,8 +368,7 @@ void WSClean::ImageMainCallback(ImagingTable::Group facet_group, GriddingJobResu
 }
 
 void WSClean::Predict(const ImagingTable::Group& facet_group) {
-  const bool is_full_stokes =
-      _settings.gridder_type == GridderType::IDG && _settings.polarizations.size() != 1;
+  const bool is_full_stokes = _settings.request_polarizations_at_once;
   std::vector<std::vector<Image>> model_images;
   std::vector<std::unique_ptr<AverageBeam>> average_beams;
   model_images.reserve(facet_group.size());
@@ -928,8 +927,7 @@ bool WSClean::overrideImageSettings(const aocommon::FitsReader& reader) {
 }
 
 void WSClean::predictGroup(const ImagingTable& group_table) {
-  const bool gridPolarizationsAtOnce =
-      _settings.gridder_type == GridderType::IDG && _settings.polarizations.size() != 1;
+  const bool gridPolarizationsAtOnce = _settings.request_polarizations_at_once;
 
   if (_facetCount != 0) {
     ResetModelColumns(group_table.FacetGroups());
@@ -1072,8 +1070,7 @@ void WSClean::runFirstInversionGroup(ImagingTable::Group& facet_group) {
     // With IDG, all polarizations are gridded at once and the group only
     // holds the first one, so the model images of all polarizations have to
     // be initialized.
-    const bool is_full_stokes =
-        _settings.gridder_type == GridderType::IDG && _settings.polarizations.size() != 1;
+    const bool is_full_stokes = _settings.request_polarizations_at_once;
     // maxFacetGroupIndex is always 1
     const size_t maxFacetGroupIndex = 1;
     for (const std::shared_ptr<ImagingTableEntry>& entry : facet_group) {

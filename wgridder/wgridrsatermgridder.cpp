@@ -1,6 +1,7 @@
 #include "wgridrsatermgridder.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -31,8 +32,6 @@ using aocommon::Logger;
 namespace wsclean {
 namespace {
 
-/// XX and YY, or RR and LL.
-constexpr size_t kNCorrelations = 2;
 /// Elements of a Jones matrix.
 constexpr size_t kNElements = 4;
 /// The GPU holds all a-terms of a chunk at once.
@@ -71,6 +70,36 @@ void ForEachPixel(const wgridrs::Image& geometry, Function function) {
   }
 }
 
+/// Solves matrix * x = values for all Stokes parameters. The matrix is
+/// symmetric. Its elements are those of the upper triangle, row by row. The
+/// minimum limits the pivots, so that small matrices do not amplify errors.
+std::array<double, 4> Solve(const std::array<double, 10>& matrix, double minimum,
+                            std::array<double, 4> values) {
+  // The factors L and D of the matrix L D L^T.
+  double factor[4][4] = {};
+  double diagonal[4];
+  size_t element = 0;
+  for (size_t i = 0; i != 4; ++i) {
+    for (size_t j = i; j != 4; ++j) {
+      double sum = matrix[element++];
+      for (size_t k = 0; k != i; ++k) sum -= factor[i][k] * factor[j][k] * diagonal[k];
+      if (i == j) {
+        diagonal[i] = std::max(sum, minimum);
+      } else {
+        factor[j][i] = sum / diagonal[i];
+      }
+    }
+  }
+  for (size_t i = 0; i != 4; ++i) {
+    for (size_t k = 0; k != i; ++k) values[i] -= factor[i][k] * values[k];
+  }
+  for (size_t i = 4; i-- != 0;) {
+    values[i] /= diagonal[i];
+    for (size_t k = i + 1; k != 4; ++k) values[i] -= factor[k][i] * values[k];
+  }
+  return values;
+}
+
 }  // namespace
 
 struct WgridrsATermGridder::Chunk {
@@ -81,6 +110,7 @@ struct WgridrsATermGridder::Chunk {
   /// The matrices, with the axes set, station, x and y.
   std::vector<std::complex<float>> responses;
   size_t n_stations;
+  wgridrs_polarisation polarisation;
   // Only for inversion:
   std::vector<std::complex<float>> visibilities;
   aocommon::UVector<bool> mask;
@@ -89,7 +119,7 @@ struct WgridrsATermGridder::Chunk {
   size_t NRows() const { return set_of_row.size(); }
 
   wgridrs::ATerms ATerms() const {
-    return {responses, n_stations, set_of_row, stations_of_row, extent};
+    return {responses, n_stations, set_of_row, stations_of_row, extent, polarisation};
   }
 };
 
@@ -101,6 +131,7 @@ class WgridrsATermGridder::ATermSets {
         frequency_(band.CentreFrequency()),
         raster_(wgridrs::raster(gridder.geometry_, extent_)),
         n_stations_(ms_data.ms_provider->NAntennas()),
+        polarisation_(gridder.IsFullStokes() ? WGRIDRS_FULL : WGRIDRS_INTENSITY),
         buffer_(n_stations_ * raster_.size[0] * raster_.size[1] * kNElements),
         uvws_(n_stations_ * 3, 0.0) {
     aocommon::CoordinateSystem system;
@@ -128,6 +159,7 @@ class WgridrsATermGridder::ATermSets {
     Chunk chunk;
     chunk.extent = extent_;
     chunk.n_stations = n_stations_;
+    chunk.polarisation = polarisation_;
     if (time_) AddSet(chunk);
     return chunk;
   }
@@ -167,6 +199,7 @@ class WgridrsATermGridder::ATermSets {
   double frequency_;
   wgridrs::Image raster_;
   size_t n_stations_;
+  wgridrs_polarisation polarisation_;
   std::unique_ptr<everybeam::aterms::ATermBase> maker_;
   aocommon::UVector<std::complex<float>> buffer_;
   aocommon::UVector<double> uvws_;
@@ -200,14 +233,16 @@ size_t WgridrsATermGridder::MaxRowsInMemory(size_t n_channels) const {
   const wgridrs::Memory memory = GetSettings().gridder_accuracy < kDoublePrecisionAccuracy
                                      ? wgridrs::memory<double>(geometry_, options_)
                                      : wgridrs::memory<float>(geometry_, options_);
-  const size_t images = 4 * geometry_.size[0] * geometry_.size[1] * sizeof(double);
+  // The sums of the images and weights, and what a chunk adds to them.
+  const size_t n_images = NImages() + NImages() * (NImages() + 1) / 2;
+  const size_t images = 2 * n_images * geometry_.size[0] * geometry_.size[1] * sizeof(double);
   int64_t available = resources_.Memory() - int64_t(memory.fixed + images + kMaxATermMemory);
   if (available < resources_.Memory() / 2) {
     Logger::Warn << "Not enough memory available for doing the gridding: swapping might occur!\n";
     available = resources_.Memory() / 2;
   }
   const size_t per_visibility = memory.per_visibility + sizeof(std::complex<float>) + sizeof(bool);
-  const size_t per_row = kNCorrelations * n_channels * per_visibility +
+  const size_t per_row = NCorrelations() * n_channels * per_visibility +
                          sizeof(MSProvider::MetaData) + 5 * sizeof(double) + 3 * sizeof(size_t);
   return std::max<size_t>(available / per_row, 100);
 }
@@ -225,24 +260,37 @@ wgridrs::Plan<NumT> WgridrsATermGridder::MakePlan(const Chunk& chunk,
   return wgridrs::plan<NumT>(baselines, geometry_, options);
 }
 
-void WgridrsATermGridder::StartInversion() {
+void WgridrsATermGridder::SetGeometry() {
   geometry_ = {{TrimWidth(), TrimHeight()}, {PixelSizeX(), PixelSizeY()}, {-LShift(), MShift()}};
-  image_.assign(TrimWidth() * TrimHeight(), 0.0);
-  weights_.assign(TrimWidth() * TrimHeight(), 0.0);
+}
+
+void WgridrsATermGridder::StartInversion() {
+  SetGeometry();
+  const size_t n_pixels = TrimWidth() * TrimHeight();
+  images_.assign(NImages() * n_pixels, 0.0);
+  weights_.assign(NImages() * (NImages() + 1) / 2 * n_pixels, 0.0);
   ResetVisibilityCounters();
 }
 
 template <typename NumT>
 void WgridrsATermGridder::Grid(const Chunk& chunk, const std::vector<double>& frequencies) {
   const wgridrs::ATerms a_terms = chunk.ATerms();
-  std::vector<NumT> image(image_.size());
+  std::vector<NumT> images(images_.size());
   wgridrs::grid(MakePlan<NumT>(chunk, a_terms, frequencies, chunk.mask.data()),
-                chunk.visibilities.data(), image.data());
-  std::vector<NumT> weights(image_.size());
+                chunk.visibilities.data(), images.data());
+  for (size_t i = 0; i != images.size(); ++i) images_[i] += images[i];
+  std::vector<NumT> weights(weights_.size());
   wgridrs::weight_image(geometry_, a_terms, chunk.weight_of_row, weights);
-  for (size_t i = 0; i != image_.size(); ++i) {
-    image_[i] += image[i];
-    weights_[i] += weights[i];
+  for (size_t i = 0; i != weights.size(); ++i) weights_[i] += weights[i];
+}
+
+void WgridrsATermGridder::ReadRow(MSReader& reader, size_t n_antennas, InversionRow& row,
+                                  float* weights, std::complex<float>* model, const bool* selection,
+                                  const MSProvider::MetaData& metadata) {
+  if (IsFullStokes()) {
+    GetInstrumentalVisibilities<4, 2>(reader, n_antennas, row, weights, model, selection, metadata);
+  } else {
+    GetInstrumentalVisibilities<2, 2>(reader, n_antennas, row, weights, model, selection, metadata);
   }
 }
 
@@ -250,7 +298,8 @@ size_t WgridrsATermGridder::GridMeasurementSet(const MsProviderCollection::MsDat
   const aocommon::BandData* band = RegularBand(ms_data);
   if (!band) return 0;
   const std::vector<double> frequencies = ChannelFrequencies(*band);
-  const size_t row_size = kNCorrelations * frequencies.size();
+  const size_t n_correlations = NCorrelations();
+  const size_t row_size = n_correlations * frequencies.size();
   const size_t max_rows = MaxRowsInMemory(frequencies.size());
   ATermSets a_term_sets(*this, ms_data, *band);
 
@@ -276,18 +325,16 @@ size_t WgridrsATermGridder::GridMeasurementSet(const MsProviderCollection::MsDat
       row.uvw[2] = metadata.w_in_m;
       row.interval = metadata.interval;
       row.data = visibilities.data();
-      GetInstrumentalVisibilities<kNCorrelations, 2>(reader, ms_data.antenna_names.size(), row,
-                                                     weights.data(), model.data(), selection.data(),
-                                                     metadata);
+      ReadRow(reader, ms_data.antenna_names.size(), row, weights.data(), model.data(),
+              selection.data(), metadata);
       a_term_sets.AddRow(chunk, reader, metadata);
       chunk.visibilities.insert(chunk.visibilities.end(), visibilities.begin(), visibilities.end());
-      double weight_sums[kNCorrelations] = {};
+      std::vector<double> weight_sums(n_correlations);
       for (size_t i = 0; i != row_size; ++i) {
         chunk.mask.push_back(weights[i] > 0.0f);
-        weight_sums[i % kNCorrelations] += weights[i];
+        weight_sums[i % n_correlations] += weights[i];
       }
-      chunk.weight_of_row.insert(chunk.weight_of_row.end(), std::begin(weight_sums),
-                                 std::end(weight_sums));
+      chunk.weight_of_row.insert(chunk.weight_of_row.end(), weight_sums.begin(), weight_sums.end());
       reader.NextInputRow();
     }
 
@@ -303,49 +350,74 @@ size_t WgridrsATermGridder::GridMeasurementSet(const MsProviderCollection::MsDat
 }
 
 void WgridrsATermGridder::FinishInversion() {
+  const size_t n_pixels = TrimWidth() * TrimHeight();
+  const size_t n_images = NImages();
   // The images are only accurate relative to their maximum, so dividing by
   // smaller weights, such as those in the nulls of a beam, amplifies errors.
-  const double minimum = options_.epsilon * *std::max_element(weights_.begin(), weights_.end());
-  for (double& weight : weights_) weight = std::max(weight, minimum);
+  const double minimum =
+      options_.epsilon * *std::max_element(weights_.begin(), weights_.begin() + n_pixels);
+  result_.assign(n_images, Image(TrimWidth(), TrimHeight(), 0.0f));
+  auto scalar_beam = std::make_shared<std::vector<float>>(n_pixels, 0.0f);
 
-  // Dividing by the square root of the weights gives uniform noise. Dividing by
-  // that of the centre scales the scalar beam to one there.
-  const double centre = weights_[TrimWidth() / 2 * TrimHeight() + TrimHeight() / 2];
-  result_ = Image(TrimWidth(), TrimHeight(), 0.0f);
-  auto scalar_beam = std::make_shared<std::vector<float>>(image_.size(), 0.0f);
+  // Multiplying the Stokes parameters by the inverse of the noise of Stokes I
+  // makes this noise uniform.
+  const auto beam_of = [&](size_t index) {
+    if (n_images == 1) return std::sqrt(std::max(weights_[index], minimum));
+    return 1.0 / std::sqrt(Solve(MatrixOf(index), minimum, {1.0, 0.0, 0.0, 0.0})[0]);
+  };
   if (minimum > 0.0) {
+    // Scales the beam to one at the centre.
+    const double scale = 1.0 / beam_of(TrimWidth() / 2 * TrimHeight() + TrimHeight() / 2);
     ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
-      result_[image_index] = image_[index] / std::sqrt(weights_[index] * centre);
-      (*scalar_beam)[image_index] = std::sqrt(weights_[index] / centre);
+      const double beam = scale * beam_of(index);
+      (*scalar_beam)[image_index] = beam;
+      if (n_images == 1) {
+        result_[0][image_index] = images_[index] / std::max(weights_[index], minimum) * beam;
+      } else {
+        std::array<double, 4> values;
+        for (size_t i = 0; i != 4; ++i) values[i] = images_[i * n_pixels + index];
+        values = Solve(MatrixOf(index), minimum, values);
+        for (size_t i = 0; i != 4; ++i) result_[i][image_index] = values[i] * beam;
+      }
     });
   }
-  image_.clear();
+  images_.clear();
   weights_.clear();
   average_beam_ = std::make_unique<AverageBeam>();
   average_beam_->SetScalarBeam(scalar_beam, TrimWidth(), TrimHeight());
 }
 
+std::array<double, 10> WgridrsATermGridder::MatrixOf(size_t index) const {
+  const size_t n_pixels = TrimWidth() * TrimHeight();
+  std::array<double, 10> matrix;
+  for (size_t i = 0; i != 10; ++i) matrix[i] = weights_[i * n_pixels + index];
+  return matrix;
+}
+
 void WgridrsATermGridder::StartPredict(std::vector<Image>&& images) {
-  geometry_ = {{TrimWidth(), TrimHeight()}, {PixelSizeX(), PixelSizeY()}, {-LShift(), MShift()}};
-  image_.resize(TrimWidth() * TrimHeight());
+  SetGeometry();
+  const size_t n_pixels = TrimWidth() * TrimHeight();
+  images_.resize(images.size() * n_pixels);
   const std::vector<float>* beam =
       average_beam_ && !average_beam_->Empty() ? average_beam_->ScalarBeam().get() : nullptr;
-  ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
-    const double value = images[0][image_index];
-    const double scale = beam ? (*beam)[image_index] : 1.0;
-    image_[index] = scale == 0.0 ? 0.0 : value / scale;
-  });
-  images[0].Reset();
+  for (size_t i = 0; i != images.size(); ++i) {
+    ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
+      const double value = images[i][image_index];
+      const double scale = beam ? (*beam)[image_index] : 1.0;
+      images_[i * n_pixels + index] = scale == 0.0 ? 0.0 : value / scale;
+    });
+    images[i].Reset();
+  }
 }
 
 template <typename NumT>
 std::vector<std::complex<float>> WgridrsATermGridder::Predict(
     const Chunk& chunk, const std::vector<double>& frequencies) const {
   const wgridrs::ATerms a_terms = chunk.ATerms();
-  const std::vector<NumT> image(image_.begin(), image_.end());
+  const std::vector<NumT> images(images_.begin(), images_.end());
   const wgridrs::Plan<NumT> plan = MakePlan<NumT>(chunk, a_terms, frequencies, nullptr);
   std::vector<std::complex<float>> visibilities(plan.visibilities);
-  wgridrs::degrid(plan, image.data(), visibilities.data());
+  wgridrs::degrid(plan, images.data(), visibilities.data());
   return visibilities;
 }
 
@@ -354,7 +426,7 @@ size_t WgridrsATermGridder::PredictMeasurementSet(const MsProviderCollection::Ms
   if (!band) return 0;
   ms_data.ms_provider->ReopenRW();
   const std::vector<double> frequencies = ChannelFrequencies(*band);
-  const size_t row_size = kNCorrelations * frequencies.size();
+  const size_t row_size = NCorrelations() * frequencies.size();
   const size_t max_rows = MaxRowsInMemory(frequencies.size());
   ATermSets a_term_sets(*this, ms_data, *band);
 
