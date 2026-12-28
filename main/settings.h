@@ -28,6 +28,8 @@ enum class DirectFTPrecision { Float, Double, LongDouble };
 enum class GridderType { WStacking, WGridder, WTowers, DirectFT, IDG, FacetIDG };
 enum class VisibilityReadMode { kScalar, kDiagonal, kFull };
 
+class JobTransport;
+
 /**
  * This class describes all settings for a single WSClean run.
  * @sa WSClean
@@ -103,6 +105,10 @@ class Settings {
   size_t parallel_reordering = 4;
   size_t parallel_gridding = 1;
   size_t n_mpi_nodes = 0;  // 0 if MPI is disabled.
+  // If set, jobs are distributed with this transport instead of MPI. Then, n_mpi_nodes is the
+  // number of nodes that it connects, including the main node. Only set on the main node; not
+  // owned.
+  JobTransport* job_transport = nullptr;
   size_t max_mpi_message_size =
       std::numeric_limits<std::int32_t>::max();  // Only used if MPI is enabled.
   bool master_does_work = true;

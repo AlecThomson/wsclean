@@ -1,6 +1,7 @@
 #include "worker.h"
 
 #include "jobmessage.h"
+#include "nodesettings.h"
 
 #include "../main/commandline.h"
 #include "../main/wsclean.h"
@@ -19,6 +20,7 @@ using aocommon::Logger;
 
 using wsclean::CommandLine;
 using wsclean::JobMessage;
+using wsclean::SetNodeSettings;
 using wsclean::Settings;
 using wsclean::Worker;
 using wsclean::WSClean;
@@ -26,23 +28,6 @@ using wsclean::WSClean;
 namespace {
 // Gives the main node an opportunity to log errors before any worker aborts all processes.
 constexpr std::chrono::minutes kStartupAbortDelay(2);
-
-void SetMpiSettings(Settings& settings, size_t n_nodes) {
-  settings.n_mpi_nodes = n_nodes;
-
-  if (settings.channel_to_node.empty()) {
-    // Create a default channel-to-node mapping.
-    settings.channel_to_node.reserve(settings.channels_out);
-    if (!settings.master_does_work) --n_nodes;
-    for (size_t channelIndex = 0; channelIndex < settings.channels_out; ++channelIndex) {
-      // Use a round-robin distribution, since later channels have higher
-      // frequencies and gridding is therefore more expensive.
-      size_t node_index = channelIndex % n_nodes;
-      if (!settings.master_does_work) ++node_index;
-      settings.channel_to_node.push_back(node_index);
-    }
-  }
-}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -80,7 +65,7 @@ int main(int argc, char* argv[]) {
     check_openblas_multithreading();
     if (parseResult) {
       Settings& settings = wsclean.GetSettings();
-      SetMpiSettings(settings, world_size);
+      SetNodeSettings(settings, world_size);
       CommandLine::Validate(wsclean);
       shortException = false;
       is_running = true;

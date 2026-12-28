@@ -8,6 +8,7 @@
 #include "griddingjob.h"
 #include "griddingjobresult.h"
 #include "mpischeduler.h"
+#include "remotescheduler.h"
 #include "threadedscheduler.h"
 
 #include "../gridding/h5solutiondata.h"
@@ -35,6 +36,9 @@ JobScheduler::OwnedReorderedData::~OwnedReorderedData() {
 }
 
 std::unique_ptr<JobScheduler> JobScheduler::Make(const Settings& settings) {
+  if (settings.job_transport) {
+    return std::make_unique<RemoteScheduler>(settings, *settings.job_transport);
+  }
   if (settings.UseMpi()) {
 #ifdef HAVE_MPI
     return std::make_unique<MPIScheduler>(settings);

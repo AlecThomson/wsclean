@@ -19,6 +19,17 @@ add_custom_target(
     ${CMAKE_CURRENT_SOURCE_DIR}/reuse_reorder_checks.py
     ${CMAKE_CURRENT_SOURCE_DIR}/spectral_imaging_checks.py)
 
+if(BUILD_DASK)
+  add_custom_target(
+    daskchecks
+    COMMAND
+      ${CMAKE_COMMAND} -E env PYTHONPATH=${CMAKE_BINARY_DIR}/python python3 -B
+      -m pytest --exitfirst -v --durations=0
+      --junitxml=${CMAKE_BINARY_DIR}/check_dask.xml
+      ${CMAKE_CURRENT_SOURCE_DIR}/dask_checks.py)
+  add_dependencies(daskchecks wsclean wsclean_dask_core)
+endif()
+
 add_custom_target(
   featurechecks
   COMMAND

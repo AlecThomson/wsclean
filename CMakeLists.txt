@@ -37,6 +37,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(PORTABLE "Build portable binaries (with slightly decreased performance)"
        OFF)
 option(BUILD_PACKAGES "Build Debian packages" OFF)
+option(BUILD_DASK
+       "Build the wsclean_dask Python module, for running jobs with Dask" OFF)
 option(ENABLE_WTOWERS
        "Enable compiling w-towers gridder (requires ska-sdp-func library)" OFF)
 
@@ -368,6 +370,7 @@ add_library(
   scheduling/jobscheduler.cpp
   scheduling/jobserialization.cpp
   scheduling/metadatacache.cpp
+  scheduling/remotescheduler.cpp
   scheduling/threadedscheduler.cpp
   structures/facetutil.cpp
   structures/imageweights.cpp
@@ -485,6 +488,24 @@ if(MPI_FOUND)
   add_executable(wsclean-mp distributed/wsclean-mp.cpp distributed/worker.cpp)
   target_link_libraries(wsclean-mp wsclean-lib)
 endif(MPI_FOUND)
+
+if(BUILD_DASK)
+  # The Python interpreter that imports the module provides the Python symbols,
+  # so the module should not bring its own libpython.
+  set(DASK_LIBRARIES ${EXTERNAL_LIBRARIES})
+  list(REMOVE_ITEM DASK_LIBRARIES pybind11::embed)
+  pybind11_add_module(wsclean_dask_core distributed/dask/module.cpp)
+  target_link_libraries(wsclean_dask_core PRIVATE ${DASK_LIBRARIES}
+                                                  wsclean-object)
+  set_target_properties(
+    wsclean_dask_core
+    PROPERTIES OUTPUT_NAME _core LIBRARY_OUTPUT_DIRECTORY
+                                 "${CMAKE_BINARY_DIR}/python/wsclean_dask")
+  configure_file(distributed/dask/__init__.py python/wsclean_dask/__init__.py
+                 COPYONLY)
+  configure_file(distributed/dask/__main__.py python/wsclean_dask/__main__.py
+                 COPYONLY)
+endif()
 
 add_executable(chgcentre chgcentre/main.cpp)
 target_link_libraries(
