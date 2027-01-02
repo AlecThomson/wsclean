@@ -8,6 +8,7 @@
 
 #include <aocommon/banddata.h>
 #include <aocommon/image.h>
+#include <aocommon/uvector.h>
 
 #include <wgridrs.hpp>
 
@@ -81,10 +82,10 @@ class WgridrsATermGridder final : public MsGridder {
   wgridrs::Options options_;
   /// Sums of the visibilities or model images, one after the other, with the y
   /// axis varying fastest.
-  std::vector<double> images_;
+  aocommon::UVector<double> images_;
   /// Sums of the weights of each pixel in the same order. There are ten images
   /// for all Stokes parameters, see wgridrs_weight_image_f32().
-  std::vector<double> weights_;
+  aocommon::UVector<double> weights_;
   std::vector<aocommon::Image> result_;
   std::unique_ptr<AverageBeam> average_beam_;
 };
