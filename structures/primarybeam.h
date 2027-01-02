@@ -182,6 +182,16 @@ class PrimaryBeam {
                        const aocommon::CoordinateSystem& coordinate_system,
                        double central_frequency, size_t field_id);
 
+  double MakeTimeDependentBeamForMs(std::vector<aocommon::HMC4x4>& result, MSProvider& ms_provider,
+                                    everybeam::griddedresponse::GriddedResponse& gridded_response,
+                                    const MSSelection& selection, const ImageWeights& image_weights,
+                                    size_t n_stations, double central_frequency,
+                                    size_t field_id) const;
+
+  std::vector<aocommon::HMC4x4> MakeConstantBeamForMs(
+      everybeam::griddedresponse::GriddedResponse& gridded_response, size_t n_stations,
+      double central_frequency, size_t field_id) const;
+
   static void CalculateStationWeights(const ImageWeights& image_weights,
                                       WeightMatrix& baseline_weights, SynchronizedMS& ms,
                                       MSReader& ms_reader,
