@@ -558,110 +558,113 @@ void PrimaryBeam::MakeImage(const ImageFilename& image_name, const ImagingTableE
   WriteBeamImages(image_name, std::move(result), settings_, entry, coordinates, undersample_);
 }
 
-double PrimaryBeam::MakeBeamForMS(std::vector<aocommon::HMC4x4>& result, MSProvider& ms_provider,
-                                  const MSSelection& selection, const ImageWeights& image_weights,
-                                  const aocommon::CoordinateSystem& coordinateSystem,
-                                  double central_frequency, size_t field_id) {
+double PrimaryBeam::MakeTimeDependentBeamForMs(
+    std::vector<aocommon::HMC4x4>& result, MSProvider& ms_provider,
+    everybeam::griddedresponse::GriddedResponse& gridded_response, const MSSelection& selection,
+    const ImageWeights& image_weights, size_t n_stations, double central_frequency,
+    size_t field_id) const {
   Logger::Debug << "Counting timesteps...\n";
   const std::vector<BeamInterval> intervals =
       GetBeamIntervals(ms_provider, seconds_before_beam_update_);
   Logger::Debug << "Dividing MS in " << intervals.size() << " intervals.\n";
 
+  const std::size_t n_baselines = n_stations * (n_stations + 1) / 2;
+  std::vector<double> baseline_weights(n_baselines * intervals.size(), 0.0);
+  std::vector<double> time_array(intervals.size(), 0.0);
+  // Loop over the intervalCounts
+  std::unique_ptr<MSReader> reader = ms_provider.MakeReader();
+  size_t current_row = 0;
+
   std::optional<SynchronizedMS> optional_ms = ms_provider.MsIfAvailable();
-  if (!optional_ms) {
+  // MakeBeamForMS() has already validated there is an ms
+  SynchronizedMS& ms = *optional_ms;
+
+  for (size_t interval_index = 0; interval_index != intervals.size(); ++interval_index) {
+    const BeamInterval& interval = intervals[interval_index];
+
+    // Skip to the start row
+    while (current_row < interval.start_row) {
+      reader->NextInputRow();
+      ++current_row;
+    }
+
+    // Set value in time array
+    time_array[interval_index] = interval.central_time;
+
+    WeightMatrix weights(n_stations);
+    CalculateStationWeights(image_weights, weights, ms, *reader, selection, current_row,
+                            interval.end_row);
+
+    // Get the baseline weights from the baseline_weight matrix
+    aocommon::UVector<double> interval_weights = weights.GetBaselineWeights();
+    std::copy(interval_weights.begin(), interval_weights.end(),
+              baseline_weights.begin() + n_baselines * interval_index);
+  }
+
+  const double ms_weight = std::accumulate(baseline_weights.begin(), baseline_weights.end(), 0.0);
+  const bool use_squared_beam = settings_.UseFacetCorrections();
+  result = gridded_response.UndersampledIntegratedCorrection(
+      beam_mode_, time_array, central_frequency, field_id, undersample_, baseline_weights,
+      use_squared_beam);
+  return ms_weight;
+}
+
+std::vector<aocommon::HMC4x4> PrimaryBeam::MakeConstantBeamForMs(
+    everybeam::griddedresponse::GriddedResponse& gridded_response, size_t n_stations,
+    double central_frequency, size_t field_id) const {
+  // The response is time independent, so leaving zero is fine:
+  std::vector<double> time_array(1, 0);
+  const std::size_t n_baselines = n_stations * (n_stations + 1) / 2;
+  // baseline weights have no effect on homogeneous arrays, so leave at 1
+  std::vector<double> baseline_weights(n_baselines, 1);
+  if (settings_.field_ids[0] == MSSelection::kAllFields) {
+    Logger::Warn << "Warning: primary beam correction together with '-fields "
+                    "ALL' is not properly supported\n";
+    Logger::Warn << "       : The beam will be calculated only for the "
+                    "first field!\n";
+  }
+  const bool squared_beam = settings_.UseFacetCorrections();
+  return gridded_response.UndersampledIntegratedCorrection(
+      beam_mode_, time_array, central_frequency, field_id, undersample_, baseline_weights,
+      squared_beam);
+}
+
+double PrimaryBeam::MakeBeamForMS(std::vector<aocommon::HMC4x4>& result, MSProvider& ms_provider,
+                                  const MSSelection& selection, const ImageWeights& image_weights,
+                                  const aocommon::CoordinateSystem& coordinateSystem,
+                                  double central_frequency, size_t field_id) {
+  std::unique_ptr<everybeam::telescope::Telescope> telescope;
+  everybeam::TelescopeType telescope_type;
+
+  // Use scope to close ms asap
+  if (std::optional<SynchronizedMS> optional_ms = ms_provider.MsIfAvailable(); optional_ms) {
+    SynchronizedMS& ms = *optional_ms;
+    telescope_type = everybeam::GetTelescopeType(*ms);
+    telescope = PrepareEveryBeam(ms, settings_, telescope_type);
+  } else {
     throw std::runtime_error(
         "To correct for the beam, an on-disk measurement set is currently "
         "required");
   }
-  SynchronizedMS& ms = *optional_ms;
-  const everybeam::TelescopeType telescope_type = everybeam::GetTelescopeType(*ms);
-  std::unique_ptr<everybeam::telescope::Telescope> telescope =
-      PrepareEveryBeam(ms, settings_, telescope_type);
 
-  casacore::MEpoch::ScalarColumn time_column(*ms, ms->columnName(casacore::MSMainEnums::TIME));
-  std::size_t n_baselines = telescope->GetNrStations() * (telescope->GetNrStations() + 1) / 2;
-
-  std::unique_ptr<everybeam::griddedresponse::GriddedResponse> grid_response =
+  const size_t n_stations = telescope->GetNrStations();
+  const std::unique_ptr<everybeam::griddedresponse::GriddedResponse> grid_response =
       telescope->GetGriddedResponse(coordinateSystem);
 
-  // Time array and baseline weights only relevant for LOFAR, MWA and SKA.
-  // MWA beam needs scrutiny, this telescope might be amenable to a
-  // more efficient implementation
-  double ms_weight = 0;
-  switch (telescope_type) {
-    // These are the telescopes that require time information OR are
-    // heterogenous (not all antennas have the same response)
-    case everybeam::TelescopeType::kLofarTelescope:
-    case everybeam::TelescopeType::kAARTFAAC:
-    case everybeam::TelescopeType::kMWATelescope:
-    case everybeam::TelescopeType::kOSKARTelescope:
-    case everybeam::TelescopeType::kSkaMidTelescope:
-    case everybeam::TelescopeType::kOvroLwaTelescope: {
-      std::vector<double> baseline_weights(n_baselines * intervals.size(), 0.0);
-      std::vector<double> time_array(intervals.size(), 0.0);
-      // Loop over the intervalCounts
-      std::unique_ptr<MSReader> reader = ms_provider.MakeReader();
-      size_t current_row = 0;
-
-      for (size_t interval_index = 0; interval_index != intervals.size(); ++interval_index) {
-        const BeamInterval& interval = intervals[interval_index];
-
-        // Skip to the start row
-        while (current_row < interval.start_row) {
-          reader->NextInputRow();
-          ++current_row;
-        }
-
-        // Set value in time array
-        time_array[interval_index] = interval.central_time;
-
-        WeightMatrix weights(telescope->GetNrStations());
-        CalculateStationWeights(image_weights, weights, ms, *reader, selection, current_row,
-                                interval.end_row);
-
-        // Get the baseline weights from the baseline_weight matrix
-        aocommon::UVector<double> interval_weights = weights.GetBaselineWeights();
-        std::copy(interval_weights.begin(), interval_weights.end(),
-                  baseline_weights.begin() + n_baselines * interval_index);
-      }
-      // Compute MS weight
-      ms_weight = std::accumulate(baseline_weights.begin(), baseline_weights.end(), 0.0);
-      const bool use_squared_beam = settings_.UseFacetCorrections();
-      result = grid_response->UndersampledIntegratedCorrection(
-          beam_mode_, time_array, central_frequency, field_id, undersample_, baseline_weights,
-          use_squared_beam);
-    } break;
-    // Using 'default:' gives compatibility with different EveryBeam versions
-    default: {
-      if (telescope_type == everybeam::TelescopeType::kATCATelescope ||
-          telescope_type == everybeam::TelescopeType::kGMRTTelescope) {
-        Logger::Warn << "Warning: ATCA and GMRT primary beam corrections have "
-                        "not yet been tested extensively!\n";
-      }
-      // The dish response is time independent, so leaving zero is fine:
-      std::vector<double> time_array(1, 0);
-      // A weight of 1 is used for these time independent telescopes
-      ms_weight = 1.0;
-      // baseline weights have no effect on homogeneous arrays, so leave at 1
-      std::vector<double> baseline_weights(n_baselines, 1);
-      if (settings_.field_ids[0] == MSSelection::kAllFields) {
-        Logger::Warn << "Warning: primary beam correction together with '-fields "
-                        "ALL' is not properly supported\n";
-        Logger::Warn << "       : The beam will be calculated only for the "
-                        "first field!\n";
-      }
-      const bool squared_beam = settings_.UseFacetCorrections();
-      result = grid_response->UndersampledIntegratedCorrection(
-          beam_mode_, time_array, central_frequency, field_id, undersample_, baseline_weights,
-          squared_beam);
-    } break;
-    case everybeam::TelescopeType::kUnknownTelescope:
-      throw std::runtime_error(
-          "Unknown telescope type! If your telescope is supposed to be "
-          "supported, try upgrading EveryBeam.");
+  if (telescope_type == everybeam::TelescopeType::kATCATelescope ||
+      telescope_type == everybeam::TelescopeType::kGMRTTelescope) {
+    Logger::Warn << "Warning: ATCA and GMRT primary beam corrections have "
+                    "not yet been tested extensively!\n";
   }
 
-  return ms_weight;
+  if (telescope->GetIsTimeRelevant() || !telescope->IsHomogeneous()) {
+    return MakeTimeDependentBeamForMs(result, ms_provider, *grid_response, selection, image_weights,
+                                      n_stations, central_frequency, field_id);
+  } else {
+    result = MakeConstantBeamForMs(*grid_response, n_stations, central_frequency, field_id);
+    // A weight of 1 is used for time independent telescopes
+    return 1.0;
+  }
 }
 
 void PrimaryBeam::CalculateStationWeights(const ImageWeights& imageWeights,
