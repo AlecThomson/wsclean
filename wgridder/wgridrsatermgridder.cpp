@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <EveryBeam/aterms/atermbase.h>
@@ -19,9 +20,6 @@
 
 #include <casacore/ms/MeasurementSets/MeasurementSet.h>
 #include <casacore/tables/Tables/ScalarColumn.h>
-
-#include <schaapcommon/threading/recursivefor.h>
-#include <schaapcommon/threading/staticfor.h>
 
 #include "../gridding/atermmaker.h"
 #include "../idg/averagebeam.h"
@@ -63,23 +61,27 @@ double MaxDishDiameter(MSProvider& ms_provider) {
   return *std::max_element(diameters.begin(), diameters.end());
 }
 
-/// Calls function(start, end) for parts of a range, on all threads.
+/// Calls function(start, end) for parts of a range, each on its own thread. The
+/// threads of schaapcommon are shared by all gridders that run at once, while
+/// each of these gridders has a number of threads for itself.
 template <typename Function>
-void ForEachPart(size_t size, Function function) {
-  // Several gridders can run at once, see RecursiveFor::GetSharedInstance().
-  const std::shared_ptr<schaapcommon::RecursiveFor> recursive_for =
-      schaapcommon::RecursiveFor::GetSharedInstance();
-  schaapcommon::StaticFor<size_t>().Run(0, size, function);
+void ForEachPart(size_t n_threads, size_t size, Function function) {
+  std::vector<std::thread> threads;
+  for (size_t i = 1; i < n_threads; ++i) {
+    threads.emplace_back(function, size * i / n_threads, size * (i + 1) / n_threads);
+  }
+  function(0, size / n_threads);
+  for (std::thread& thread : threads) thread.join();
 }
 
 /// Calls function(index, image_index) for every pixel, where the y axis varies
-/// fastest in the first and the x axis in the second index. Uses all threads,
-/// and works on small blocks, because one of the two is far from contiguous.
+/// fastest in the first and the x axis in the second index. Works on small
+/// blocks, because one of the two is far from contiguous.
 template <typename Function>
-void ForEachPixel(const wgridrs::Image& geometry, Function function) {
+void ForEachPixel(size_t n_threads, const wgridrs::Image& geometry, Function function) {
   constexpr size_t kBlock = 32;
   const auto [width, height] = geometry.size;
-  ForEachPart((width + kBlock - 1) / kBlock, [&](size_t first_block, size_t last_block) {
+  ForEachPart(n_threads, (width + kBlock - 1) / kBlock, [&](size_t first_block, size_t last_block) {
     for (size_t block = first_block; block != last_block; ++block) {
       const size_t end_x = std::min((block + 1) * kBlock, width);
       for (size_t start_y = 0; start_y < height; start_y += kBlock) {
@@ -93,16 +95,16 @@ void ForEachPixel(const wgridrs::Image& geometry, Function function) {
 }
 
 /// Overwrites sums with zeros.
-void SetToZero(aocommon::UVector<double>& sums, size_t size) {
+void SetToZero(size_t n_threads, aocommon::UVector<double>& sums, size_t size) {
   sums.resize(size);
-  ForEachPart(size, [&](size_t start, size_t end) {
+  ForEachPart(n_threads, size, [&](size_t start, size_t end) {
     std::fill(sums.begin() + start, sums.begin() + end, 0.0);
   });
 }
 
 template <typename NumT>
-void Add(aocommon::UVector<double>& sums, const aocommon::UVector<NumT>& values) {
-  ForEachPart(sums.size(), [&](size_t start, size_t end) {
+void Add(size_t n_threads, aocommon::UVector<double>& sums, const aocommon::UVector<NumT>& values) {
+  ForEachPart(n_threads, sums.size(), [&](size_t start, size_t end) {
     for (size_t i = start; i != end; ++i) sums[i] += values[i];
   });
 }
@@ -233,7 +235,7 @@ class WgridrsATermGridder::ATermSets {
     for (size_t station = 0; station != n_stations_; ++station) {
       const std::complex<float>* input = &buffer_[station * station_size];
       std::complex<float>* output = &chunk.responses[set + station * station_size];
-      ForEachPixel(raster_, [&](size_t index, size_t image_index) {
+      ForEachPixel(1, raster_, [&](size_t index, size_t image_index) {
         std::copy_n(input + image_index * kNElements, kNElements, output + index * kNElements);
       });
     }
@@ -311,8 +313,8 @@ void WgridrsATermGridder::SetGeometry() {
 void WgridrsATermGridder::StartInversion() {
   SetGeometry();
   const size_t n_pixels = TrimWidth() * TrimHeight();
-  SetToZero(images_, NImages() * n_pixels);
-  SetToZero(weights_, NImages() * (NImages() + 1) / 2 * n_pixels);
+  SetToZero(options_.threads, images_, NImages() * n_pixels);
+  SetToZero(options_.threads, weights_, NImages() * (NImages() + 1) / 2 * n_pixels);
   ResetVisibilityCounters();
 }
 
@@ -322,10 +324,10 @@ void WgridrsATermGridder::Grid(const Chunk& chunk, const std::vector<double>& fr
   aocommon::UVector<NumT> images(images_.size());
   wgridrs::grid(MakePlan<NumT>(chunk, a_terms, frequencies, chunk.mask.data()),
                 chunk.visibilities.data(), images.data());
-  Add(images_, images);
+  Add(options_.threads, images_, images);
   aocommon::UVector<NumT> weights(weights_.size());
   wgridrs::weight_image(geometry_, a_terms, chunk.weight_of_row, weights);
-  Add(weights_, weights);
+  Add(options_.threads, weights_, weights);
 }
 
 void WgridrsATermGridder::ReadRow(MSReader& reader, size_t n_antennas, InversionRow& row,
@@ -413,7 +415,7 @@ void WgridrsATermGridder::FinishInversion() {
     // Scales the beam to one at the centre.
     if (n_images == 1) {
       const double scale = 1.0 / std::sqrt(std::max(weights_[centre], minimum));
-      ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
+      ForEachPixel(options_.threads, geometry_, [&](size_t index, size_t image_index) {
         const double weight = std::max(weights_[index], minimum);
         const double beam = scale * std::sqrt(weight);
         (*scalar_beam)[image_index] = beam;
@@ -421,7 +423,7 @@ void WgridrsATermGridder::FinishInversion() {
       });
     } else {
       const double scale = 1.0 / beam_of(Factors(MatrixOf(centre), minimum));
-      ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
+      ForEachPixel(options_.threads, geometry_, [&](size_t index, size_t image_index) {
         const Factors factors(MatrixOf(index), minimum);
         const double beam = scale * beam_of(factors);
         (*scalar_beam)[image_index] = beam;
@@ -452,7 +454,7 @@ void WgridrsATermGridder::StartPredict(std::vector<Image>&& images) {
   const std::vector<float>* beam =
       average_beam_ && !average_beam_->Empty() ? average_beam_->ScalarBeam().get() : nullptr;
   for (size_t i = 0; i != images.size(); ++i) {
-    ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
+    ForEachPixel(options_.threads, geometry_, [&](size_t index, size_t image_index) {
       const double value = images[i][image_index];
       const double scale = beam ? (*beam)[image_index] : 1.0;
       images_[i * n_pixels + index] = scale == 0.0 ? 0.0 : value / scale;
@@ -466,7 +468,7 @@ std::vector<std::complex<float>> WgridrsATermGridder::Predict(
     const Chunk& chunk, const std::vector<double>& frequencies) const {
   const wgridrs::ATerms a_terms = chunk.ATerms();
   aocommon::UVector<NumT> images(images_.size());
-  ForEachPart(images.size(), [&](size_t start, size_t end) {
+  ForEachPart(options_.threads, images.size(), [&](size_t start, size_t end) {
     std::copy(images_.begin() + start, images_.begin() + end, images.begin() + start);
   });
   const wgridrs::Plan<NumT> plan = MakePlan<NumT>(chunk, a_terms, frequencies, nullptr);
