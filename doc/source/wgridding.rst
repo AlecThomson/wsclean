@@ -71,4 +71,5 @@ The options and output images are those that :doc:`image_domain_gridding` descri
 ``-aterm-config`` works as explained in :doc:`idg_a_term_correction`. For the primary beam, the width
 of the kernel follows from the diameters of the dishes in the measurement set, unless
 ``-aterm-kernel-size`` is given. The images are of Stokes I, or of all Stokes parameters with
-``-pol iquv``. Facets and baseline-dependent averaging are not possible together with this yet.
+``-pol iquv``. Facets and baseline-dependent averaging are not possible together with this yet. With
+``-pol i``, visibilities for which XX or YY is flagged are not used.

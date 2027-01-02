@@ -8,6 +8,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <EveryBeam/aterms/atermbase.h>
@@ -60,45 +61,90 @@ double MaxDishDiameter(MSProvider& ms_provider) {
   return *std::max_element(diameters.begin(), diameters.end());
 }
 
-/// Calls function(index, image_index) for every pixel, where the y axis varies
-/// fastest in the first and the x axis in the second index.
+/// Calls function(start, end) for parts of a range, each on its own thread. The
+/// threads of schaapcommon are shared by all gridders that run at once, while
+/// each of these gridders has a number of threads for itself.
 template <typename Function>
-void ForEachPixel(const wgridrs::Image& geometry, Function function) {
-  const auto [width, height] = geometry.size;
-  for (size_t x = 0; x != width; ++x) {
-    for (size_t y = 0; y != height; ++y) function(x * height + y, y * width + x);
+void ForEachPart(size_t n_threads, size_t size, Function function) {
+  std::vector<std::thread> threads;
+  for (size_t i = 1; i < n_threads; ++i) {
+    threads.emplace_back(function, size * i / n_threads, size * (i + 1) / n_threads);
   }
+  function(0, size / n_threads);
+  for (std::thread& thread : threads) thread.join();
 }
 
-/// Solves matrix * x = values for all Stokes parameters. The matrix is
-/// symmetric. Its elements are those of the upper triangle, row by row. The
-/// minimum limits the pivots, so that small matrices do not amplify errors.
-std::array<double, 4> Solve(const std::array<double, 10>& matrix, double minimum,
-                            std::array<double, 4> values) {
-  // The factors L and D of the matrix L D L^T.
-  double factor[4][4] = {};
-  double diagonal[4];
-  size_t element = 0;
-  for (size_t i = 0; i != 4; ++i) {
-    for (size_t j = i; j != 4; ++j) {
-      double sum = matrix[element++];
-      for (size_t k = 0; k != i; ++k) sum -= factor[i][k] * factor[j][k] * diagonal[k];
-      if (i == j) {
-        diagonal[i] = std::max(sum, minimum);
-      } else {
-        factor[j][i] = sum / diagonal[i];
+/// Calls function(index, image_index) for every pixel, where the y axis varies
+/// fastest in the first and the x axis in the second index. Works on small
+/// blocks, because one of the two is far from contiguous.
+template <typename Function>
+void ForEachPixel(size_t n_threads, const wgridrs::Image& geometry, Function function) {
+  constexpr size_t kBlock = 32;
+  const auto [width, height] = geometry.size;
+  ForEachPart(n_threads, (width + kBlock - 1) / kBlock, [&](size_t first_block, size_t last_block) {
+    for (size_t block = first_block; block != last_block; ++block) {
+      const size_t end_x = std::min((block + 1) * kBlock, width);
+      for (size_t start_y = 0; start_y < height; start_y += kBlock) {
+        const size_t end_y = std::min(start_y + kBlock, height);
+        for (size_t x = block * kBlock; x != end_x; ++x) {
+          for (size_t y = start_y; y != end_y; ++y) function(x * height + y, y * width + x);
+        }
+      }
+    }
+  });
+}
+
+/// Overwrites sums with zeros.
+void SetToZero(size_t n_threads, aocommon::UVector<double>& sums, size_t size) {
+  sums.resize(size);
+  ForEachPart(n_threads, size, [&](size_t start, size_t end) {
+    std::fill(sums.begin() + start, sums.begin() + end, 0.0);
+  });
+}
+
+template <typename NumT>
+void Add(size_t n_threads, aocommon::UVector<double>& sums, const aocommon::UVector<NumT>& values) {
+  ForEachPart(n_threads, sums.size(), [&](size_t start, size_t end) {
+    for (size_t i = start; i != end; ++i) sums[i] += values[i];
+  });
+}
+
+/// The factors L and D of a symmetric matrix L D L^T for all Stokes parameters.
+class Factors {
+ public:
+  /// The elements are those of the upper triangle, row by row. The minimum
+  /// limits the pivots, so that small matrices do not amplify errors.
+  Factors(const std::array<double, 10>& matrix, double minimum) {
+    size_t element = 0;
+    for (size_t i = 0; i != 4; ++i) {
+      for (size_t j = i; j != 4; ++j) {
+        double sum = matrix[element++];
+        for (size_t k = 0; k != i; ++k) sum -= factor_[i][k] * factor_[j][k] * diagonal_[k];
+        if (i == j) {
+          diagonal_[i] = std::max(sum, minimum);
+        } else {
+          factor_[j][i] = sum / diagonal_[i];
+        }
       }
     }
   }
-  for (size_t i = 0; i != 4; ++i) {
-    for (size_t k = 0; k != i; ++k) values[i] -= factor[i][k] * values[k];
+
+  /// Solves matrix * x = values.
+  std::array<double, 4> Solve(std::array<double, 4> values) const {
+    for (size_t i = 0; i != 4; ++i) {
+      for (size_t k = 0; k != i; ++k) values[i] -= factor_[i][k] * values[k];
+    }
+    for (size_t i = 4; i-- != 0;) {
+      values[i] /= diagonal_[i];
+      for (size_t k = i + 1; k != 4; ++k) values[i] -= factor_[k][i] * values[k];
+    }
+    return values;
   }
-  for (size_t i = 4; i-- != 0;) {
-    values[i] /= diagonal[i];
-    for (size_t k = i + 1; k != 4; ++k) values[i] -= factor[k][i] * values[k];
-  }
-  return values;
-}
+
+ private:
+  double factor_[4][4] = {};
+  double diagonal_[4];
+};
 
 }  // namespace
 
@@ -189,7 +235,7 @@ class WgridrsATermGridder::ATermSets {
     for (size_t station = 0; station != n_stations_; ++station) {
       const std::complex<float>* input = &buffer_[station * station_size];
       std::complex<float>* output = &chunk.responses[set + station * station_size];
-      ForEachPixel(raster_, [&](size_t index, size_t image_index) {
+      ForEachPixel(1, raster_, [&](size_t index, size_t image_index) {
         std::copy_n(input + image_index * kNElements, kNElements, output + index * kNElements);
       });
     }
@@ -267,21 +313,21 @@ void WgridrsATermGridder::SetGeometry() {
 void WgridrsATermGridder::StartInversion() {
   SetGeometry();
   const size_t n_pixels = TrimWidth() * TrimHeight();
-  images_.assign(NImages() * n_pixels, 0.0);
-  weights_.assign(NImages() * (NImages() + 1) / 2 * n_pixels, 0.0);
+  SetToZero(options_.threads, images_, NImages() * n_pixels);
+  SetToZero(options_.threads, weights_, NImages() * (NImages() + 1) / 2 * n_pixels);
   ResetVisibilityCounters();
 }
 
 template <typename NumT>
 void WgridrsATermGridder::Grid(const Chunk& chunk, const std::vector<double>& frequencies) {
   const wgridrs::ATerms a_terms = chunk.ATerms();
-  std::vector<NumT> images(images_.size());
+  aocommon::UVector<NumT> images(images_.size());
   wgridrs::grid(MakePlan<NumT>(chunk, a_terms, frequencies, chunk.mask.data()),
                 chunk.visibilities.data(), images.data());
-  for (size_t i = 0; i != images.size(); ++i) images_[i] += images[i];
-  std::vector<NumT> weights(weights_.size());
+  Add(options_.threads, images_, images);
+  aocommon::UVector<NumT> weights(weights_.size());
   wgridrs::weight_image(geometry_, a_terms, chunk.weight_of_row, weights);
-  for (size_t i = 0; i != weights.size(); ++i) weights_[i] += weights[i];
+  Add(options_.threads, weights_, weights);
 }
 
 void WgridrsATermGridder::ReadRow(MSReader& reader, size_t n_antennas, InversionRow& row,
@@ -361,25 +407,32 @@ void WgridrsATermGridder::FinishInversion() {
 
   // Multiplying the Stokes parameters by the inverse of the noise of Stokes I
   // makes this noise uniform.
-  const auto beam_of = [&](size_t index) {
-    if (n_images == 1) return std::sqrt(std::max(weights_[index], minimum));
-    return 1.0 / std::sqrt(Solve(MatrixOf(index), minimum, {1.0, 0.0, 0.0, 0.0})[0]);
+  const auto beam_of = [](const Factors& factors) {
+    return 1.0 / std::sqrt(factors.Solve({1.0, 0.0, 0.0, 0.0})[0]);
   };
   if (minimum > 0.0) {
+    const size_t centre = TrimWidth() / 2 * TrimHeight() + TrimHeight() / 2;
     // Scales the beam to one at the centre.
-    const double scale = 1.0 / beam_of(TrimWidth() / 2 * TrimHeight() + TrimHeight() / 2);
-    ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
-      const double beam = scale * beam_of(index);
-      (*scalar_beam)[image_index] = beam;
-      if (n_images == 1) {
-        result_[0][image_index] = images_[index] / std::max(weights_[index], minimum) * beam;
-      } else {
+    if (n_images == 1) {
+      const double scale = 1.0 / std::sqrt(std::max(weights_[centre], minimum));
+      ForEachPixel(options_.threads, geometry_, [&](size_t index, size_t image_index) {
+        const double weight = std::max(weights_[index], minimum);
+        const double beam = scale * std::sqrt(weight);
+        (*scalar_beam)[image_index] = beam;
+        result_[0][image_index] = images_[index] / weight * beam;
+      });
+    } else {
+      const double scale = 1.0 / beam_of(Factors(MatrixOf(centre), minimum));
+      ForEachPixel(options_.threads, geometry_, [&](size_t index, size_t image_index) {
+        const Factors factors(MatrixOf(index), minimum);
+        const double beam = scale * beam_of(factors);
+        (*scalar_beam)[image_index] = beam;
         std::array<double, 4> values;
         for (size_t i = 0; i != 4; ++i) values[i] = images_[i * n_pixels + index];
-        values = Solve(MatrixOf(index), minimum, values);
+        values = factors.Solve(values);
         for (size_t i = 0; i != 4; ++i) result_[i][image_index] = values[i] * beam;
-      }
-    });
+      });
+    }
   }
   images_.clear();
   weights_.clear();
@@ -401,7 +454,7 @@ void WgridrsATermGridder::StartPredict(std::vector<Image>&& images) {
   const std::vector<float>* beam =
       average_beam_ && !average_beam_->Empty() ? average_beam_->ScalarBeam().get() : nullptr;
   for (size_t i = 0; i != images.size(); ++i) {
-    ForEachPixel(geometry_, [&](size_t index, size_t image_index) {
+    ForEachPixel(options_.threads, geometry_, [&](size_t index, size_t image_index) {
       const double value = images[i][image_index];
       const double scale = beam ? (*beam)[image_index] : 1.0;
       images_[i * n_pixels + index] = scale == 0.0 ? 0.0 : value / scale;
@@ -414,7 +467,10 @@ template <typename NumT>
 std::vector<std::complex<float>> WgridrsATermGridder::Predict(
     const Chunk& chunk, const std::vector<double>& frequencies) const {
   const wgridrs::ATerms a_terms = chunk.ATerms();
-  const std::vector<NumT> images(images_.begin(), images_.end());
+  aocommon::UVector<NumT> images(images_.size());
+  ForEachPart(options_.threads, images.size(), [&](size_t start, size_t end) {
+    std::copy(images_.begin() + start, images_.begin() + end, images.begin() + start);
+  });
   const wgridrs::Plan<NumT> plan = MakePlan<NumT>(chunk, a_terms, frequencies, nullptr);
   std::vector<std::complex<float>> visibilities(plan.visibilities);
   wgridrs::degrid(plan, images.data(), visibilities.data());

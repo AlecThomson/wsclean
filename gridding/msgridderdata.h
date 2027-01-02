@@ -75,6 +75,18 @@ inline void ExpandData(size_t n_channels, const std::complex<float>* input,
     throw std::runtime_error("Invalid polarization conversion");
 }
 
+inline void Average2CorrWeights(float* weights, size_t n_channels) {
+  // For a Stokes I image from XX and YY. Stokes Q would otherwise leak into I by
+  // (w_XX - w_YY) / (w_XX + w_YY). As below, a correlation without weight flags the visibility.
+  for (size_t channel = 0; channel != n_channels; ++channel) {
+    float* channel_weights = &weights[channel * 2];
+    const bool all_weighted = channel_weights[0] != 0.0f && channel_weights[1] != 0.0f;
+    const float mean_weight =
+        all_weighted ? 0.5f * (channel_weights[0] + channel_weights[1]) : 0.0f;
+    std::fill_n(channel_weights, 2, mean_weight);
+  }
+}
+
 inline void Average4CorrWeights(float* weights, size_t n_channels) {
   // The average correction (see AverageCorrection::Add()) is accumulated with a single weight
   // per visibility, the mean of the four correlation weights (AverageVisibilityWeight()). The
@@ -1210,13 +1222,17 @@ void MsGridderData::ApplyWeightsAndCorrections(size_t n_antennas, InversionRow& 
       ApplyWeights<GainMode::kTrace>(row_data.data, bands[metadata.data_desc_id].ChannelCount(),
                                      weights);
       break;
-    case GainMode::k2VisDiagonal:
+    case GainMode::k2VisDiagonal: {
+      const size_t n_channels = bands[metadata.data_desc_id].ChannelCount();
+      // WgridrsATermGridder does not separate Stokes I from Q. The PSF needs the same weights.
+      if (settings_.use_wgridrs && settings_.GriddingUsesATerms()) {
+        internal::Average2CorrWeights(weights, n_channels);
+      }
       LoadAndApplyCorrections<GainMode::k2VisDiagonal, NParms>(
           n_antennas, row_data.data, bands, weights, metadata, scratch_image_weights_.data(),
           row_data.uvw, row_data.interval);
-      ApplyWeights<GainMode::k2VisDiagonal>(row_data.data,
-                                            bands[metadata.data_desc_id].ChannelCount(), weights);
-      break;
+      ApplyWeights<GainMode::k2VisDiagonal>(row_data.data, n_channels, weights);
+    } break;
     case GainMode::kFull: {
       const size_t n_channels = bands[metadata.data_desc_id].ChannelCount();
       internal::Average4CorrWeights(weights, n_channels);
